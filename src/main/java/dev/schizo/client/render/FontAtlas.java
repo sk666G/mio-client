@@ -13,6 +13,9 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.schizo.client.ClientAccess;
+import dev.schizo.mixin.TextureManagerAccessor;
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.renderer.texture.TextureManager;
 import it.unimi.dsi.fastutil.chars.Char2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.chars.CharIterator;
 import java.awt.Color;
@@ -37,14 +40,31 @@ public final class FontAtlas {
    private final Font font;
    private int fontHeight = -1;
    private int atlasSize = -1;
+   private MipmapFontTexture uploadedTexture;
 
    public FontAtlas(Font font) {
       this.font = font;
    }
 
+   private static Object registeredTexture(TextureManager manager) {
+      // getTexture() creates a fallback when absent; this lookup must not mutate the manager.
+      return ((TextureManagerAccessor)manager).getAllTextures().get(ATLAS_TEXTURE);
+   }
+
+   boolean isActiveTexture() {
+      return this.uploadedTexture != null && registeredTexture(
+         ClientAccess.schizoMinecraft.getTextureManager()) == this.uploadedTexture;
+   }
+
    public void release() {
+      RenderSystem.assertOnRenderThread();
+      if (this.isActiveTexture()) {
+         if (AtlasTextRenderer.hasPendingGlyphs())
+            throw new IllegalStateException("Cannot release an atlas with pending glyphs");
+         ClientAccess.schizoMinecraft.getTextureManager().release(ATLAS_TEXTURE);
+      }
+      this.uploadedTexture = null;
       this.glyphs.clear();
-      ClientAccess.schizoMinecraft.getTextureManager().release(ATLAS_TEXTURE);
    }
 
    public void buildAtlas(Collection<Character> characters) {
@@ -166,12 +186,17 @@ public final class FontAtlas {
    }
 
    public void uploadTexture() {
+      RenderSystem.assertOnRenderThread();
+      if (AtlasTextRenderer.hasPendingGlyphs())
+         throw new IllegalStateException("Cannot replace an atlas with pending glyphs");
+      TextureManager manager = ClientAccess.schizoMinecraft.getTextureManager();
       NativeImage[] mipImages = new NativeImage[2];
+      MipmapFontTexture replacement;
       try {
          for (int level = 0; level < mipImages.length; level++) {
             mipImages[level] = toNativeImage(this.createMipLevel(level));
          }
-         ClientAccess.schizoMinecraft.getTextureManager().register(ATLAS_TEXTURE, new MipmapFontTexture(() -> ATLAS_LABEL, mipImages));
+         replacement = new MipmapFontTexture(() -> ATLAS_LABEL, mipImages);
       } catch (RuntimeException | Error failure) {
          for (NativeImage image : mipImages) {
             if (image != null) {
@@ -184,6 +209,11 @@ public final class FontAtlas {
          }
          throw failure;
       }
+      // Native images belong exclusively to the texture after construction.
+      // Record the candidate before registration: register can publish before throwing.
+      this.uploadedTexture = replacement;
+      TexturePublication.register(replacement, () -> registeredTexture(manager),
+         texture -> manager.register(ATLAS_TEXTURE, texture), MipmapFontTexture::close);
    }
 
    static NativeImage toNativeImage(BufferedImage image) {

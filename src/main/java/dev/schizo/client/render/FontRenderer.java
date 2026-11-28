@@ -37,11 +37,29 @@ public final class FontRenderer implements ClientAccess {
    }
 
    public AtlasTextRenderer createRenderer() {
-      return requestedConfiguration().create();
+      this.install(requestedConfiguration());
+      return this.renderer;
    }
 
    private void install(FontAtlasConfiguration configuration) {
-      AtlasTextRenderer replacement = configuration.create();
+      if (AtlasTextRenderer.hasPendingGlyphs())
+         throw new IllegalStateException("Cannot install a font atlas with pending glyphs");
+      AtlasTextRenderer replacement = configuration.prepare();
+      try {
+         replacement.uploadTexture();
+      } catch (RuntimeException | Error failure) {
+         // Minecraft publishes the texture before retiring its predecessor.
+         // If publication occurred, the corresponding metadata must also become active.
+         try {
+            if (replacement.isActiveTexture()) {
+               this.renderer = replacement;
+               this.appliedConfiguration = configuration;
+            }
+         } catch (RuntimeException | Error inspectionFailure) {
+            if (inspectionFailure != failure) failure.addSuppressed(inspectionFailure);
+         }
+         throw failure;
+      }
       this.renderer = replacement;
       this.appliedConfiguration = configuration;
    }
@@ -52,7 +70,7 @@ public final class FontRenderer implements ClientAccess {
     */
    public boolean reloadIfNeeded() {
       FontAtlasConfiguration requested = requestedConfiguration();
-      if (this.renderer != null && requested.equals(this.appliedConfiguration)) return true;
+      if (this.renderer != null && requested.equals(this.appliedConfiguration) && this.renderer.isActiveTexture()) return true;
       if (AtlasTextRenderer.hasPendingGlyphs()) return false;
       this.install(requested);
       return true;
@@ -85,7 +103,7 @@ public final class FontRenderer implements ClientAccess {
    }
 
    public AtlasTextRenderer getRenderer() {
-      if (this.renderer == null) {
+      if (this.renderer == null || !this.renderer.isActiveTexture()) {
          this.install(requestedConfiguration());
       }
 
@@ -150,6 +168,8 @@ public final class FontRenderer implements ClientAccess {
 
    public void setRenderer(AtlasTextRenderer renderer) {
       if (renderer != null && renderer != this.renderer) {
+         if (!renderer.isActiveTexture() || AtlasTextRenderer.hasPendingGlyphs())
+            throw new IllegalStateException("Cannot publish an obsolete atlas or replace pending glyphs");
          this.renderer = renderer;
          this.appliedConfiguration = null;
       }

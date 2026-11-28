@@ -9,7 +9,7 @@ record FontAtlasConfiguration(String family, int size, FontsStyleChoice style, S
       languages = Set.copyOf(languages);
    }
 
-   AtlasTextRenderer create() {
-      return AtlasTextRenderer.create(family, size, style, languages);
+   AtlasTextRenderer prepare() {
+      return AtlasTextRenderer.prepare(family, size, style, languages);
    }
 }

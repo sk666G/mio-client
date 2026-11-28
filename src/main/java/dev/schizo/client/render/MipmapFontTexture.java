@@ -37,7 +37,7 @@ public final class MipmapFontTexture extends AbstractTexture {
          // The caller still owns the native images until construction succeeds.
          this.mipImages = null;
          try {
-            super.close();
+            this.closeGpuResources();
          } catch (RuntimeException | Error cleanupFailure) {
             if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
          }
@@ -108,6 +108,29 @@ public final class MipmapFontTexture extends AbstractTexture {
       this.mipImages = replacement;
    }
 
+   private void closeGpuResources() {
+      // AbstractTexture.close() skips the view if texture.close() throws.
+      // Detach both owned handles first and attempt both independently.
+      var ownedTexture = this.texture;
+      var ownedView = this.textureView;
+      this.texture = null;
+      this.textureView = null;
+      Throwable failure = null;
+      if (ownedTexture != null) {
+         try { ownedTexture.close(); }
+         catch (RuntimeException | Error ex) { failure = ex; }
+      }
+      if (ownedView != null) {
+         try { ownedView.close(); }
+         catch (RuntimeException | Error ex) {
+            if (failure == null) failure = ex;
+            else if (failure != ex) failure.addSuppressed(ex);
+         }
+      }
+      if (failure instanceof RuntimeException runtime) throw runtime;
+      if (failure instanceof Error error) throw error;
+   }
+
    @Override
    public void close() {
       if (this.closed) return;
@@ -127,7 +150,7 @@ public final class MipmapFontTexture extends AbstractTexture {
          }
       }
       try {
-         super.close();
+         this.closeGpuResources();
       } catch (RuntimeException | Error cleanupFailure) {
          if (failure == null) failure = cleanupFailure;
          else if (failure != cleanupFailure) failure.addSuppressed(cleanupFailure);

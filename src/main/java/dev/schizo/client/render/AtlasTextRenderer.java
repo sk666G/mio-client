@@ -111,6 +111,7 @@ public final class AtlasTextRenderer {
    }
 
    public int draw(PoseStack poses, FormattedCharSequence sequence, float x, float y, int argb, boolean shadow) {
+      this.requireActiveTexture();
       int endX;
       if (shadow) {
          endX = new FormattedTextRenderer(poses, argb, 0.25F, this.atlas)
@@ -123,6 +124,7 @@ public final class AtlasTextRenderer {
    }
 
    public int draw(PoseStack poses, String text, float x, float y, int argb, boolean shadow) {
+      this.requireActiveTexture();
       if (!shadow) {
          return this.drawPass(poses, text, x, y, argb, false);
       }
@@ -133,6 +135,20 @@ public final class AtlasTextRenderer {
    }
 
    public static AtlasTextRenderer create(String fontName, int fontSize, FontsStyleChoice style, Set<FontLanguage> languages) {
+      AtlasTextRenderer renderer = prepare(fontName, fontSize, style, languages);
+      renderer.uploadTexture();
+      return renderer;
+   }
+
+   boolean isActiveTexture() { return this.atlas.isActiveTexture(); }
+
+   void uploadTexture() { this.atlas.uploadTexture(); }
+
+   private void requireActiveTexture() {
+      if (!this.isActiveTexture()) throw new IllegalStateException("Cannot draw with an obsolete font atlas");
+   }
+
+   static AtlasTextRenderer prepare(String fontName, int fontSize, FontsStyleChoice style, Set<FontLanguage> languages) {
       CharArraySet characters = new CharArraySet(estimateCharacterCount(languages));
       for (FontLanguage language : languages) {
          language.getRange().addTo(characters);
@@ -145,9 +161,7 @@ public final class AtlasTextRenderer {
       };
       FontAtlas atlas = new FontAtlas(new Font(fontName, awtStyle, fontSize));
       atlas.buildAtlas(characters);
-      AtlasTextRenderer renderer = new AtlasTextRenderer(atlas);
-      atlas.uploadTexture();
-      return renderer;
+      return new AtlasTextRenderer(atlas);
    }
 
    private void renderString(PoseStack poses, String text, int baseColor, boolean shadowPass) {
