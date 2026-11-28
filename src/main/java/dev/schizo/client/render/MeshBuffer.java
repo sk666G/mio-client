@@ -58,12 +58,21 @@ public class MeshBuffer implements VertexConsumer {
       return finishBatch(batch, this.byteBuffer);
    }
 
+   void discardPending() {
+      this.builder = null;
+      discardUnpublishedBytes(this.byteBuffer);
+   }
+
+   static void discardUnpublishedBytes(ByteBufferBuilder storage) {
+      // Earlier MeshData results still own their slices.
+      storage.writeOffset = storage.nextResultOffset;
+   }
+
    private static MeshData finishBatch(BufferBuilder batch, ByteBufferBuilder storage) {
       try {
          return batch.build();
       } catch (RuntimeException | Error failure) {
-         // Rewind only unpublished bytes. Earlier MeshData results still own their slices.
-         storage.writeOffset = storage.nextResultOffset;
+         discardUnpublishedBytes(storage);
          throw failure;
       }
    }

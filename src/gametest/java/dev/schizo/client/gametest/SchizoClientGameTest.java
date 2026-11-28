@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.schizo.client.ClientContext;
 import dev.schizo.client.render.GuiProjectionUtils;
+import dev.schizo.client.render.GuiDrawUtils;
 import dev.schizo.client.render.MeshBuffer;
 import dev.schizo.client.render.MeshDrawContext;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -59,6 +60,22 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          || !RenderSystem.getModelViewMatrix().equals(previousModelView)) {
          throw new IllegalStateException("GUI projection did not restore incoming render state");
       }
+   }
+
+   private static void verifyGuiFlushRecovery() {
+      var lines = (MeshBuffer) GuiDrawUtils.getLineVertices();
+      var pose = new com.mojang.blaze3d.vertex.PoseStack();
+      GuiDrawUtils.fillRect(pose, 2, 2, 12, 12, java.awt.Color.WHITE);
+      lines.getBuilder();
+      try {
+         GuiDrawUtils.flush(null, true);
+         throw new AssertionError("GUI flush unexpectedly accepted a missing render type");
+      } catch (NullPointerException expected) {
+         if (lines.isBuilding()) {
+            throw new IllegalStateException("Failed quad flush left the line batch queued", expected);
+         }
+      }
+      GuiDrawUtils.flush(false);
    }
 
    private static void verifyMeshDrawOwnership() {
@@ -175,6 +192,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             verifyScissorOwnership();
             verifyMeshRecovery();
             verifyMeshDrawOwnership();
+            verifyGuiFlushRecovery();
             verifyProjectionRestoration();
          });
 

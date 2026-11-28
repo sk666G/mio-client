@@ -21,6 +21,7 @@ import it.unimi.dsi.fastutil.chars.Char2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.chars.CharArraySet;
 import java.awt.Font;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.ChatFormatting;
@@ -33,8 +34,7 @@ public final class AtlasTextRenderer {
    private static final float ATLAS_SCALE = 0.25F;
    private static final Map<Character, ChatFormatting> FORMATTING_CODES = new Char2ObjectOpenHashMap<>();
    protected static final MeshBuffer glyphMesh = MeshBuffer.create();
-   private static final ByteBufferBuilder byteBuffer = new ByteBufferBuilder(2048);
-   private static final BufferSource immediateBuffers = MultiBufferSource.immediate(byteBuffer);
+   private static final FontBuffers immediateBuffers = new FontBuffers();
    private static final MultiBufferSource bufferSource = AtlasTextRenderer::getBuffer;
    private static RenderType lastRenderType;
 
@@ -72,6 +72,24 @@ public final class AtlasTextRenderer {
          MeshBuffer.draw(glyphMesh);
       }
       finishBuffers();
+   }
+
+   static void discardPending() {
+      glyphMesh.discardPending();
+      immediateBuffers.discardPending();
+      lastRenderType = null;
+   }
+
+   private static final class FontBuffers extends BufferSource {
+      private FontBuffers() {
+         super(new ByteBufferBuilder(2048), new LinkedHashMap<>());
+      }
+
+      private void discardPending() {
+         this.startedBuilders.clear();
+         this.lastSharedType = null;
+         MeshBuffer.discardUnpublishedBytes(this.sharedBuffer);
+      }
    }
 
    public MultiBufferSource getBufferSource() {

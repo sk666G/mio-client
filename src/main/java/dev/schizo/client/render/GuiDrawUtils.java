@@ -329,15 +329,21 @@ public final class GuiDrawUtils implements ClientAccess {
    }
 
    public static void flush(RenderType quadRenderType, boolean flushText) {
-      MeshDrawContext.setRenderType(quadRenderType);
-      quadBuffer.draw();
-      MeshDrawContext.setRenderType(
-         ClientRenderTypes.worldLines()
-      );
-      lineBuffer.draw();
-      if (flushText) {
-         FontRenderer.INSTANCE
-            .flush();
+      RenderType previousRenderType = MeshDrawContext.getRenderType();
+      try {
+         MeshDrawContext.setRenderType(quadRenderType);
+         quadBuffer.draw();
+         MeshDrawContext.setRenderType(ClientRenderTypes.worldLines());
+         lineBuffer.draw();
+         if (flushText) {
+            FontRenderer.INSTANCE.flush();
+         }
+      } catch (RuntimeException | Error failure) {
+         quadBuffer.discardPending();
+         lineBuffer.discardPending();
+         AtlasTextRenderer.discardPending();
+         MeshDrawContext.setRenderType(previousRenderType);
+         throw failure;
       }
    }
 
