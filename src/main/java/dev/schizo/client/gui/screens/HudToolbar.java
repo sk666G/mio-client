@@ -85,6 +85,13 @@ final class HudToolbar {
       return new Layout(true, (viewportWidth - width) / 2, viewportHeight - height - 8, width, height, columns, cellWidth);
    }
 
+   /** Panel coordinates use Schizo's scaled space; the toolbar uses vanilla GUI space. */
+   static int panelWorkspaceHeight(Layout layout, int viewportHeight, double panelScale) {
+      if (!Double.isFinite(panelScale) || panelScale <= 0) return 0;
+      int bottom = layout.visible() ? Math.max(0, layout.y() - 4) : Math.max(0, viewportHeight);
+      return (int)Math.floor(bottom / panelScale);
+   }
+
    /** Circular keyboard traversal; disabled actions are never focused. */
    static int nextEnabled(int current, int direction, int count, java.util.function.IntPredicate enabled) {
       if (count <= 0) return -1;

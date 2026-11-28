@@ -92,6 +92,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.waitTicks(3);
          awaitClientScreenEntry(context);
          context.takeScreenshot("schizo-clickgui");
+         verifyFontLifecycle(context);
 
          context.runOnClient(minecraft -> {
             ClickGuiScreen studio = (ClickGuiScreen)minecraft.screen;
@@ -340,6 +341,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.waitForScreen(HudEditorScreen.class);
          context.waitTicks(3);
          awaitClientScreenEntry(context);
+         context.runOnClient(minecraft -> dev.schizo.client.gui.screens.HudWorkspaceAcceptance.verify((HudEditorScreen)minecraft.screen, minecraft.getWindow()));
          context.takeScreenshot("schizo-hud-editor");
          context.setScreen(() -> null);
          context.waitForScreen(null);
@@ -481,6 +483,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.waitForScreen(HudEditorScreen.class);
          context.waitTicks(3);
          awaitClientScreenEntry(context);
+         context.runOnClient(minecraft -> dev.schizo.client.gui.screens.HudWorkspaceAcceptance.verify((HudEditorScreen)minecraft.screen, minecraft.getWindow()));
          context.takeScreenshot("schizo-hud-editor-reconnect");
          context.setScreen(() -> null);
          context.waitForScreen(null);
@@ -493,6 +496,82 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                + failuresBefore + " -> " + failuresAfter
          );
       }
+   }
+
+   private record FontState(boolean enabled, int size,
+                            dev.schizo.client.settings.options.FontsStyleChoice style) {}
+
+   private static void verifyFontLifecycle(ClientGameTestContext context) {
+      var original = new AtomicReference<FontState>();
+      var active = new AtomicReference<dev.schizo.client.render.AtlasTextRenderer>();
+      var fonts = dev.schizo.client.modules.client.FontsModule.INSTANCE;
+      var renderer = dev.schizo.client.render.FontRenderer.INSTANCE;
+      context.runOnClient(minecraft -> {
+         original.set(new FontState(fonts.isToggled(), fonts.sizeSetting.getValue(), fonts.styleSetting.getValue()));
+         if (!fonts.isToggled()) fonts.setToggled(true);
+      });
+      try {
+         context.waitTicks(5);
+         context.runOnClient(minecraft -> {
+            active.set(renderer.getRenderer());
+            if (!renderer.reloadIfNeeded() || renderer.getRenderer() != active.get())
+               throw new IllegalStateException("Identical font configuration recreated the atlas");
+         });
+         context.runOnClient(minecraft -> fonts.sizeSetting.setValue(original.get().size() == 20 ? 12 : 20));
+         awaitFontReplacement(context, active);
+         context.takeScreenshot("schizo-font-size");
+         context.runOnClient(minecraft -> fonts.styleSetting.setValue(
+            original.get().style() == dev.schizo.client.settings.options.FontsStyleChoice.BOLD
+               ? dev.schizo.client.settings.options.FontsStyleChoice.PLAIN
+               : dev.schizo.client.settings.options.FontsStyleChoice.BOLD));
+         awaitFontReplacement(context, active);
+         context.takeScreenshot("schizo-font-style");
+         context.runOnClient(minecraft -> {
+            fonts.setToggled(false);
+            fonts.sizeSetting.setValue(original.get().size());
+            fonts.styleSetting.setValue(original.get().style());
+         });
+         context.waitTicks(6);
+         context.runOnClient(minecraft -> {
+            if (renderer.getRenderer() != active.get())
+               throw new IllegalStateException("Disabled fonts replaced the active atlas");
+            if (renderer.getWidth("Font lifecycle sample") != minecraft.font.width("Font lifecycle sample"))
+               throw new IllegalStateException("Disabled fonts did not use vanilla metrics");
+         });
+         context.takeScreenshot("schizo-font-vanilla");
+         context.runOnClient(minecraft -> fonts.setToggled(true));
+         awaitFontReplacement(context, active);
+         context.takeScreenshot("schizo-font-restored");
+      } finally {
+         context.runOnClient(minecraft -> {
+            var state = original.get();
+            fonts.sizeSetting.setValue(state.size());
+            fonts.styleSetting.setValue(state.style());
+            fonts.setToggled(state.enabled());
+         });
+      }
+   }
+
+   private static void awaitFontReplacement(ClientGameTestContext context,
+         AtomicReference<dev.schizo.client.render.AtlasTextRenderer> previous) {
+      var next = new AtomicReference<dev.schizo.client.render.AtlasTextRenderer>();
+      for (int tick = 0; tick < 60; tick++) {
+         context.waitTicks(1);
+         context.runOnClient(minecraft -> {
+            var current = dev.schizo.client.render.FontRenderer.INSTANCE.getRenderer();
+            if (current != previous.get()) {
+               if (current.getWidth("Font lifecycle sample") <= 0 || current.getHeight() <= 0)
+                  throw new IllegalStateException("Replacement font has invalid metrics");
+               next.set(current);
+            }
+         });
+         if (next.get() != null) {
+            previous.set(next.get());
+            context.waitTicks(2);
+            return;
+         }
+      }
+      throw new IllegalStateException("Font atlas replacement did not converge");
    }
 
    private static void awaitClientScreenEntry(ClientGameTestContext context) {

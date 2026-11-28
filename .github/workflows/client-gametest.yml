@@ -96,7 +96,7 @@ jobs:
           python3 - <<'PY'
           import pathlib, struct
           root = pathlib.Path("build/run/clientGameTest/screenshots")
-          names = ["schizo-clickgui","schizo-studio-controls","schizo-studio-inspector","schizo-theme-studio","schizo-health-center","schizo-command-palette","schizo-performance-center","schizo-hud-editor","schizo-expedition-discoveries","schizo-expedition-travel","schizo-expedition-profiles","schizo-expedition-compatibility","schizo-hud-layout-preview","schizo-hud-editor-reconnect"]
+          names = ["schizo-clickgui","schizo-studio-controls","schizo-studio-inspector","schizo-font-size","schizo-font-style","schizo-font-vanilla","schizo-font-restored","schizo-theme-studio","schizo-health-center","schizo-command-palette","schizo-performance-center","schizo-hud-editor","schizo-expedition-discoveries","schizo-expedition-travel","schizo-expedition-profiles","schizo-expedition-compatibility","schizo-hud-layout-preview","schizo-hud-editor-reconnect"]
           files = []
           for name in names:
               matches = list(root.glob(f"[0-9][0-9][0-9][0-9]_{name}.png"))
@@ -111,6 +111,14 @@ jobs:
               if width < 640 or height < 360:
                   raise SystemExit(f"screenshot viewport too small: {path} = {width}x{height}")
           PY
+
+      - name: Inspect mapped Minecraft rendering contracts
+        if: ${{ always() && github.ref == 'refs/heads/lunyx/studio-final-gui-completion-v1' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          ORG_GRADLE_JAVA_INSTALLATIONS_PATHS: ${{ env.JAVA_HOME_21_X64 }}
+        run: ./gradlew --no-daemon -I .github/scripts/gui-contracts.init.gradle inspectGuiRenderContracts
 
       - name: List client gametest evidence
         if: always()

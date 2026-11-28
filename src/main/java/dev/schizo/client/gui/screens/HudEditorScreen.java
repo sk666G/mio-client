@@ -628,6 +628,12 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    }
 
    @Override
+   public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+      if (this.toolbarLayout().contains(mouseX, mouseY)) return true;
+      return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+   }
+
+   @Override
    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
       if (this.closing || this.draggedWidget != null || this.resizedWidget != null || this.groupDrag != null) {
          return true;
@@ -1269,12 +1275,10 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
             );
       }
 
+      // Reserve the overlay's region before drawing or dragging the scrollable module panel.
+      this.layoutModulePanel();
       super.render(graphics, mouseX, mouseY, partialTick);
       this.renderToolbar(graphics, mouseX, mouseY);
-      if (this.centerPanelPending) {
-         this.centerModulePanel();
-         this.centerPanelPending = false;
-      }
    }
 
    private HudToolbar.Layout toolbarLayout() {
@@ -1543,15 +1547,20 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       return null;
    }
 
-   private void centerModulePanel() {
-      Panel panel = (Panel)this.panels
-         .getFirst();
-      int panelWidth = panel.getWidth();
-      int panelHeight = panel.getHeight();
+   private void layoutModulePanel() {
+      var window = ClientAccess.schizoMinecraft.getWindow();
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
-      double width = ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth() / scale;
-      double height = ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight() / scale;
-      panel.placeWithinViewport((int)(width / 2.0 - panelWidth * 1.5), (int)((height - panelHeight) / 2.0), width, height);
+      if (!Double.isFinite(scale) || scale <= 0) return;
+      double width = window.getGuiScaledWidth() / scale;
+      int height = HudToolbar.panelWorkspaceHeight(this.toolbarLayout(), window.getGuiScaledHeight(), scale);
+      this.modulePanel.setWorkspaceHeight(height);
+      if (this.centerPanelPending) {
+         this.modulePanel.placeWithinViewport((int)(width / 2.0 - this.modulePanel.getWidth() * 1.5),
+            (height - this.modulePanel.getHeight()) / 2, width, height);
+         this.centerPanelPending = false;
+      } else {
+         this.modulePanel.placeWithinViewport(this.modulePanel.getX(), this.modulePanel.getY(), width, height);
+      }
    }
 
    public List<HudAnchorGroup> getAnchorGroups() {

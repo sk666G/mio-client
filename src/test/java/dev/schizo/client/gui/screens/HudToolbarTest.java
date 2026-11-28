@@ -20,6 +20,23 @@ class HudToolbarTest {
       }
    }
 
+   @Test void reservesToolbarSpaceInPanelCoordinates() {
+      for (int width : new int[]{180,240,320,427,640,1920}) {
+         for (int height : new int[]{140,180,240,400,1080}) {
+            for (double scale : new double[]{0.5,0.75,1,1.25,1.5,2,3}) {
+               var layout = HudToolbar.layout(width,height,true);
+               int workspace = HudToolbar.panelWorkspaceHeight(layout,height,scale);
+               int bottom = layout.visible() ? layout.y()-4 : height;
+               assertTrue(workspace >= 0);
+               assertTrue(workspace * scale <= bottom);
+               assertTrue((workspace+1) * scale > bottom);
+            }
+         }
+      }
+      assertEquals(0,HudToolbar.panelWorkspaceHeight(HudToolbar.layout(400,240,true),240,0));
+      assertEquals(240,HudToolbar.panelWorkspaceHeight(HudToolbar.layout(400,240,false),240,1));
+   }
+
    @Test void hidesWhenRequestedOrViewportIsTooSmall() {
       assertFalse(HudToolbar.layout(800,600,false).visible());
       assertFalse(HudToolbar.layout(120,100,true).visible());
