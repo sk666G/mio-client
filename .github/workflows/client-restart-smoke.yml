@@ -41,7 +41,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb mesa-vulkan-drivers
 
-      - name: Run two clean client gametest launches
+      - name: Verify client restart and preference persistence
         env:
           ORG_GRADLE_JAVA_INSTALLATIONS_PATHS: ${{ env.JAVA_HOME_21_X64 }}
           JAVA_TOOL_OPTIONS: -Dfabric.client.gametest.disableNetworkSynchronizer=true
@@ -55,12 +55,16 @@ jobs:
             pass="$1"
             out="$evidence/pass-${pass}-gradle.out"
             rm -f "$out"
+            local -a launch_args=(--no-daemon runClientGameTest)
+            if [ "$pass" -eq 2 ]; then
+              launch_args+=(-x deleteGameTestRunDir)
+            fi
 
             status=1
             for attempt in 1 2 3; do
               rm -rf build/run/clientGameTest/screenshots
               set +e
-              ./gradlew --no-daemon runClientGameTest 2>&1 | tee "$out"
+              SCHIZO_RESTART_SMOKE_PASS="$pass" ./gradlew "${launch_args[@]}" 2>&1 | tee "$out"
               status=${PIPESTATUS[0]}
               set -e
 
@@ -131,7 +135,7 @@ jobs:
           run_pass 1
           run_pass 2
 
-          printf '%s\n' 'Two consecutive clean client gametest launches passed.'
+          printf '%s\n' 'Two client launches passed and the UI favorite survived restart.'
 
       - name: Upload restart evidence
         if: always()

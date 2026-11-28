@@ -4,6 +4,16 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BenchmarkCaptureTest {
+   @Test void ignoresFrameTimestampFromBeforeCaptureStarted() {
+      BenchmarkCapture capture = new BenchmarkCapture();
+      capture.start(10_000_000L);
+      capture.onFrame(9_000_000L, 1_000_000L);
+      assertTrue(capture.isActive());
+      capture.onFrame(20_000_000L, 10_000_000L);
+      capture.onFrame(30_000_000L, 10_000_000L);
+      assertEquals(1, capture.finish().frames());
+   }
+
    @Test void capturesUniqueFramesAndSkipsBoundaryInterval() {
       BenchmarkCapture capture = new BenchmarkCapture();
       capture.start(0);

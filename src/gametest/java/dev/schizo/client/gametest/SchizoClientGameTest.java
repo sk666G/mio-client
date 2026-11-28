@@ -131,10 +131,12 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
 
    @Override
    public void runTest(ClientGameTestContext context) {
+      String restartPass = System.getenv("SCHIZO_RESTART_SMOKE_PASS");
       long failuresBefore = EventFailureTracker.GLOBAL.totalFailures();
       AtomicReference<ClientLevel> firstLevel = new AtomicReference<>();
       AtomicReference<LocalPlayer> firstPlayer = new AtomicReference<>();
       AtomicReference<com.google.gson.JsonElement> originalContextProfiles = new AtomicReference<>();
+      AtomicReference<com.google.gson.JsonElement> originalStashes = new AtomicReference<>();
 
       try (TestSingleplayerContext singleplayer = GameTestWorlds.create(context)) {
          singleplayer.getClientWorld().waitForChunksRender();
@@ -152,6 +154,14 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             }
             firstLevel.set(minecraft.level);
             firstPlayer.set(minecraft.player);
+            if ("2".equals(restartPass)) {
+               var preferences = ClientContext.modulePreferencesRegistry;
+               var module = ClientContext.getModule(UIModule.class);
+               if (!preferences.removeFavorite(module)) {
+                  throw new IllegalStateException("UI favorite was not restored after restart");
+               }
+               ClientContext.configurationManager.save();
+            }
          });
 
          context.runOnClient(minecraft -> {
@@ -474,6 +484,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             }
 
             var stashes = ClientContext.stashRegistry;
+            originalStashes.set(stashes.toJson().deepCopy());
             if (!stashes.registerEntry(new StashEntry("QA storage", 100, 200, "OVERWORLD", "singleplayer"))
                || !stashes.registerEntry(new StashEntry("QA storage", 300, 400, "OVERWORLD", "singleplayer"))) {
                throw new IllegalStateException("Distinct stashes with identical descriptions were rejected");
@@ -596,6 +607,18 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.takeScreenshot("schizo-hud-editor-reconnect");
          context.setScreen(() -> null);
          context.waitForScreen(null);
+      }
+
+      context.runOnClient(minecraft -> ClientContext.stashRegistry.fromJson(originalStashes.get()));
+
+      if ("1".equals(restartPass)) {
+         context.runOnClient(minecraft -> {
+            var module = ClientContext.getModule(UIModule.class);
+            if (!ClientContext.modulePreferencesRegistry.addFavorite(module)) {
+               throw new IllegalStateException("Restart smoke already has the UI favorite");
+            }
+            ClientContext.configurationManager.save();
+         });
       }
 
       long failuresAfter = EventFailureTracker.GLOBAL.totalFailures();

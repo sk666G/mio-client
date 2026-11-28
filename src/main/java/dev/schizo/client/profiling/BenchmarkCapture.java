@@ -43,7 +43,8 @@ public final class BenchmarkCapture {
    private synchronized void accept(long now, long duration) {
       if (!active) return;
       long elapsed = now - start;
-      if (elapsed < 0 || elapsed >= DURATION_NANOS || count >= MAX_FRAMES) {
+      if (elapsed < 0) return;
+      if (elapsed >= DURATION_NANOS || count >= MAX_FRAMES) {
          active = false;
          return;
       }
