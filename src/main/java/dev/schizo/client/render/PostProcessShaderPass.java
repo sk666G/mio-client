@@ -143,7 +143,7 @@ public class PostProcessShaderPass extends BaseShaderPass {
       vertices.addVertex(1.0F, -1.0F, 0.0F);
       RenderType renderType = ClientRenderTypes.entityShader();
       MeshData mesh = vertices.buildOrThrow();
-      renderType.draw(mesh);
+      MeshDrawContext.draw(renderType, mesh);
    }
 
 }

@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.schizo.client.ClientContext;
 import dev.schizo.client.render.GuiProjectionUtils;
 import dev.schizo.client.render.MeshBuffer;
+import dev.schizo.client.render.MeshDrawContext;
 import com.mojang.blaze3d.systems.RenderSystem;
 import org.joml.Matrix4f;
 import dev.schizo.client.events.bus.EventFailureTracker;
@@ -57,6 +58,30 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          || RenderSystem.getProjectionType() != previousType
          || !RenderSystem.getModelViewMatrix().equals(previousModelView)) {
          throw new IllegalStateException("GUI projection did not restore incoming render state");
+      }
+   }
+
+   private static void verifyMeshDrawOwnership() {
+      MeshBuffer buffer = MeshBuffer.create(256).setFormat(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+      var previousRenderType = MeshDrawContext.getRenderType();
+      try (var storage = buffer.getBuilder().buffer) {
+         buffer.addVertex(1, 2, 3).setColor(0xFFFFFFFF);
+         try (var mesh = buffer.build()) {
+            MeshDrawContext.setRenderType(null);
+            try {
+               MeshDrawContext.draw(mesh);
+               throw new AssertionError("Mesh draw unexpectedly accepted a missing render type");
+            } catch (NullPointerException expected) {
+               try {
+                  mesh.vertexBuffer();
+                  throw new AssertionError("Failed mesh draw retained its vertex storage", expected);
+               } catch (IllegalStateException released) {
+                  // The lone mesh result was released, invalidating its generation.
+               }
+            }
+         }
+      } finally {
+         MeshDrawContext.setRenderType(previousRenderType);
       }
    }
 
@@ -149,6 +174,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.runOnClient(minecraft -> {
             verifyScissorOwnership();
             verifyMeshRecovery();
+            verifyMeshDrawOwnership();
             verifyProjectionRestoration();
          });
 
@@ -629,8 +655,17 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          throw new IllegalStateException("Client resource reload did not finish");
       }
       reload.get().join();
+      var overlayDismissed = new java.util.concurrent.atomic.AtomicBoolean();
+      for (int tick = 0; tick < 300 && !overlayDismissed.get(); tick++) {
+         context.waitTicks(1);
+         context.runOnClient(minecraft -> overlayDismissed.set(minecraft.getOverlay() == null));
+      }
+      if (!overlayDismissed.get()) {
+         throw new IllegalStateException("Resource loading overlay did not dismiss");
+      }
       context.waitForScreen(ClickGuiScreen.class);
-      context.waitTicks(3);
+      awaitClientScreenEntry(context);
+      context.waitTicks(2);
       context.runOnClient(minecraft -> {
          var renderer = dev.schizo.client.render.FontRenderer.INSTANCE;
          if (!renderer.reloadIfNeeded() || renderer.getRenderer() != expected) {
