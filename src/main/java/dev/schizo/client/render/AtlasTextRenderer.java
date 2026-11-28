@@ -88,6 +88,9 @@ public final class AtlasTextRenderer {
       private void discardPending() {
          this.startedBuilders.clear();
          this.lastSharedType = null;
+         // This immediate source never publishes a result to its callers. Discard any
+         // result left by an engine draw that failed before entering its cleanup scope.
+         this.sharedBuffer.discard();
          MeshBuffer.discardUnpublishedBytes(this.sharedBuffer);
       }
    }
