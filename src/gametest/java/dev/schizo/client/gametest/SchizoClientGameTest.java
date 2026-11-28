@@ -1,6 +1,9 @@
 package dev.schizo.client.gametest;
 
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.schizo.client.ClientContext;
+import dev.schizo.client.render.MeshBuffer;
 import dev.schizo.client.events.bus.EventFailureTracker;
 import dev.schizo.client.gui.screens.ClickGuiScreen;
 import dev.schizo.client.gui.screens.ExpeditionScreen;
@@ -26,6 +29,33 @@ import org.lwjgl.glfw.GLFW;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class SchizoClientGameTest implements FabricClientGameTest {
+   private static void verifyMeshRecovery() {
+      MeshBuffer buffer = MeshBuffer.create(256).setFormat(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+      try (var storage = buffer.getBuilder().buffer) {
+         buffer.addVertex(1, 2, 3).setColor(0xFFFFFFFF);
+         try (var earlier = buffer.build()) {
+            int expectedBytes = earlier.vertexBuffer().remaining();
+            buffer.addVertex(4, 5, 6);
+            try {
+               buffer.build();
+               throw new AssertionError("Incomplete color vertex unexpectedly built");
+            } catch (IllegalStateException expected) {
+               if (buffer.isBuilding()) {
+                  throw new IllegalStateException("Failed mesh batch remained queued", expected);
+               }
+            }
+            buffer.addVertex(7, 8, 9).setColor(0xFFFFFFFF);
+            try (var recovered = buffer.build()) {
+               if (recovered.vertexBuffer().remaining() != expectedBytes
+                  || recovered.vertexBuffer().getFloat(0) != 7
+                  || earlier.vertexBuffer().getFloat(0) != 1) {
+                  throw new IllegalStateException("Mesh recovery corrupted a live or subsequent batch");
+               }
+            }
+         }
+      }
+   }
+
    @Override
    public void runTest(ClientGameTestContext context) {
       long failuresBefore = EventFailureTracker.GLOBAL.totalFailures();
@@ -85,7 +115,10 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          });
          context.waitTicks(1);
 
-         context.runOnClient(minecraft -> verifyScissorOwnership());
+         context.runOnClient(minecraft -> {
+            verifyScissorOwnership();
+            verifyMeshRecovery();
+         });
 
          context.getInput().pressKey(GLFW.GLFW_KEY_RIGHT_SHIFT);
          context.waitForScreen(ClickGuiScreen.class);

@@ -53,9 +53,19 @@ public class MeshBuffer implements VertexConsumer {
          throw new IllegalArgumentException("Tried to end empty buffer");
       }
 
-      MeshData mesh = this.builder.build();
+      BufferBuilder batch = this.builder;
       this.builder = null;
-      return mesh;
+      return finishBatch(batch, this.byteBuffer);
+   }
+
+   private static MeshData finishBatch(BufferBuilder batch, ByteBufferBuilder storage) {
+      try {
+         return batch.build();
+      } catch (RuntimeException | Error failure) {
+         // Rewind only unpublished bytes. Earlier MeshData results still own their slices.
+         storage.writeOffset = storage.nextResultOffset;
+         throw failure;
+      }
    }
 
    public static MeshBuffer create() {
@@ -105,7 +115,7 @@ public class MeshBuffer implements VertexConsumer {
 
    public static void draw(BufferBuilder builder) {
       if (builder != null) {
-         MeshData mesh = builder.build();
+         MeshData mesh = finishBatch(builder, builder.buffer);
          if (mesh != null) {
             MeshDrawContext.draw(mesh);
          }
