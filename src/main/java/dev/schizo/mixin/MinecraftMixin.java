@@ -21,6 +21,7 @@ import dev.schizo.client.modules.player.AutoEatModule;
 import dev.schizo.client.ClientAccess;
 import dev.schizo.client.ClientContext;
 import dev.schizo.client.gui.screens.ConfirmGameCloseScreen;
+import dev.schizo.client.render.GuiProjectionUtils;
 import dev.schizo.client.utils.WorkerExecutorShutdown;
 import dev.schizo.client.events.ScreenChangeEvent;
 import dev.schizo.client.events.MinecraftTickEvent;
@@ -217,6 +218,15 @@ public class MinecraftMixin {
       if (MixinModuleRegistry.minecraftNoRenderModule.isToggled()
          && MixinModuleRegistry.minecraftNoRenderModule.glowSetting.getValue()) {
          callback.setReturnValue(false);
+      }
+   }
+
+   @Inject(method = "close", at = @At("HEAD"))
+   private void closeSchizoGuiProjection(CallbackInfo callback) {
+      try {
+         GuiProjectionUtils.closeGuiProjection();
+      } catch (RuntimeException failure) {
+         ClientAccess.logger.error("Could not cleanly close the Schizo GUI projection", failure);
       }
    }
 

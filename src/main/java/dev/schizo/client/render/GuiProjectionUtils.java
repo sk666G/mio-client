@@ -22,8 +22,8 @@ import org.joml.Matrix3x2fStack;
 import org.joml.Matrix4f;
 
 public final class GuiProjectionUtils implements ClientAccess {
-   public static final CachedOrthoProjectionMatrixBuffer GUI_PROJECTION_CACHE =
-      new CachedOrthoProjectionMatrixBuffer("gui_mio", 1000.0F, 11000.0F, true);
+   private static CachedOrthoProjectionMatrixBuffer guiProjectionCache;
+   private static boolean closed;
    private static GpuBufferSlice savedProjectionBuffer;
    private static ProjectionType savedProjectionType;
    private static Matrix4f savedModelView;
@@ -79,6 +79,9 @@ public final class GuiProjectionUtils implements ClientAccess {
    }
 
    public static void beginGuiProjection() {
+      if (closed) {
+         throw new IllegalStateException("GUI projection is closed");
+      }
       // All nested callers share the already-installed GUI projection.
       if (projectionDepth != 0) {
          projectionDepth++;
@@ -93,7 +96,7 @@ public final class GuiProjectionUtils implements ClientAccess {
       Matrix4f previousModelView = new Matrix4f(modelView);
       try {
          RenderSystem.setProjectionMatrix(
-            GUI_PROJECTION_CACHE.getBuffer(guiWidth, guiHeight), ProjectionType.ORTHOGRAPHIC
+            projectionCache().getBuffer(guiWidth, guiHeight), ProjectionType.ORTHOGRAPHIC
          );
          modelView.identity().translate(0.0F, 0.0F, -11000.0F);
       } catch (RuntimeException | Error failure) {
@@ -108,6 +111,28 @@ public final class GuiProjectionUtils implements ClientAccess {
       savedProjectionType = previousType;
       savedModelView = previousModelView;
       projectionDepth = 1;
+   }
+
+   private static CachedOrthoProjectionMatrixBuffer projectionCache() {
+      if (guiProjectionCache == null) {
+         guiProjectionCache = new CachedOrthoProjectionMatrixBuffer("gui_mio", 1000.0F, 11000.0F, true);
+      }
+      return guiProjectionCache;
+   }
+
+   public static void closeGuiProjection() {
+      if (closed) {
+         return;
+      }
+      closed = true;
+      CachedOrthoProjectionMatrixBuffer cache = guiProjectionCache;
+      guiProjectionCache = null;
+      try (cache) {
+         if (projectionDepth != 0) {
+            projectionDepth = 1;
+            restoreProjection();
+         }
+      }
    }
 
    public static PoseStack toPoseStack(Matrix3x2fStack guiPose) {

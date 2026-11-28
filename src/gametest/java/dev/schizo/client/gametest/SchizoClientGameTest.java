@@ -3,7 +3,10 @@ package dev.schizo.client.gametest;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.schizo.client.ClientContext;
+import dev.schizo.client.render.GuiProjectionUtils;
 import dev.schizo.client.render.MeshBuffer;
+import com.mojang.blaze3d.systems.RenderSystem;
+import org.joml.Matrix4f;
 import dev.schizo.client.events.bus.EventFailureTracker;
 import dev.schizo.client.gui.screens.ClickGuiScreen;
 import dev.schizo.client.gui.screens.ExpeditionScreen;
@@ -29,6 +32,34 @@ import org.lwjgl.glfw.GLFW;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class SchizoClientGameTest implements FabricClientGameTest {
+   private static void verifyProjectionRestoration() {
+      var previousBuffer = RenderSystem.getProjectionMatrixBuffer();
+      var previousType = RenderSystem.getProjectionType();
+      var previousModelView = new Matrix4f(RenderSystem.getModelViewMatrix());
+      var failure = new IllegalStateException("Intentional render failure");
+      try (var outer = GuiProjectionUtils.openGuiProjection()) {
+         var guiBuffer = RenderSystem.getProjectionMatrixBuffer();
+         try (var inner = GuiProjectionUtils.openGuiProjection()) {
+            if (RenderSystem.getProjectionMatrixBuffer() != guiBuffer) {
+               throw new AssertionError("Nested GUI projection replaced the active slice");
+            }
+         }
+         if (RenderSystem.getProjectionMatrixBuffer() != guiBuffer) {
+            throw new AssertionError("Closing a nested GUI projection restored too early");
+         }
+         throw failure;
+      } catch (IllegalStateException actual) {
+         if (actual != failure || actual.getSuppressed().length != 0) {
+            throw actual;
+         }
+      }
+      if (RenderSystem.getProjectionMatrixBuffer() != previousBuffer
+         || RenderSystem.getProjectionType() != previousType
+         || !RenderSystem.getModelViewMatrix().equals(previousModelView)) {
+         throw new IllegalStateException("GUI projection did not restore incoming render state");
+      }
+   }
+
    private static void verifyMeshRecovery() {
       MeshBuffer buffer = MeshBuffer.create(256).setFormat(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
       try (var storage = buffer.getBuilder().buffer) {
@@ -118,6 +149,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.runOnClient(minecraft -> {
             verifyScissorOwnership();
             verifyMeshRecovery();
+            verifyProjectionRestoration();
          });
 
          context.getInput().pressKey(GLFW.GLFW_KEY_RIGHT_SHIFT);
@@ -575,6 +607,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.runOnClient(minecraft -> fonts.setToggled(true));
          awaitFontReplacement(context, active);
          context.takeScreenshot("schizo-font-restored");
+         verifyFontAfterResourceReload(context, active.get());
       } finally {
          context.runOnClient(minecraft -> {
             var state = original.get();
@@ -583,6 +616,28 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             fonts.setToggled(state.enabled());
          });
       }
+   }
+
+   private static void verifyFontAfterResourceReload(ClientGameTestContext context,
+         dev.schizo.client.render.AtlasTextRenderer expected) {
+      var reload = new AtomicReference<java.util.concurrent.CompletableFuture<Void>>();
+      context.runOnClient(minecraft -> reload.set(minecraft.reloadResourcePacks()));
+      for (int tick = 0; tick < 300 && !reload.get().isDone(); tick++) {
+         context.waitTicks(1);
+      }
+      if (!reload.get().isDone()) {
+         throw new IllegalStateException("Client resource reload did not finish");
+      }
+      reload.get().join();
+      context.waitForScreen(ClickGuiScreen.class);
+      context.waitTicks(3);
+      context.runOnClient(minecraft -> {
+         var renderer = dev.schizo.client.render.FontRenderer.INSTANCE;
+         if (!renderer.reloadIfNeeded() || renderer.getRenderer() != expected) {
+            throw new IllegalStateException("Resource reload displaced the active custom font");
+         }
+      });
+      context.takeScreenshot("schizo-font-resource-reload");
    }
 
    private static void awaitFontReplacement(ClientGameTestContext context,
