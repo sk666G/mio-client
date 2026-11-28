@@ -90,6 +90,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.getInput().pressKey(GLFW.GLFW_KEY_RIGHT_SHIFT);
          context.waitForScreen(ClickGuiScreen.class);
          context.waitTicks(3);
+         awaitClientScreenEntry(context);
          context.takeScreenshot("schizo-clickgui");
 
          context.runOnClient(minecraft -> {
@@ -144,6 +145,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             if (!component.isOpen()) throw new IllegalStateException("Module settings did not open");
          });
          context.waitTicks(10);
+         awaitClientScreenEntry(context);
          context.takeScreenshot("schizo-studio-controls");
          context.runOnClient(minecraft -> {
             ClickGuiScreen studio = (ClickGuiScreen)minecraft.screen;
@@ -291,6 +293,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.waitForScreen(CommandPaletteScreen.class);
          context.getInput().typeChars("health");
          context.waitTicks(2);
+         awaitClientScreenEntry(context);
          context.takeScreenshot("schizo-command-palette");
          context.runOnClient(minecraft -> {
             for (var child : minecraft.screen.children()) {
@@ -328,6 +331,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.setScreen(PerformanceCenterScreen::new);
          context.waitForScreen(PerformanceCenterScreen.class);
          context.waitTicks(3);
+         awaitClientScreenEntry(context);
          context.takeScreenshot("schizo-performance-center");
          context.setScreen(() -> null);
          context.waitForScreen(null);
@@ -335,6 +339,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.setScreen(HudEditorScreen::new);
          context.waitForScreen(HudEditorScreen.class);
          context.waitTicks(3);
+         awaitClientScreenEntry(context);
          context.takeScreenshot("schizo-hud-editor");
          context.setScreen(() -> null);
          context.waitForScreen(null);
@@ -475,6 +480,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.setScreen(HudEditorScreen::new);
          context.waitForScreen(HudEditorScreen.class);
          context.waitTicks(3);
+         awaitClientScreenEntry(context);
          context.takeScreenshot("schizo-hud-editor-reconnect");
          context.setScreen(() -> null);
          context.waitForScreen(null);
@@ -487,6 +493,18 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                + failuresBefore + " -> " + failuresAfter
          );
       }
+   }
+
+   private static void awaitClientScreenEntry(ClientGameTestContext context) {
+      var settled = new java.util.concurrent.atomic.AtomicBoolean();
+      for (int tick = 0; tick < 40; tick++) {
+         context.runOnClient(minecraft -> settled.set(
+            minecraft.screen instanceof dev.schizo.client.gui.screens.ClientScreen screen
+               && !screen.isClosing() && screen.getTransitionOpacity() >= 1.0F));
+         if (settled.get()) return;
+         context.waitTicks(1);
+      }
+      throw new IllegalStateException("Client screen entry transition did not settle");
    }
 
    private static void assertButtonActive(Screen screen, String label, boolean expected) {

@@ -14,20 +14,15 @@ import dev.schizo.client.profiling.EventProfiler;
 import dev.schizo.client.events.bus.EventFailureTracker;
 import dev.schizo.client.managers.TaskScheduler;
 import dev.schizo.client.render.ColorUtils;
-import dev.schizo.client.render.ClientRenderTypes;
 import dev.schizo.client.render.FontRenderer;
 import dev.schizo.client.render.GuiDrawUtils;
 import dev.schizo.client.render.GuiScaleUtils;
-import dev.schizo.client.render.MeshBuffer;
-import dev.schizo.client.render.MeshDrawContext;
 import dev.schizo.client.render.VertexGeometry;
 import dev.schizo.client.modules.client.UIModule;
 import dev.schizo.client.utils.FrameTiming;
 import dev.schizo.client.utils.MonotonicRefreshGate;
 
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexFormat.Mode;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
@@ -142,7 +137,7 @@ public final class PerformanceCenterScreen extends ClientScreen {
          84.0F, 20.0F, "BENCHMARKS", accent, false);
       String subtitle = this.panelWidth < 590.0F
          ? "Arrow keys navigate tabs and rows"
-         : "Frame pacing, module callback cost and HUD render cost  •  LEFT/RIGHT tabs  •  UP/DOWN rows  •  HOME/END";
+         : "Frame pacing, module callback cost and HUD render cost  |  LEFT/RIGHT tabs  |  UP/DOWN rows  |  HOME/END";
       drawFitted(font,poseStack,subtitle,panelLeft+16,panelTop+29,panelWidth-32,muted);
 
       this.drawButton(
@@ -432,7 +427,7 @@ public final class PerformanceCenterScreen extends ClientScreen {
       }
 
       TaskScheduler.Snapshot tasks=ClientContext.taskScheduler==null?new TaskScheduler.Snapshot(0,0,0,0):ClientContext.taskScheduler.snapshot();
-      profilerStatus=(EventProfiler.GLOBAL.isEnabled()?"SAMPLING ON":"PROFILER IDLE")+" • ERR "+EventFailureTracker.GLOBAL.totalFailures()+" • TASKS "+tasks.totalQueued()+"/"+tasks.totalOutstanding();
+      profilerStatus=(EventProfiler.GLOBAL.isEnabled()?"SAMPLING ON":"PROFILER IDLE")+" | ERR "+EventFailureTracker.GLOBAL.totalFailures()+" | TASKS "+tasks.totalQueued()+"/"+tasks.totalOutstanding();
       FrameTiming timing = ClientContext.frameTiming;
       if (timing == null) {
          this.metrics = MetricsSnapshot.EMPTY;
@@ -526,8 +521,8 @@ public final class PerformanceCenterScreen extends ClientScreen {
       float plotHeight = plotBottom - plotTop;
       float sixtyFpsY = plotBottom - (1000.0F / 60.0F) / 50.0F * plotHeight;
 
-      MeshBuffer buffer = MeshDrawContext.getBuffer();
-      buffer.begin(Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH);
+      // Submit with the GUI line batch, after its queued panel backgrounds.
+      var buffer = GuiDrawUtils.getLineVertices();
       int guideColor = ColorUtils.withAlpha(accent, 75).hashCode();
       int graphColor = ColorUtils.withAlpha(accent, 245).hashCode();
       VertexGeometry.appendLine(
@@ -564,7 +559,6 @@ public final class PerformanceCenterScreen extends ClientScreen {
             graphColor
          );
       }
-      buffer.draw(ClientRenderTypes.worldLines());
    }
 
    private int visibleRowCount() {

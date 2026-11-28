@@ -36,19 +36,20 @@ public final class HudLayoutPreviewScreen extends Screen {
       }
       geometry=StudioViewportLayouts.hudPreview(width,height);
       if(!geometry.compact()) {
-         Button keep=addRenderableWidget(Button.builder(Component.literal("Keep layout"),button->{
+         Button keep=addRenderableWidget(new StudioButton(geometry.left(),geometry.buttonY(),geometry.buttonWidth(),20,
+            Component.literal("Keep layout"),button->{
             boolean committed=preview.commit();
             if(committed) minecraft.setScreen(null);
             else {
                status="Another layout replaced this preview. Close to continue.";
                button.active=false;
             }
-         }).bounds(geometry.left(),geometry.buttonY(),geometry.buttonWidth(),20).build());
+         }).help("Commit the reviewed HUD layout."));
          keep.active=preview!=null;
       }
       int cancelX=geometry.compact()?geometry.left():width/2+2;
-      addRenderableWidget(Button.builder(Component.literal("Cancel"),button->onClose())
-         .bounds(cancelX,geometry.buttonY(),geometry.buttonWidth(),20).build());
+      addRenderableWidget(new StudioButton(cancelX,geometry.buttonY(),geometry.buttonWidth(),20,
+         Component.literal("Cancel"),button->onClose()).help("Discard the preview and restore the previous layout."));
    }
 
    @Override

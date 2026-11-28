@@ -461,7 +461,7 @@ public final class CommandPaletteScreen extends ClientScreen {
       }
 
       float footerY = this.resultsTop + resultCount * CommandPaletteLayout.RESULT_ROW_HEIGHT + 7.0F;
-      String footer = SearchFeedback.fit("↑ ↓ Select    Enter Open    Esc Close", this.panelWidth - 28, font::getWidth);
+      String footer = SearchFeedback.fit("Up/Down Select    Enter Open    Esc Close", this.panelWidth - 28, font::getWidth);
       font.drawWithShadow(
          poseStack,
          footer,

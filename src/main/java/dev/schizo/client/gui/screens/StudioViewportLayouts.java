@@ -17,6 +17,16 @@ final class StudioViewportLayouts {
       return new Inspector((width-w)/2,top,w,compact,condensed,rowsY,rows,rowsY+6+rows*13);
    }
 
+   /** Five footer controls: navigation/history use one share; commit/reload use two. */
+   record ThemeFooter(int left, int width) {
+      private int available() { return width - 16; }
+      private int share(int index) { return index < 3 ? index : 3 + 2 * (index - 3); }
+      int x(int index) { return left + available() * share(index) / 7 + index * 4; }
+      int buttonWidth(int index) {
+         return available() * share(index + 1) / 7 - available() * share(index) / 7;
+      }
+   }
+
    static Theme theme(int width,int height) {
       int w=Math.max(1,Math.min(520,width-16));
       boolean compact=w<240 || height<180;

@@ -31,6 +31,23 @@ class StudioViewportLayoutsTest {
       assertTrue(StudioViewportLayouts.theme(320,250).appliedControls());
    }
 
+   @Test void themeFooterReservesMoreWidthForLongActionsWithoutOverlap() {
+      for (int width = 240; width <= 520; width++) {
+         var footer = new StudioViewportLayouts.ThemeFooter(8, width);
+         assertEquals(8, footer.x(0));
+         for (int i = 0; i < 5; i++) {
+            assertTrue(footer.buttonWidth(i) > 0);
+            if (i < 4) assertEquals(footer.x(i) + footer.buttonWidth(i) + 4, footer.x(i + 1));
+         }
+         assertEquals(8 + width, footer.x(4) + footer.buttonWidth(4));
+         assertTrue(footer.buttonWidth(3) > footer.buttonWidth(0));
+         assertTrue(footer.buttonWidth(4) > footer.buttonWidth(2));
+      }
+      var reference = new StudioViewportLayouts.ThemeFooter(8, 411);
+      assertTrue(reference.buttonWidth(3) >= 110);
+      assertTrue(reference.buttonWidth(4) >= 110);
+   }
+
    @Test void quickAccessReservesSearchRowsAndFooterAtBothTabLayouts() {
       for (int width : new int[]{180,255,256,320,405,406,490,825}) {
          for (int height=120; height<=500; height++) {

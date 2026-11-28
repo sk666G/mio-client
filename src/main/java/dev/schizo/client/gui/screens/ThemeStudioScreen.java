@@ -89,12 +89,12 @@ public final class ThemeStudioScreen extends StudioScreen {
          undoApplied = button("Undo applied", left, top + 98, w, () -> changeApplied(false));
          redoApplied = button("Redo applied", left + w + 4, top + 98, w, () -> changeApplied(true));
       }
-      int small = Math.max(1, (panelWidth - 16) / 5);
-      button("Back", left, bottom, small, this::onClose);
-      undoPreview = button("Undo", left + small + 4, bottom, small, () -> changeHistory(false));
-      redoPreview = button("Redo", left + 2 * (small + 4), bottom, small, () -> changeHistory(true));
-      apply = button("Apply palette", left + 3 * (small + 4), bottom, small, this::commit).help("Apply the preview palette to the live interface.");
-      button("Reload current", left + 4 * (small + 4), bottom, small, () -> {
+      var footer = new StudioViewportLayouts.ThemeFooter(left, panelWidth);
+      button("Back", footer.x(0), bottom, footer.buttonWidth(0), this::onClose);
+      undoPreview = button("Undo", footer.x(1), bottom, footer.buttonWidth(1), () -> changeHistory(false));
+      redoPreview = button("Redo", footer.x(2), bottom, footer.buttonWidth(2), () -> changeHistory(true));
+      apply = button("Apply palette", footer.x(3), bottom, footer.buttonWidth(3), this::commit).help("Apply the preview palette to the live interface.");
+      button("Reload current", footer.x(4), bottom, footer.buttonWidth(4), () -> {
          reload();
          notice = "Preview discarded. Current colors loaded.";
          refreshApply();
