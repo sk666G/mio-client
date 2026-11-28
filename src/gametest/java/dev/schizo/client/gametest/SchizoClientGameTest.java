@@ -218,12 +218,17 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                   var ui = dev.schizo.client.modules.client.UIModule.INSTANCE;
                   var before = ui.snapshotPalette();
                   var choice = ui.paletteSetting.getValue();
-                  clickButton(minecraft.screen, "Midnight");
-                  clickButton(minecraft.screen, "Test switch");
+                  Screen themeStudio = minecraft.screen;
+                  // Choose a distinct preset regardless of the currently committed choice.
+                  clickButton(themeStudio, choice == UIModule.PaletteChoice.MIDNIGHT ? "Schizo" : "Midnight");
+                  assertButtonActive(themeStudio, "Apply palette", true);
+                  assertButtonActive(themeStudio, "Undo", true);
+                  clickButton(themeStudio, "Test switch");
                   if (!before.equals(ui.snapshotPalette()) || choice != ui.paletteSetting.getValue()) {
                      throw new IllegalStateException("Theme preview mutated live settings");
                   }
-                  clickButton(minecraft.screen, "Discard preview");
+                  clickButton(themeStudio, "Reload current");
+                  assertCleanThemePreview(themeStudio);
                   if (!before.equals(ui.snapshotPalette()) || choice != ui.paletteSetting.getValue()) {
                      throw new IllegalStateException("Discarding preview mutated live settings");
                   }
@@ -241,15 +246,22 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                         invalidDisabled = !button.active;
                   }
                   if (!invalidDisabled) throw new IllegalStateException("Invalid hex must disable preview");
-                  accent.setValue("#FF9900FF");
+                  accent.setValue(before.accent().getRGB() == 0xffff9900 ? "#3366CCFF" : "#FF9900FF");
+                  assertButtonActive(minecraft.screen, "Preview colors", true);
                   clickButton(minecraft.screen, "Preview colors");
+                  if (minecraft.screen != themeStudio) {
+                     throw new IllegalStateException("Custom preview did not return to its owning Theme Studio");
+                  }
+                  assertButtonActive(themeStudio, "Undo", true);
                   if (!before.equals(ui.snapshotPalette()) || choice != ui.paletteSetting.getValue())
                      throw new IllegalStateException("Custom preview mutated live settings");
-                  clickButton(minecraft.screen, "Discard preview");
+                  clickButton(themeStudio, "Reload current");
+                  assertCleanThemePreview(themeStudio);
                   if (!before.equals(ui.snapshotPalette()) || choice != ui.paletteSetting.getValue())
                      throw new IllegalStateException("Custom discard mutated live settings");
                });
                context.waitTicks(2);
+               context.takeScreenshot("schizo-theme-studio");
             }
             context.runOnClient(minecraft -> {
                if (minecraft.screen instanceof dev.schizo.client.gui.screens.ClientScreen child) {
@@ -477,6 +489,24 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
       }
    }
 
+   private static void assertButtonActive(Screen screen, String label, boolean expected) {
+      for (var child : screen.children()) {
+         if (child instanceof Button button && button.getMessage().getString().equals(label)) {
+            if (!button.visible || button.active != expected) {
+               throw new IllegalStateException("Unexpected button state: " + label + ", expected active=" + expected);
+            }
+            return;
+         }
+      }
+      throw new IllegalStateException("Missing button: " + label + " on " + screen.getClass().getSimpleName());
+   }
+
+   private static void assertCleanThemePreview(Screen screen) {
+      assertButtonActive(screen, "Apply palette", false);
+      assertButtonActive(screen, "Undo", false);
+      assertButtonActive(screen, "Redo", false);
+   }
+
    private static void clickButton(Screen screen, String label) {
       for (var child : screen.children()) {
          if (child instanceof Button button && button.getMessage().getString().equals(label)) {
@@ -492,7 +522,10 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             return;
          }
       }
-      throw new IllegalStateException("Missing button: " + label);
+      throw new IllegalStateException("Missing button: " + label + " on " + screen.getClass().getSimpleName()
+         + "; available buttons: " + screen.children().stream()
+            .filter(Button.class::isInstance).map(Button.class::cast)
+            .map(button -> button.getMessage().getString()).toList());
    }
 
    private static void verifyScissorOwnership() {
