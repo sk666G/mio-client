@@ -119,32 +119,32 @@ public final class ModulePreferencesRegistry implements ClientAccess, JsonConfig
 
    @Override
    public void fromJson(JsonElement json) {
+      JsonObject root = requirePreferenceDocument(json);
+      if (ClientContext.moduleRegistry == null) {
+         throw new IllegalStateException("Module registry is not available for preferences loading");
+      }
+
+      List<String> favorites = this.loadKnownNames(root.get("favorites"), MAX_FAVORITES, false);
+      List<String> recent = this.loadKnownNames(root.get("recent"), MAX_RECENT, true);
+      this.state.replace(favorites, recent);
+   }
+
+   // Rejection must reach ConfigurationManager so it can preserve the source file.
+   static JsonObject requirePreferenceDocument(JsonElement json) {
       if (json == null || !json.isJsonObject()) {
-         return;
+         throw new IllegalArgumentException("Module preferences must be a JSON object");
       }
       JsonObject root = json.getAsJsonObject();
       JsonElement version = root.get("version");
       if (version == null || !version.isJsonPrimitive()
          || !version.getAsJsonPrimitive().isNumber()
-         || version.getAsDouble() != CURRENT_SCHEMA_VERSION) {
-         ClientAccess.logger.warn("Ignoring unsupported module preferences configuration");
-         return;
+         || version.getAsBigDecimal().compareTo(java.math.BigDecimal.valueOf(CURRENT_SCHEMA_VERSION)) != 0) {
+         throw new IllegalArgumentException("Unsupported module preferences configuration version");
       }
-
-      JsonElement favoritesElement = root.get("favorites");
-      JsonElement recentElement = root.get("recent");
-      if (!(favoritesElement instanceof JsonArray) || !(recentElement instanceof JsonArray)) {
-         ClientAccess.logger.warn("Ignoring malformed module preferences configuration");
-         return;
+      if (!(root.get("favorites") instanceof JsonArray) || !(root.get("recent") instanceof JsonArray)) {
+         throw new IllegalArgumentException("Module preferences must contain favorites and recent arrays");
       }
-      if (ClientContext.moduleRegistry == null) {
-         ClientAccess.logger.warn("Ignoring module preferences until the module registry is available");
-         return;
-      }
-
-      List<String> favorites = this.loadKnownNames(favoritesElement, MAX_FAVORITES, false);
-      List<String> recent = this.loadKnownNames(recentElement, MAX_RECENT, true);
-      this.state.replace(favorites, recent);
+      return root;
    }
 
    private List<String> loadKnownNames(JsonElement value, int limit, boolean allowDuplicates) {
