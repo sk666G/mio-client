@@ -18,12 +18,10 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import dev.schizo.client.utils.FileUtils;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -97,21 +95,9 @@ public final class HudLayoutStore {
          throw new IOException("HUD layout does not exist: " + PresetNameValidator.normalize(name));
       }
 
-      long size = Files.size(target);
-      if (size > MAX_LAYOUT_BYTES) {
-         throw new IOException("HUD layout file is larger than the supported size limit");
-      }
-
-      byte[] contents;
-      try (InputStream input = Files.newInputStream(target, LinkOption.NOFOLLOW_LINKS)) {
-         contents = input.readNBytes(MAX_LAYOUT_BYTES + 1);
-      }
-      if (contents.length > MAX_LAYOUT_BYTES) {
-         throw new IOException("HUD layout file is larger than the supported size limit");
-      }
-
+      String contents = ConfigFileReader.readUtf8(target, MAX_LAYOUT_BYTES);
       try {
-         JsonElement parsed = JsonParser.parseString(new String(contents, java.nio.charset.StandardCharsets.UTF_8));
+         JsonElement parsed = JsonParser.parseString(contents);
          if (!parsed.isJsonObject()) {
             throw new IOException("HUD layout must contain a JSON object");
          }
