@@ -29,6 +29,27 @@ class FontAtlasAllocationTest {
    }
 
    @Test
+   void alignmentIsMinimalAndStructurallyValidForEverySupportedExtent() {
+      for (int extent = 0; extent <= 46340; extent++) {
+         int aligned = FontAtlasAllocation.alignDimension(extent);
+         assertEquals(extent + (extent & 1), aligned);
+         if (aligned > 0) FontAtlasAllocation.validate(aligned, Integer.MAX_VALUE);
+      }
+   }
+
+   @Test
+   void seededEstimatesPreservePaddingAndAlignment() {
+      var random = new java.util.Random(0x534348495a4fL);
+      for (int sample = 0; sample < 10000; sample++) {
+         double estimate = random.nextDouble() * 46339;
+         int padded = (int)Math.ceil(estimate) + 1;
+         int aligned = FontAtlasAllocation.estimatedDimension(estimate);
+         assertEquals(padded + (padded & 1), aligned);
+         FontAtlasAllocation.validate(aligned, Integer.MAX_VALUE);
+      }
+   }
+
+   @Test
    void acceptsAlignedDimensionsWithinDeviceLimit() {
       assertDoesNotThrow(() -> FontAtlasAllocation.validate(2, 4096));
       assertDoesNotThrow(() -> FontAtlasAllocation.validate(4096, 4096));

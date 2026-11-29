@@ -135,7 +135,10 @@ public final class FontRenderer implements ClientAccess {
    public Object measurementIdentity() {
       var protect=nameProtect();
       if(protect!=null && protect.isToggled() && !this.isWorldUnavailable()) return null;
-      return FontsModule.INSTANCE.isToggled() && renderer!=null ? renderer : ClientAccess.schizoMinecraft.font;
+      if (!FontsModule.INSTANCE.isToggled()) return ClientAccess.schizoMinecraft.font;
+      // An absent or obsolete custom renderer can be replaced lazily during
+      // measurement or drawing. Do not cache widths under that old generation.
+      return this.renderer == null ? null : this.renderer.measurementIdentity();
    }
 
    public float getWidth(String text) {

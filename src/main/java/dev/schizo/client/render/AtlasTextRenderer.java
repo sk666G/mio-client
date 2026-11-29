@@ -46,6 +46,8 @@ public final class AtlasTextRenderer {
 
    private final AtlasStringSplitter splitter = new AtlasStringSplitter(this);
    private final FontAtlas atlas;
+   // A retained width-cache key must not retain this renderer or its atlas.
+   private final Object measurementToken = new Object();
    private float cursorX;
    private float cursorY;
 
@@ -162,6 +164,10 @@ public final class AtlasTextRenderer {
    }
 
    boolean isActiveTexture() { return this.atlas.isActiveTexture(); }
+
+   Object measurementIdentity() {
+      return this.isActiveTexture() ? this.measurementToken : null;
+   }
 
    void uploadTexture() { this.atlas.uploadTexture(); }
 

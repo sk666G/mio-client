@@ -37,6 +37,25 @@ class DashboardTextTest {
       assertNotSame(third,cache.fit("sample",10,measure));
    }
 
+   @Test void bypassesCacheDuringLazyFontReplacement() {
+      var cache=new DashboardText();
+      var oldGeneration=new Object();
+      var newGeneration=new Object();
+      cache.begin(oldGeneration,0);
+      assertEquals(3F,cache.fit("abc",20,String::length).width());
+
+      // An unavailable generation can change during the same render pass.
+      cache.begin(null,1);
+      assertEquals(3F,cache.fit("abc",20,String::length).width());
+      assertEquals(6F,cache.fit("abc",20,s->s.length()*2).width());
+
+      cache.begin(newGeneration,2);
+      var replacement=cache.fit("abc",20,s->s.length()*2);
+      assertEquals(6F,replacement.width());
+      cache.begin(newGeneration,3);
+      assertSame(replacement,cache.fit("abc",20,String::length));
+   }
+
    @Test void cacheDoesNotRetainAnUnboundedNumberOfLabels() {
       var cache=new DashboardText();
       cache.begin(new Object(),0);
