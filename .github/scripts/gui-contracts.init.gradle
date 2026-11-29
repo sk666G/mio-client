@@ -1,0 +1,19 @@
+// Opt-in contract evidence from the actual resolved mapped Minecraft dependency.
+// No dependency jars are copied or uploaded.
+gradle.projectsEvaluated {
+    def p = gradle.rootProject
+    p.tasks.register('inspectGuiRenderContracts', Exec) {
+        doFirst {
+            def cp = p.sourceSets.main.compileClasspath.asPath
+            def javap = new File(System.getenv('JAVA_HOME_21_X64') ?: System.getProperty('java.home'), 'bin/javap')
+            commandLine javap.absolutePath, '-p', '-c', '-classpath', cp,
+                'net.minecraft.client.renderer.texture.TextureManager',
+                'net.minecraft.client.renderer.texture.AbstractTexture',
+                'com.mojang.blaze3d.vertex.MeshData',
+                'com.mojang.blaze3d.vertex.BufferBuilder',
+                'com.mojang.blaze3d.vertex.ByteBufferBuilder',
+                'net.minecraft.client.renderer.rendertype.RenderType',
+                'net.minecraft.client.renderer.CachedOrthoProjectionMatrixBuffer'
+        }
+    }
+}

@@ -23,8 +23,16 @@ public final class MeshDrawContext {
    }
 
    public static void draw(MeshData mesh) {
-      RenderSystem.assertOnRenderThread();
-      getRenderType().draw(mesh);
+      draw(getRenderType(), mesh);
+   }
+
+   static void draw(RenderType renderType, MeshData mesh) {
+      // RenderType closes submitted results, but its setup can fail before that cleanup starts.
+      // Closing its backing results again is safe.
+      try (mesh) {
+         RenderSystem.assertOnRenderThread();
+         renderType.draw(mesh);
+      }
    }
 
    public static void setRenderType(RenderType renderType) {

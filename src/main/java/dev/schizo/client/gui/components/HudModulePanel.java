@@ -14,6 +14,19 @@ import dev.schizo.client.gui.GuiElement;
 import dev.schizo.client.modules.ModuleCategory;
 
 public class HudModulePanel extends ModuleCategoryPanel {
+   private int workspaceHeight = Integer.MAX_VALUE;
+
+   public void setWorkspaceHeight(int height) {
+      int next = Math.max(0, height);
+      if (this.workspaceHeight == next) return;
+      this.workspaceHeight = next;
+      this.updateLayout();
+   }
+
+   @Override
+   public void placeWithinViewport(int x, int y, double width, double height) {
+      super.placeWithinViewport(x, y, width, Math.min(height, this.workspaceHeight));
+   }
 
    @Override
    protected int getHeightLimit() {
@@ -24,7 +37,7 @@ public class HudModulePanel extends ModuleCategoryPanel {
          height += child.getBaseHeight() + 1;
       }
 
-      return height;
+      return Math.max(this.getHeaderHeight() + 1, Math.min(height, this.workspaceHeight));
    }
 
    public HudModulePanel() {

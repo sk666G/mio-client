@@ -72,7 +72,7 @@ public class RenderTargetShaderStage implements ClientAccess, ShaderStage {
       RenderType renderType = ClientRenderTypes.entityShader();
       MeshData mesh = vertices.buildOrThrow();
 
-      renderType.draw(mesh);
+      MeshDrawContext.draw(renderType, mesh);
    }
 
    public RenderTargetShaderStage(String vertexResource, String fragmentResource, RenderTarget outputTarget) {
@@ -103,13 +103,16 @@ public class RenderTargetShaderStage implements ClientAccess, ShaderStage {
          this.outputTarget
       );
 
-      int inputTextureId = ((GlTexture)inputTarget.getColorTexture()).glId();
-      ShaderStageRenderState state = ShaderStageRenderState.INSTANCE;
-      state.configure(this, inputTextureId);
-      RenderStateManager.runWithStates(
-         this::drawFullscreenQuad,
-         ShaderStageRenderState.INSTANCE
-      );
-      RenderTargetUtils.restoreRenderTargets();
+      try {
+         int inputTextureId = ((GlTexture)inputTarget.getColorTexture()).glId();
+         ShaderStageRenderState state = ShaderStageRenderState.INSTANCE;
+         state.configure(this, inputTextureId);
+         RenderStateManager.runWithStates(
+            this::drawFullscreenQuad,
+            ShaderStageRenderState.INSTANCE
+         );
+      } finally {
+         RenderTargetUtils.restoreRenderTargets();
+      }
    }
 }

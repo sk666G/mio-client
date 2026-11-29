@@ -42,7 +42,7 @@ import net.minecraft.world.phys.Vec3;
 
 public class TracersModule extends Module {
 
-   private static ColorsModule colorsModule = (ColorsModule)ClientContext.getModule(ColorsModule.class);
+   private static ColorsModule colorsModule;
    final Setting<TracersModeChoice> modeSetting;
    public final Setting<TracersHitboxChoice> hitboxSetting;
    private final Setting<Float> minDistanceSetting;
@@ -184,8 +184,9 @@ public class TracersModule extends Module {
          }
       }
 
-      if (distanceColor) {
-         Setting<ColorsSchemeChoice> schemeSetting = colorsModule.schemeSetting;
+      ColorsModule colors = colorsModule;
+      if (distanceColor && colors != null) {
+         Setting<ColorsSchemeChoice> schemeSetting = colors.schemeSetting;
          ColorsSchemeChoice configuredScheme = schemeSetting.getValue();
          color = configuredScheme.transform(color);
       }
@@ -231,7 +232,9 @@ public class TracersModule extends Module {
          Setting<Float> maximumSetting = this.maxDistanceSetting;
          float maximum = maximumSetting.getValue();
          float minimum = this.minDistanceSetting.getValue();
-         maximumSetting.setValue(Math.max(maximum, minimum));
+         if (minimum > maximum) {
+            maximumSetting.setValue(minimum);
+         }
       };
       minimumCallbackSetting.setChangeCallback(minimumDistanceCallback);
       Setting<Float> maximumCallbackSetting = this.maxDistanceSetting;
@@ -239,7 +242,9 @@ public class TracersModule extends Module {
          Setting<Float> capturedMinimumSetting = this.minDistanceSetting;
          float maximum = this.maxDistanceSetting.getValue();
          float minimum = this.minDistanceSetting.getValue();
-         capturedMinimumSetting.setValue(Math.min(maximum, minimum));
+         if (minimum > maximum) {
+            capturedMinimumSetting.setValue(maximum);
+         }
       };
       maximumCallbackSetting.setChangeCallback(maximumDistanceCallback);
    }

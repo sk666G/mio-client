@@ -53,9 +53,28 @@ public class MeshBuffer implements VertexConsumer {
          throw new IllegalArgumentException("Tried to end empty buffer");
       }
 
-      MeshData mesh = this.builder.build();
+      BufferBuilder batch = this.builder;
       this.builder = null;
-      return mesh;
+      return finishBatch(batch, this.byteBuffer);
+   }
+
+   void discardPending() {
+      this.builder = null;
+      discardUnpublishedBytes(this.byteBuffer);
+   }
+
+   static void discardUnpublishedBytes(ByteBufferBuilder storage) {
+      // Earlier MeshData results still own their slices.
+      storage.writeOffset = storage.nextResultOffset;
+   }
+
+   private static MeshData finishBatch(BufferBuilder batch, ByteBufferBuilder storage) {
+      try {
+         return batch.build();
+      } catch (RuntimeException | Error failure) {
+         discardUnpublishedBytes(storage);
+         throw failure;
+      }
    }
 
    public static MeshBuffer create() {
@@ -105,7 +124,7 @@ public class MeshBuffer implements VertexConsumer {
 
    public static void draw(BufferBuilder builder) {
       if (builder != null) {
-         MeshData mesh = builder.build();
+         MeshData mesh = finishBatch(builder, builder.buffer);
          if (mesh != null) {
             MeshDrawContext.draw(mesh);
          }
@@ -113,12 +132,7 @@ public class MeshBuffer implements VertexConsumer {
    }
 
    public static void draw(MeshBuffer buffer) {
-      if (buffer.isBuilding()) {
-         draw(
-            buffer.builder
-         );
-         buffer.builder = null;
-      }
+      buffer.draw();
    }
 
    public BufferBuilder begin(Mode mode, VertexFormat format) {
@@ -130,10 +144,9 @@ public class MeshBuffer implements VertexConsumer {
 
    public void draw(RenderType renderType) {
       if (this.builder != null) {
-         MeshData mesh = this.builder.build();
-         this.builder = null;
+         MeshData mesh = this.build();
          if (mesh != null) {
-            renderType.draw(mesh);
+            MeshDrawContext.draw(renderType, mesh);
          }
       }
    }
@@ -155,10 +168,12 @@ public class MeshBuffer implements VertexConsumer {
 
    public void draw() {
       if (this.builder != null) {
-         draw(
-            this.builder
-         );
-         this.builder = null;
+         // Detach a successfully built batch before drawing it; a failed draw
+         // must not leave a completed BufferBuilder queued for a later frame.
+         MeshData mesh = this.build();
+         if (mesh != null) {
+            MeshDrawContext.draw(mesh);
+         }
       }
    }
 
