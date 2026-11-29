@@ -2,7 +2,26 @@ package dev.schizo.client.render;
 
 /** Checks structural allocation limits before either Java2D or native mip allocation. */
 final class FontAtlasAllocation {
+   // Largest even square whose pixel count fits Java array indexing.
+   private static final int MAX_STRUCTURAL_DIMENSION = 46340;
+
    private FontAtlasAllocation() {}
+
+   /** Align a nonnegative packing extent before narrowing to int. */
+   static int alignDimension(long extent) {
+      if (extent < 0 || extent > MAX_STRUCTURAL_DIMENSION) {
+         throw new IllegalArgumentException("Invalid atlas packing extent: " + extent);
+      }
+      return (int)((extent + 1) / 2 * 2);
+   }
+
+   /** Preserve the estimate's extra pixel and mip alignment without narrowing overflow. */
+   static int estimatedDimension(double estimate) {
+      if (!Double.isFinite(estimate) || estimate < 0 || estimate > MAX_STRUCTURAL_DIMENSION - 1) {
+         throw new IllegalArgumentException("Invalid atlas estimate: " + estimate);
+      }
+      return alignDimension((long)Math.ceil(estimate) + 1);
+   }
 
    static void validate(int size, int maxTextureSize) {
       if (size < 2 || (size & 1) != 0) {
