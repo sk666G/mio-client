@@ -23,6 +23,7 @@ import dev.schizo.client.bootstrap.MixinModuleRegistry;
 import dev.schizo.client.access.ChatLineAccess;
 import dev.schizo.client.gui.screens.PresetImportScreen;
 import dev.schizo.client.render.FontActiveTextCollector;
+import dev.schizo.client.render.FontRenderer;
 import dev.schizo.client.managers.CommandRegistry;
 import dev.schizo.client.modules.client.FontsModule;
 import dev.schizo.client.modules.client.HUDModule;
@@ -161,7 +162,7 @@ public abstract class ChatScreenMixin extends Screen {
    private Style findCustomFontClickedStyle(
       Style originalStyle, @Local(argsOnly = true) MouseButtonEvent mouseEvent
    ) {
-      if (MixinModuleRegistry.clientFonts.isToggled()
+      if (FontRenderer.INSTANCE.isCustomRendererAvailable()
          && MixinModuleRegistry.clientFonts.chatSetting.getValue()) {
          int screenHeight = this.minecraft.getWindow().getGuiScaledHeight();
          FontActiveTextCollector.ClickableStyleFinder styleFinder = new FontActiveTextCollector.ClickableStyleFinder(mouseEvent.x(), mouseEvent.y(), this.insertionClickMode());

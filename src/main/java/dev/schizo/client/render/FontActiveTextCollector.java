@@ -105,7 +105,9 @@ public class FontActiveTextCollector implements Consumer<Style>, ActiveTextColle
       if (relativeY < 0.0F || relativeY >= height) {
          return;
       }
-      visitGlyphStyleAt(text, relativeX, FontRenderer.INSTANCE.getRenderer()::getCharacterWidth, styleConsumer);
+      if (FontRenderer.INSTANCE.isCustomRendererAvailable()) {
+         visitGlyphStyleAt(text, relativeX, FontRenderer.INSTANCE.getRenderer()::getCharacterWidth, styleConsumer);
+      }
    }
 
    // Use the same unrounded advances as the formatted glyph renderer.

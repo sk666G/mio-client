@@ -1,0 +1,59 @@
+package dev.schizo.client.render;
+
+import org.junit.jupiter.api.Test;
+import java.util.ArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import static org.junit.jupiter.api.Assertions.*;
+import static dev.schizo.client.render.FontReloadAttempts.Result.*;
+
+class FontReloadAttemptsTest {
+   @Test void failedRequestIsReportedOnceUntilExplicitRetryOrNewConfiguration() {
+      var attempts = new FontReloadAttempts<String>();
+      var calls = new AtomicInteger();
+      var failures = new ArrayList<RuntimeException>();
+      var failure = new IllegalStateException("injected");
+      Runnable install = () -> { calls.incrementAndGet(); throw failure; };
+      assertEquals(FAILED, attempts.process("A", true, false, false, install, failures::add));
+      for (int i = 0; i < 100; i++) {
+         assertEquals(SKIPPED, attempts.process("A", false, false, false, install, failures::add));
+      }
+      assertEquals(1, calls.get());
+      assertEquals(java.util.List.of(failure), failures);
+      assertEquals(FAILED, attempts.process("A", true, false, false, install, failures::add));
+      assertEquals(FAILED, attempts.process("B", false, false, false, install, failures::add));
+      assertEquals(3, calls.get());
+   }
+
+   @Test void pendingGeometryDefersWithoutConsumingAnAttempt() {
+      var attempts = new FontReloadAttempts<String>();
+      var calls = new AtomicInteger();
+      assertEquals(DEFERRED, attempts.process("A", true, false, true, calls::incrementAndGet, e -> fail(e)));
+      assertEquals(0, calls.get());
+      assertEquals(READY, attempts.process("A", true, false, false, calls::incrementAndGet, e -> fail(e)));
+      assertEquals(1, calls.get());
+   }
+
+   @Test void activePublicationAfterFailureDoesNotReinstallAndLaterInvalidationCanRecover() {
+      var attempts = new FontReloadAttempts<String>();
+      assertEquals(FAILED, attempts.process("A", true, false, false,
+         () -> { throw new IllegalStateException("retirement failure"); }, e -> {}));
+      assertEquals(READY, attempts.process("A", false, true, false,
+         () -> fail("already active"), e -> fail(e)));
+      assertEquals(READY, attempts.process("A", false, false, false, () -> {}, e -> fail(e)));
+   }
+
+   @Test void successfulNewRequestClearsOldFailure() {
+      var attempts = new FontReloadAttempts<String>();
+      assertEquals(FAILED, attempts.process("A", true, false, false,
+         () -> { throw new IllegalStateException(); }, e -> {}));
+      assertEquals(READY, attempts.process("B", true, false, false, () -> {}, e -> fail(e)));
+      assertEquals(READY, attempts.process("A", false, false, false, () -> {}, e -> fail(e)));
+   }
+
+   @Test void fatalErrorsAreNotConvertedToRecoverableFailures() {
+      var attempts = new FontReloadAttempts<String>();
+      var fatal = new AssertionError("injected fatal error");
+      assertSame(fatal, assertThrows(AssertionError.class, () ->
+         attempts.process("A", true, false, false, () -> { throw fatal; }, e -> fail(e))));
+   }
+}

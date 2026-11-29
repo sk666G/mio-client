@@ -25,6 +25,7 @@ public final class FontRenderer implements ClientAccess {
    public static final FontRenderer INSTANCE = new FontRenderer();
    private AtlasTextRenderer renderer;
    private FontAtlasConfiguration appliedConfiguration;
+   private final FontReloadAttempts<FontAtlasConfiguration> reloadAttempts = new FontReloadAttempts<>();
 
    private static NameProtectModule nameProtect() {
       return ClientContext.getModule(NameProtectModule.class);
@@ -64,37 +65,34 @@ public final class FontRenderer implements ClientAccess {
       this.appliedConfiguration = configuration;
    }
 
-   /**
-    * Consume a reload only when no old-atlas glyph batch is pending.
-    * False means the request must be retained for a later tick.
-    */
-   public boolean reloadIfNeeded() {
+   /** Tick-side installation only. A failed request is retried on a new
+    * configuration or an explicit request (including re-enabling Fonts). */
+   public FontReloadAttempts.Result processReload(boolean explicitRequest) {
       FontAtlasConfiguration requested = requestedConfiguration();
-      if (this.renderer != null && requested.equals(this.appliedConfiguration) && this.renderer.isActiveTexture()) return true;
-      if (AtlasTextRenderer.hasPendingGlyphs()) return false;
-      this.install(requested);
-      return true;
+      boolean matches = this.hasActiveRenderer() && requested.equals(this.appliedConfiguration);
+      return this.reloadAttempts.process(requested, explicitRequest, matches,
+         AtlasTextRenderer.hasPendingGlyphs(), () -> this.install(requested),
+         failure -> ClientAccess.logger.warn("Unable to install custom font atlas; keeping a usable backend when available", failure));
+   }
+
+   public boolean reloadIfNeeded() {
+      return this.processReload(true) == FontReloadAttempts.Result.READY;
+   }
+
+   private boolean hasActiveRenderer() {
+      return this.renderer != null && this.renderer.isActiveTexture();
+   }
+
+   /** Pure backend selection: layout and drawing must not trigger GPU installation. */
+   public boolean isCustomRendererAvailable() {
+      return FontsModule.INSTANCE != null && FontsModule.INSTANCE.isToggled() && this.hasActiveRenderer();
    }
 
    public int getHeight() {
-      if (FontsModule.INSTANCE.isToggled()
-         && this.renderer != null) {
-         return this.getRenderer().getHeight() - 1;
-      } else {
-         if (ClientAccess.schizoMinecraft.font == null) {
-            return 9;
-         }
-         java.util.Objects.requireNonNull(ClientAccess.schizoMinecraft.font);
-         return 9;
-      }
+      return this.isCustomRendererAvailable() ? this.renderer.getHeight() - 1 : 9;
    }
 
    public void flush() {
-      // Keep the custom-font initialization path when enabled, but vanilla
-      // buffering does not require constructing or uploading an atlas.
-      if (this.renderer == null && FontsModule.INSTANCE.isToggled()) {
-         this.getRenderer();
-      }
       AtlasTextRenderer.flushPending();
    }
 
@@ -102,11 +100,11 @@ public final class FontRenderer implements ClientAccess {
       return FontsModule.INSTANCE.hasReloadCooldown();
    }
 
+   /** For callers that have already selected the custom backend. */
    public AtlasTextRenderer getRenderer() {
-      if (this.renderer == null || !this.renderer.isActiveTexture()) {
-         this.install(requestedConfiguration());
+      if (!this.hasActiveRenderer()) {
+         throw new IllegalStateException("No active custom font atlas");
       }
-
       return this.renderer;
    }
 
@@ -135,10 +133,8 @@ public final class FontRenderer implements ClientAccess {
    public Object measurementIdentity() {
       var protect=nameProtect();
       if(protect!=null && protect.isToggled() && !this.isWorldUnavailable()) return null;
-      if (!FontsModule.INSTANCE.isToggled()) return ClientAccess.schizoMinecraft.font;
-      // An absent or obsolete custom renderer can be replaced lazily during
-      // measurement or drawing. Do not cache widths under that old generation.
-      return this.renderer == null ? null : this.renderer.measurementIdentity();
+      return this.isCustomRendererAvailable()
+         ? this.renderer.measurementIdentity() : ClientAccess.schizoMinecraft.font;
    }
 
    public float getWidth(String text) {
@@ -147,9 +143,8 @@ public final class FontRenderer implements ClientAccess {
          text = nameProtect().protectNames(text);
       }
 
-      return FontsModule.INSTANCE.isToggled()
-            && this.renderer != null
-         ? this.getRenderer().getWidth(text)
+      return this.isCustomRendererAvailable()
+         ? this.renderer.getWidth(text)
          : ClientAccess.schizoMinecraft.font.width(text);
    }
 
@@ -208,8 +203,8 @@ public final class FontRenderer implements ClientAccess {
       if (ARGB.alpha(argb) == 0) {
          return;
       }
-      if (FontsModule.INSTANCE.isToggled()) {
-         this.getRenderer()
+      if (this.isCustomRendererAvailable()) {
+         this.renderer
             .draw(
                poses, text.getVisualOrderText(), x, y, argb, true
             );
@@ -248,8 +243,8 @@ public final class FontRenderer implements ClientAccess {
       if (ARGB.alpha(argb) == 0) {
          return;
       }
-      if (FontsModule.INSTANCE.isToggled()) {
-         this.getRenderer()
+      if (this.isCustomRendererAvailable()) {
+         this.renderer
             .draw(
                poses, text.getVisualOrderText(), x, y, argb, false
             );
@@ -267,6 +262,17 @@ public final class FontRenderer implements ClientAccess {
                0,
                15728880
             );
+      }
+   }
+
+   /** Queued chat can outlive an atlas invalidation; use the vanilla backend
+    * rather than trying to allocate a replacement during geometry submission. */
+   public void drawQueuedChat(PoseStack poses, FormattedCharSequence text, float x, float y, int argb, boolean shadow) {
+      if (this.isCustomRendererAvailable()) {
+         this.renderer.draw(poses, text, x, y, argb, shadow);
+      } else {
+         ClientAccess.schizoMinecraft.font.drawInBatch(text, x, y, argb, shadow,
+            poses.last().pose(), AtlasTextRenderer.sharedBufferSource(), DisplayMode.NORMAL, 0, 15728880);
       }
    }
 
