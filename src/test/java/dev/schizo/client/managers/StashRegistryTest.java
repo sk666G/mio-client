@@ -124,4 +124,34 @@ class StashRegistryTest {
       assertEquals(expected.firstSeenMillis(), actual.firstSeenMillis());
       assertEquals(expected.lastSeenMillis(), actual.lastSeenMillis());
    }
+   @Test
+   void diskValidationRejectsMalformedStashEntriesWithoutReplacingExistingState() {
+      StashRegistry registry = new StashRegistry();
+      try {
+         StashEntry existing = new StashEntry("keep", 1, 2, "OVERWORLD", "example.org");
+         assertTrue(registry.registerEntry(existing));
+
+         JsonObject malformed = new JsonObject();
+         com.google.gson.JsonArray stashes = new com.google.gson.JsonArray();
+         stashes.add(new JsonObject());
+         malformed.add("stashes", stashes);
+
+         assertThrows(IllegalArgumentException.class, () -> registry.validateForLoad(malformed));
+         assertSame(existing, registry.getRegistry().iterator().next());
+         assertEquals(1, registry.getRegistry().size());
+      } finally {
+         dev.schizo.client.ClientAccess.eventBus.unsubscribe(registry);
+      }
+   }
+
+   @Test
+   void diskValidationAcceptsTheIntentionalEmptyLoggingDisabledDocument() {
+      StashRegistry registry = new StashRegistry();
+      try {
+         assertDoesNotThrow(() -> registry.validateForLoad(new JsonObject()));
+      } finally {
+         dev.schizo.client.ClientAccess.eventBus.unsubscribe(registry);
+      }
+   }
+
 }

@@ -59,4 +59,21 @@ class ChatFilterRegistryTest {
       assertTrue(registry.findById("keep").isPresent());
       assertEquals(1, registry.size());
    }
+   @Test
+   void diskValidationRejectsIncompleteFiltersWithoutReplacingExistingState() {
+      ChatFilterRegistry registry = new ChatFilterRegistry();
+      registry.add("keep", "phrase");
+
+      JsonObject malformed = new JsonObject();
+      JsonArray filters = new JsonArray();
+      JsonObject entry = new JsonObject();
+      entry.addProperty("id", "broken");
+      filters.add(entry);
+      malformed.add("filters", filters);
+
+      assertThrows(IllegalArgumentException.class, () -> registry.validateForLoad(malformed));
+      assertTrue(registry.findById("keep").isPresent());
+      assertEquals(1, registry.size());
+   }
+
 }

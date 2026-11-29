@@ -30,4 +30,22 @@ class BlockColorRegistryTest {
       assertEquals(Color.RED, registry.getColor(null));
       assertEquals(1, registry.getColors().size());
    }
+   @Test
+   void diskValidationRejectsMalformedColorsWithoutReplacingExistingState() {
+      BlockColorRegistry registry = new BlockColorRegistry();
+      registry.putColor(null, Color.RED);
+
+      JsonObject malformed = new JsonObject();
+      JsonObject blocks = new JsonObject();
+      com.google.gson.JsonArray invalidColor = new com.google.gson.JsonArray();
+      invalidColor.add(1);
+      invalidColor.add(2);
+      blocks.add("minecraft:stone", invalidColor);
+      malformed.add("blocks", blocks);
+
+      assertThrows(IllegalArgumentException.class, () -> registry.validateForLoad(malformed));
+      assertEquals(Color.RED, registry.getColor(null));
+      assertEquals(1, registry.getColors().size());
+   }
+
 }

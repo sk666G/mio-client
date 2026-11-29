@@ -192,4 +192,25 @@ class MacroRegistryLifecycleTest {
          }
       }
    }
+   @Test
+   void diskValidationRejectsMalformedMacroWithoutReleasingLiveHoldState() {
+      MacroRegistry registry = new MacroRegistry();
+      try {
+         TrackingHoldMacro macro = new TrackingHoldMacro("keep");
+         assertTrue(registry.registerEntry(macro));
+         macro.updatePressed(true);
+
+         JsonObject root = new JsonObject();
+         JsonArray macros = new JsonArray();
+         macros.add(new JsonObject());
+         root.add("macros", macros);
+
+         assertThrows(IllegalArgumentException.class, () -> registry.validateForLoad(root));
+         assertSame(macro, registry.getRegistry().iterator().next());
+         assertTrue(macro.lastPressed);
+      } finally {
+         ClientAccess.eventBus.unsubscribe(registry);
+      }
+   }
+
 }

@@ -62,4 +62,23 @@ class SocialRegistryTest {
       assertEquals(1, registry.getRegistry().size());
    }
 
+   @Test
+   void diskValidationRejectsMalformedEntriesWithoutReplacingExistingSocials() {
+      SocialRegistry registry = new SocialRegistry();
+      SocialEntry existing = new SocialEntry("Keep", SocialRole.FRIEND);
+      registry.entries.add(existing);
+
+      com.google.gson.JsonObject root = new com.google.gson.JsonObject();
+      com.google.gson.JsonArray socials = new com.google.gson.JsonArray();
+      com.google.gson.JsonObject malformed = new com.google.gson.JsonObject();
+      malformed.addProperty("name", "Alice");
+      malformed.addProperty("role", "unknown");
+      socials.add(malformed);
+      root.add("socials", socials);
+
+      assertThrows(IllegalArgumentException.class, () -> registry.validateForLoad(root));
+      assertSame(existing, registry.entries.getFirst());
+      assertEquals(1, registry.entries.size());
+   }
+
 }

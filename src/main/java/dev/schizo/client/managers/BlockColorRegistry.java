@@ -43,6 +43,21 @@ public final class BlockColorRegistry implements JsonConfigurable {
    }
 
    @Override
+   public void validateForLoad(JsonElement json) {
+      if (!(json instanceof JsonObject root)
+         || !(root.get("blocks") instanceof JsonObject blocksJson)) {
+         throw new IllegalArgumentException("Block-color configuration must contain a blocks object");
+      }
+
+      for (Map.Entry<String, JsonElement> entry : blocksJson.entrySet()) {
+         // Unknown but syntactically valid block identifiers remain compatible with the
+         // existing loader, which ignores blocks supplied by absent optional content packs.
+         Identifier.parse(entry.getKey());
+         COLOR_CODEC.fromJson(entry.getValue());
+      }
+   }
+
+   @Override
    public void fromJson(JsonElement json) {
       if (!(json instanceof JsonObject root)) {
          throw new IllegalArgumentException("Block-color configuration must be a JSON object");

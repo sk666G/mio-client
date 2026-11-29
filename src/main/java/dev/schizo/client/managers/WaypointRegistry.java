@@ -75,6 +75,25 @@ public final class WaypointRegistry extends AbstractRegistry<Waypoint> implement
    }
 
    @Override
+   public void validateForLoad(JsonElement json) {
+      if (!(json instanceof JsonObject configObject)
+         || !(configObject.get("waypoints") instanceof JsonArray waypointArray)) {
+         throw new IllegalArgumentException("Waypoint configuration must contain a waypoints array");
+      }
+
+      for (int index = 0; index < waypointArray.size(); index++) {
+         try {
+            Waypoint waypoint = ClientAccess.gson.fromJson(waypointArray.get(index), Waypoint.class);
+            if (!isValidWaypoint(waypoint)) {
+               throw new IllegalArgumentException("Waypoint is incomplete or contains non-finite coordinates");
+            }
+         } catch (RuntimeException invalidWaypoint) {
+            throw new IllegalArgumentException("Invalid waypoint entry at index " + index, invalidWaypoint);
+         }
+      }
+   }
+
+   @Override
    public void fromJson(JsonElement json) {
       if (!(json instanceof JsonObject configObject)
          || !(configObject.get("waypoints") instanceof JsonArray waypointArray)) {

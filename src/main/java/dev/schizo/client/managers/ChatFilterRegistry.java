@@ -71,6 +71,29 @@ public class ChatFilterRegistry implements ClientAccess, JsonConfigurable {
    }
 
    @Override
+   public void validateForLoad(JsonElement json) {
+      if (!(json instanceof JsonObject root)
+         || !(root.get("filters") instanceof JsonArray serializedFilters)) {
+         throw new IllegalArgumentException("Chat-filter configuration must contain a filters array");
+      }
+
+      for (int index = 0; index < serializedFilters.size(); index++) {
+         JsonElement filterElement = serializedFilters.get(index);
+         if (!(filterElement instanceof JsonObject filterObject)
+            || !filterObject.has("id")
+            || !filterObject.has("filter")) {
+            throw new IllegalArgumentException("Incomplete chat-filter entry at index " + index);
+         }
+         JsonElement id = filterObject.get("id");
+         JsonElement filter = filterObject.get("filter");
+         if (id == null || !id.isJsonPrimitive() || filter == null || !filter.isJsonPrimitive()) {
+            throw new IllegalArgumentException("Chat-filter id and filter must be primitive values at index " + index);
+         }
+         new ChatFilterEntry(id.getAsString(), filter.getAsString());
+      }
+   }
+
+   @Override
    public void fromJson(JsonElement json) {
       if (!(json instanceof JsonObject root)
          || !(root.get("filters") instanceof JsonArray serializedFilters)) {

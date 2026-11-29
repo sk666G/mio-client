@@ -82,4 +82,24 @@ class TradeRegistryTest {
       assertEquals(1,registry.getRegistry().size());
       assertSame(original,registry.getRegistry().iterator().next());
    }
+   @Test
+   @SuppressWarnings("unchecked")
+   void diskValidationRejectsInvalidTradesWithoutReplacingExistingState() {
+      TradeRegistry registry = new TradeRegistry();
+      TradeDefinition existing = new TradeDefinition(
+         "Keep", net.minecraft.world.item.Items.EMERALD, net.minecraft.world.item.Items.DIAMOND,
+         64, new ArrayList<>()
+      );
+      registry.getRegistry().add(existing);
+
+      com.google.gson.JsonObject malformed = new com.google.gson.JsonObject();
+      com.google.gson.JsonArray trades = new com.google.gson.JsonArray();
+      trades.add(new com.google.gson.JsonObject());
+      malformed.add("trades", trades);
+
+      assertThrows(IllegalArgumentException.class, () -> registry.validateForLoad(malformed));
+      assertSame(existing, registry.getRegistry().iterator().next());
+      assertEquals(1, registry.getRegistry().size());
+   }
+
 }
