@@ -190,6 +190,7 @@ public final class FontAtlas {
       if (AtlasTextRenderer.hasPendingGlyphs())
          throw new IllegalStateException("Cannot replace an atlas with pending glyphs");
       TextureManager manager = ClientAccess.schizoMinecraft.getTextureManager();
+      FontAtlasAllocation.validate(this.atlasSize, RenderSystem.getDevice().getMaxTextureSize());
       NativeImage[] mipImages = new NativeImage[2];
       MipmapFontTexture replacement;
       try {
