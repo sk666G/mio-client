@@ -221,21 +221,21 @@ public final class ConfigurationBackupManager {
       if (size > MAX_CONFIG_BYTES) {
          throw new IOException("Backup exceeds the supported size limit");
       }
-      this.requireJsonObject(source);
+      String contents = this.readJsonObject(source);
 
-      // Preserve the current live config before replacing it with the selected backup.
-      if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
-         this.backupBeforeSave(configName);
-      }
-      if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)
-         && !Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS)) {
-         throw new IOException("Configuration target is not a regular file");
-      }
-
-      Path temporary = Files.createTempFile(this.root, ".config-restore-", ".tmp");
+      Path temporary = Files.createTempFile(destination.getParent(), ".config-restore-", ".tmp");
       Throwable primaryFailure = null;
       try {
-         Files.copy(source, temporary, StandardCopyOption.REPLACE_EXISTING);
+         // Stage the exact validated UTF-8 contents before backupBeforeSave can prune
+         // the selected backup (for example when restoring the oldest retained revision).
+         Files.writeString(temporary, contents, java.nio.charset.StandardCharsets.UTF_8);
+         if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+            this.backupBeforeSave(configName);
+         }
+         if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)
+            && !Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Configuration target is not a regular file");
+         }
          this.moveAtomically(temporary, destination, true);
       } catch (IOException failure) {
          primaryFailure = failure;
@@ -391,7 +391,7 @@ public final class ConfigurationBackupManager {
       }
    }
 
-   private void requireJsonObject(Path file) throws IOException {
+   private String readJsonObject(Path file) throws IOException {
       String contents = ConfigFileReader.readUtf8(file, (int)MAX_CONFIG_BYTES);
       try {
          JsonElement json = JsonParser.parseString(contents);
@@ -401,6 +401,7 @@ public final class ConfigurationBackupManager {
       } catch (RuntimeException malformed) {
          throw new IOException("Backup contains invalid JSON", malformed);
       }
+      return contents;
    }
 
    private BackupRecord toRecord(Path backup) throws IOException {

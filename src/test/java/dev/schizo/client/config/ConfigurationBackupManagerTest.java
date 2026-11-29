@@ -73,6 +73,49 @@ class ConfigurationBackupManagerTest {
    }
 
    @Test
+   void restoringOldestBackupSucceedsEvenWhenPreservingLiveFilePrunesIt() throws IOException {
+      Path config = this.configPath("modules.json");
+      ConfigurationBackupManager manager = this.manager();
+      ConfigurationBackupManager.BackupRecord oldest = null;
+      String original = "{\"revision\":0,\"label\":\"é😀\"}\r\n";
+      for (int index = 0; index < ConfigurationBackupManager.MAX_BACKUPS_PER_CONFIG; index++) {
+         Files.writeString(config, index == 0 ? original : "{\"revision\":" + index + "}");
+         var backup = manager.createBackup("modules.json");
+         if (index == 0) oldest = backup;
+      }
+      String live = "{\"revision\":99}";
+      Files.writeString(config, live);
+
+      manager.restoreBackup("modules.json", oldest.fileName());
+
+      assertEquals(original, Files.readString(config));
+      var retained = manager.listBackups("modules.json");
+      assertEquals(ConfigurationBackupManager.MAX_BACKUPS_PER_CONFIG, retained.size());
+      assertFalse(Files.exists(manager.getBackupDirectory().resolve(oldest.fileName())));
+      assertEquals(live, Files.readString(manager.getBackupDirectory().resolve(retained.getFirst().fileName())));
+      try (var entries = Files.list(this.temporaryDirectory)) {
+         assertFalse(entries.anyMatch(path -> path.getFileName().toString().startsWith(".config-restore-")));
+      }
+   }
+
+   @Test
+   void failedPreservationLeavesLiveConfigurationAndCleansStagedRestore() throws IOException {
+      Path config = this.configPath("modules.json");
+      Files.writeString(config, "{\"revision\":0}");
+      ConfigurationBackupManager manager = this.manager();
+      var backup = manager.createBackup("modules.json");
+      byte[] oversized = new byte[(int)ConfigurationBackupManager.MAX_CONFIG_BYTES + 1];
+      Files.write(config, oversized);
+
+      assertThrows(IOException.class, () -> manager.restoreBackup("modules.json", backup.fileName()));
+      assertArrayEquals(oversized, Files.readAllBytes(config));
+      assertEquals(1, manager.listBackups("modules.json").size());
+      try (var entries = Files.list(this.temporaryDirectory)) {
+         assertFalse(entries.anyMatch(path -> path.getFileName().toString().startsWith(".config-restore-")));
+      }
+   }
+
+   @Test
    void retainsOnlyTheNewestFiveManualBackups() throws IOException {
       Path config = this.configPath("modules.json");
       ConfigurationBackupManager manager = this.manager();
