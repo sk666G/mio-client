@@ -43,9 +43,8 @@ public final class BenchmarkStore {
    public void save(Slot slot, BenchmarkSession session) throws IOException {
       if (session == null) throw new IllegalArgumentException("No completed benchmark");
       String json = GSON.toJson(session);
-      if (json.length() > MAX_BYTES) throw new IOException("Benchmark summary exceeds size limit");
       String name = name(slot);
       Path target = ConfigPathGuard.resolveForWrite(root, name);
-      BackedUpConfigWriter.writeAfterBackup(target, json, () -> new ConfigurationBackupManager(root).backupBeforeSave(name));
+      BackedUpConfigWriter.writeAfterBackup(target, json, MAX_BYTES, () -> new ConfigurationBackupManager(root).backupBeforeSave(name));
    }
 }

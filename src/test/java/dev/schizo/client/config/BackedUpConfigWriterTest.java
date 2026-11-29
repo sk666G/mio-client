@@ -14,6 +14,32 @@ class BackedUpConfigWriterTest {
    Path directory;
 
    @Test
+   void customByteLimitRejectsOversizedPayloadBeforeBackup() throws IOException {
+      Path target = Files.writeString(this.directory.resolve("benchmark-a.json"), "{}");
+      AtomicInteger backups = new AtomicInteger();
+      assertThrows(IOException.class, () ->
+         BackedUpConfigWriter.writeAfterBackup(target, "éé", 3, backups::incrementAndGet));
+      assertEquals(0, backups.get());
+      assertEquals("{}", Files.readString(target));
+      BackedUpConfigWriter.writeAfterBackup(target, "éé", 4, backups::incrementAndGet);
+      assertEquals(1, backups.get());
+      assertEquals(4, Files.size(target));
+      assertEquals("éé", Files.readString(target));
+   }
+
+   @Test
+   void invalidCustomLimitDoesNotStartBackup() throws IOException {
+      Path target = this.directory.resolve("benchmark-b.json");
+      AtomicInteger backups = new AtomicInteger();
+      assertThrows(IllegalArgumentException.class, () ->
+         BackedUpConfigWriter.writeAfterBackup(target, "{}", -1, backups::incrementAndGet));
+      assertThrows(IllegalArgumentException.class, () ->
+         BackedUpConfigWriter.writeAfterBackup(target, "{}", ConfigurationBackupManager.MAX_CONFIG_BYTES + 1L, backups::incrementAndGet));
+      assertEquals(0, backups.get());
+      assertFalse(Files.exists(target));
+   }
+
+   @Test
    void oversizedUtf8OutputPreservesConfigurationWithoutStartingBackup() throws Exception {
       Path target = Files.writeString(this.directory.resolve("modules.json"), "{}");
       String oversized = "{\"text\":\"" + "é".repeat((int)ConfigurationBackupManager.MAX_CONFIG_BYTES / 2) + "\"}";
