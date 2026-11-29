@@ -77,6 +77,21 @@ class ModuleLifecycleTest {
    }
 
    @Test
+   void cleanupFailureIsSuppressedOnOriginalEnableFailure() {
+      TestModule module = new TestModule();
+      module.failEnable = true;
+      module.failDisable = true;
+
+      IllegalStateException failure = assertThrows(IllegalStateException.class, module::enable);
+      assertEquals("enable failure", failure.getMessage());
+      assertEquals(1, failure.getSuppressed().length);
+      assertEquals("disable failure", failure.getSuppressed()[0].getMessage());
+      assertFalse(module.isToggled());
+      ClientAccess.eventBus.post(new ProbeEvent());
+      assertEquals(0, module.eventCalls.get());
+   }
+
+   @Test
    void failedEnablePublishesDisabledRollbackState() {
       TestModule module = new TestModule();
       module.failEnable = true;
