@@ -20,7 +20,12 @@ final class GlyphBatchOwner<T> {
          // External texture invalidation can make previously queued UVs unusable.
          this.discard(discard);
       }
-      start.run();
+      try {
+         start.run();
+      } catch (RuntimeException | Error failure) {
+         RenderFailureCleanup.suppress(failure, discard);
+         throw failure;
+      }
       this.owner = requested;
    }
 
@@ -33,11 +38,7 @@ final class GlyphBatchOwner<T> {
             return;
          }
       } catch (RuntimeException | Error failure) {
-         try {
-            discard.run();
-         } catch (RuntimeException | Error cleanupFailure) {
-            if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
-         }
+         RenderFailureCleanup.suppress(failure, discard);
          throw failure;
       }
       // Missing or obsolete ownership is never permission to submit geometry.

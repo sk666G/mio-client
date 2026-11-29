@@ -339,10 +339,11 @@ public final class GuiDrawUtils implements ClientAccess {
             FontRenderer.INSTANCE.flush();
          }
       } catch (RuntimeException | Error failure) {
-         quadBuffer.discardPending();
-         lineBuffer.discardPending();
-         AtlasTextRenderer.discardPending();
-         MeshDrawContext.setRenderType(previousRenderType);
+         RenderFailureCleanup.suppress(failure,
+            quadBuffer::discardPending,
+            lineBuffer::discardPending,
+            AtlasTextRenderer::discardPending,
+            () -> MeshDrawContext.setRenderType(previousRenderType));
          throw failure;
       }
    }

@@ -86,9 +86,17 @@ public final class AtlasTextRenderer {
    }
 
    static void discardPending() {
-      glyphBatchOwner.discard(glyphMesh::discardPending);
-      immediateBuffers.discardPending();
-      lastRenderType = null;
+      try {
+         try {
+            glyphBatchOwner.discard(glyphMesh::discardPending);
+         } catch (RuntimeException | Error failure) {
+            RenderFailureCleanup.suppress(failure, immediateBuffers::discardPending);
+            throw failure;
+         }
+         immediateBuffers.discardPending();
+      } finally {
+         lastRenderType = null;
+      }
    }
 
    private static final class FontBuffers extends BufferSource {
