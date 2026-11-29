@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import dev.schizo.client.settings.options.NamedEntry;
+import dev.schizo.client.settings.NamedEntry;
 import dev.schizo.client.utils.collections.NamedIdentifier;
 import java.awt.Color;
 import org.junit.jupiter.api.Test;
