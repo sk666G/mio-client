@@ -68,7 +68,21 @@ public final class NumberSetting<N extends Number> extends Setting<N> implements
       if (this.getValue() instanceof Double) {
          this.setNumber(json.getAsDouble());
       } else if (this.getValue() instanceof Integer) {
-         this.setNumber(json.getAsDouble());
+         // Direct application historically clamps oversized whole numbers. Disk
+         // validation separately rejects values outside the integer type.
+         BigDecimal value = json.getAsBigDecimal();
+         if (value.stripTrailingZeros().scale() > 0) {
+            throw new IllegalArgumentException("Integer setting requires a whole-number value");
+         }
+         if (this.isNumericBoundsEnabled()) {
+            value = value.max(BigDecimal.valueOf(this.getMinimumValue().longValue()))
+               .min(BigDecimal.valueOf(this.getMaximumValue().longValue()));
+         }
+         try {
+            this.setNumber(value.intValueExact());
+         } catch (ArithmeticException invalidInteger) {
+            throw new IllegalArgumentException("Integer setting exceeds the supported range", invalidInteger);
+         }
       } else if (this.getValue() instanceof Float) {
          this.setNumber(json.getAsFloat());
       }

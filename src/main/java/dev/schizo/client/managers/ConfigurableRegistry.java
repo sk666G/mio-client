@@ -75,6 +75,14 @@ public final class ConfigurableRegistry implements Iterable<JsonConfigurable> {
       } catch (RuntimeException invalidPath) {
          throw new IllegalStateException("Invalid configuration file name: " + configName, invalidPath);
       }
+      // Leading parent components survive Path.normalize(), so equality alone
+      // cannot establish that a registration stays inside the configuration root.
+      for (Path component : relative) {
+         String segment = component.toString();
+         if (segment.equals("..") || segment.equals(".")) {
+            throw new IllegalStateException("Unsafe configuration file name: " + configName);
+         }
+      }
       if (relative.isAbsolute()
          || !relative.equals(relative.normalize())
          || relative.getNameCount() < 1

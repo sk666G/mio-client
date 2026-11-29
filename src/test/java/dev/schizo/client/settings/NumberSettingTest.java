@@ -26,6 +26,18 @@ class NumberSettingTest {
    }
 
    @Test
+   void directIntegerApplicationClampsWithoutLosingPrecisionOrRelaxingDiskValidation() {
+      var setting = new NumberSetting<>("Limit", 0, -10, 10);
+      var huge = new JsonPrimitive(new java.math.BigDecimal("99999999999999999999999999"));
+      assertThrows(IllegalArgumentException.class, () -> setting.validateForLoad(huge));
+      setting.fromJson(huge);
+      assertEquals(10, setting.getValue().intValue());
+      assertThrows(IllegalArgumentException.class,
+         () -> setting.fromJson(new JsonPrimitive(new java.math.BigDecimal("99999999999999999999999999.1"))));
+      assertEquals(10, setting.getValue().intValue());
+   }
+
+   @Test
    void fractionalIntegerValuesAreRejectedWithoutMutation() {
       var setting = new NumberSetting<>("Count", 2, 0, 10);
 

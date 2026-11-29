@@ -20,6 +20,10 @@ class ConfigurableRegistryIdentityTest {
       assertThrows(IllegalStateException.class,
          () -> ConfigurableRegistry.normalizeConfigIdentity("../profile.json"));
       assertThrows(IllegalStateException.class,
+         () -> ConfigurableRegistry.normalizeConfigIdentity("../../nested/profile.json"));
+      assertThrows(IllegalStateException.class,
+         () -> ConfigurableRegistry.normalizeConfigIdentity("..\\nested\\profile.json"));
+      assertThrows(IllegalStateException.class,
          () -> ConfigurableRegistry.normalizeConfigIdentity("nested/../profile.json"));
       assertThrows(IllegalStateException.class,
          () -> ConfigurableRegistry.normalizeConfigIdentity("C:\\profiles\\profile.json"));

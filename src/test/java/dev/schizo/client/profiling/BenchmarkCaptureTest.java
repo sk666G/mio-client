@@ -97,7 +97,12 @@ class BenchmarkCaptureTest {
       var capture = new BenchmarkCapture();
       capture.start(0L);
       var obsolete = capture.captureEpoch();
+      // Complete a real capture before exercising explicit retirement.
+      capture.onFrame(10L, 10L, obsolete);
+      capture.onFrame(20L, 10L, obsolete);
       BenchmarkSession previous = capture.finish();
+      assertNotNull(previous);
+      assertFalse(capture.tryStart(100L));
       assertTrue(capture.discardCompleted(previous));
       capture.start(100L);
       var current = capture.captureEpoch();
