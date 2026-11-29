@@ -37,6 +37,7 @@ import java.util.UUID;
 public final class ConfigurationBackupManager {
    public static final int MAX_BACKUPS_PER_CONFIG = 5;
    public static final long MAX_CONFIG_BYTES = 8L * 1024L * 1024L;
+   private static final long MAX_FILENAME_TIMESTAMP = 9_999_999_999_999L;
 
    private final Path root;
    private final Path backupDirectory;
@@ -438,11 +439,15 @@ public final class ConfigurationBackupManager {
       for (BackupRecord backup : this.listBackups(configName)) {
          newestExisting = Math.max(newestExisting, backup.createdAtMillis());
       }
-      this.lastTimestampMillis = Math.max(
+      long candidate = Math.max(
          System.currentTimeMillis(),
          Math.max(this.lastTimestampMillis + 1L, newestExisting + 1L)
       );
-      return this.lastTimestampMillis;
+      if (candidate > MAX_FILENAME_TIMESTAMP) {
+         throw new IOException("Backup timestamp exceeds the supported filename range");
+      }
+      this.lastTimestampMillis = candidate;
+      return candidate;
    }
 
    private void pruneBackups(String configName) throws IOException {

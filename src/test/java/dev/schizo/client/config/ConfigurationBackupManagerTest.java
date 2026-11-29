@@ -320,6 +320,26 @@ class ConfigurationBackupManagerTest {
    }
 
    @Test
+   void rejectsTimestampBeyondFilenameRangeWithoutChangingExistingFiles() throws IOException {
+      var manager = this.manager();
+      Path directory = Files.createDirectories(manager.getBackupDirectory());
+      Path existing = Files.writeString(directory.resolve("modules.json.9999999999999-deadbeef.bak"),
+         "{\"revision\":1}");
+      Path live = Files.writeString(this.configPath("modules.json"), "{\"revision\":2}");
+      IOException failure = assertThrows(IOException.class, () -> manager.createBackup("modules.json"));
+      assertTrue(failure.getMessage().contains("timestamp"));
+      assertEquals("{\"revision\":1}", Files.readString(existing));
+      assertEquals("{\"revision\":2}", Files.readString(live));
+      assertEquals(1, manager.listBackups("modules.json").size());
+      try (var entries = Files.list(directory)) {
+         assertEquals(1, entries.count());
+      }
+      Files.delete(existing);
+      var recovered = manager.createBackup("modules.json");
+      assertEquals(recovered, manager.listBackups("modules.json").getFirst());
+   }
+
+   @Test
    void ordersBackupsByEmbeddedTimestampEvenWithRepeatedJsonSegments() throws IOException {
       var manager = this.manager();
       String name = "settings.json.extra.json";
