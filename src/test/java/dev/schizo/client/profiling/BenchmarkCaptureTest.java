@@ -88,6 +88,36 @@ class BenchmarkCaptureTest {
       assertFalse(capture.hasSamples());
    }
 
+   @Test void obsoleteAndForeignEpochsCannotAffectReplacementCapture() {
+      var capture = new BenchmarkCapture();
+      capture.start(0L);
+      var obsolete = capture.captureEpoch();
+      capture.finish();
+      capture.start(100L);
+      var current = capture.captureEpoch();
+      var foreign = new BenchmarkCapture();
+      foreign.start(100L);
+
+      capture.onFrame(110L, 10L, current);
+      capture.onFrame(120L, 10L, obsolete);
+      capture.onFrame(125L, 5L, foreign.captureEpoch());
+      capture.onFrame(130L, 20L, current);
+      var session = capture.finish();
+      assertEquals(1, session.frames());
+      assertEquals(20.0 / 1_000_000.0, session.meanMillis(), 0.000000001);
+   }
+
+   @Test void obsoleteEpochCannotExpireReplacementCapture() {
+      var capture = new BenchmarkCapture();
+      capture.start(0L);
+      var obsolete = capture.captureEpoch();
+      capture.finish();
+      capture.start(100L);
+      capture.onFrame(100L + BenchmarkCapture.DURATION_NANOS, 10L, obsolete);
+      assertTrue(capture.isActive());
+      assertEquals(0, capture.frameCount());
+   }
+
    @Test void expiredEmptyCaptureHasNoSaveableSamples() {
       var capture = new BenchmarkCapture();
       capture.start(0);

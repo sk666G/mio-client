@@ -102,11 +102,21 @@ public class HudAnchorGroup implements ClientAccess, GuiElement {
                try {
                   EventProfiler profiler = EventProfiler.GLOBAL;
                   if (HudWidgetRenderer.renderingHud && profiler.isEnabled()) {
+                     EventProfiler.Epoch epoch = profiler.captureEpoch();
                      long startedAt = profiler.nanoTime();
+                     Throwable renderFailure = null;
                      try {
                         widget.render(poseStack, mouseX, mouseY);
+                     } catch (RuntimeException | Error failure) {
+                        renderFailure = failure;
+                        throw failure;
                      } finally {
-                        profiler.recordHudRender(widget.getProfilerHandle(), profiler.nanoTime() - startedAt);
+                        try {
+                           profiler.recordHudRender(widget.getProfilerHandle(), profiler.nanoTime() - startedAt, epoch);
+                        } catch (RuntimeException | Error profilingFailure) {
+                           if (renderFailure == null) throw profilingFailure;
+                           if (renderFailure != profilingFailure) renderFailure.addSuppressed(profilingFailure);
+                        }
                      }
                   } else {
                      widget.render(poseStack, mouseX, mouseY);
