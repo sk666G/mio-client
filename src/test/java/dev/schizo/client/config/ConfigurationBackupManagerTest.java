@@ -180,6 +180,20 @@ class ConfigurationBackupManagerTest {
    }
 
    @Test
+   void malformedUtf8IsCorruptAndCannotReplaceValidConfiguration() throws IOException {
+      ConfigurationBackupManager manager = this.manager();
+      Path config = this.configPath("modules.json");
+      byte[] malformed = new byte[]{'{', '"', 'x', '"', ':', '"', (byte)0xc3, '"', '}'};
+      Files.write(config, malformed);
+      assertEquals(ConfigurationBackupManager.ConfigStatus.CORRUPT, manager.inspectConfig("modules.json").status());
+      var backup = manager.createBackup("modules.json");
+      Files.writeString(config, "{\"valid\":true}");
+      assertThrows(IOException.class, () -> manager.restoreBackup("modules.json", backup.fileName()));
+      assertEquals("{\"valid\":true}", Files.readString(config));
+      assertEquals(1, manager.listBackups("modules.json").size());
+   }
+
+   @Test
    void rejectsOversizedConfigFiles() throws IOException {
       ConfigurationBackupManager manager = this.manager();
       Files.write(this.configPath("modules.json"), new byte[(int)ConfigurationBackupManager.MAX_CONFIG_BYTES + 1]);

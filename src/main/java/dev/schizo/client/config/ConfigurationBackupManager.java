@@ -13,8 +13,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import dev.schizo.client.utils.FileUtils;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
+import java.nio.charset.CharacterCodingException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystemException;
@@ -153,18 +152,20 @@ public final class ConfigurationBackupManager {
             return new ConfigDiagnostic(configName, ConfigStatus.TOO_LARGE, size, "File exceeds 8 MiB");
          }
 
-         byte[] contents;
-         try (InputStream input = Files.newInputStream(file)) {
-            contents = input.readNBytes((int)MAX_CONFIG_BYTES + 1);
+         String contents;
+         try {
+            contents = ConfigFileReader.readUtf8(file, (int)MAX_CONFIG_BYTES);
+         } catch (CharacterCodingException malformedEncoding) {
+            return new ConfigDiagnostic(configName, ConfigStatus.CORRUPT, size, "Invalid UTF-8");
          } catch (IOException readFailure) {
+            if (Files.size(file) > MAX_CONFIG_BYTES) {
+               return new ConfigDiagnostic(configName, ConfigStatus.TOO_LARGE, Files.size(file), "File exceeds 8 MiB");
+            }
             return new ConfigDiagnostic(configName, ConfigStatus.UNREADABLE, size, "File could not be read");
-         }
-         if (contents.length > MAX_CONFIG_BYTES) {
-            return new ConfigDiagnostic(configName, ConfigStatus.TOO_LARGE, size, "File exceeds 8 MiB");
          }
 
          try {
-            JsonElement json = JsonParser.parseString(new String(contents, StandardCharsets.UTF_8));
+            JsonElement json = JsonParser.parseString(contents);
             if (!json.isJsonObject()) {
                return new ConfigDiagnostic(configName, ConfigStatus.CORRUPT, size, "JSON root is not an object");
             }
@@ -391,15 +392,9 @@ public final class ConfigurationBackupManager {
    }
 
    private void requireJsonObject(Path file) throws IOException {
-      byte[] bytes;
-      try (InputStream input = Files.newInputStream(file)) {
-         bytes = input.readNBytes((int)MAX_CONFIG_BYTES + 1);
-      }
-      if (bytes.length > MAX_CONFIG_BYTES) {
-         throw new IOException("Backup exceeds the supported size limit");
-      }
+      String contents = ConfigFileReader.readUtf8(file, (int)MAX_CONFIG_BYTES);
       try {
-         JsonElement json = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8));
+         JsonElement json = JsonParser.parseString(contents);
          if (!json.isJsonObject()) {
             throw new IOException("Backup must contain a JSON object");
          }

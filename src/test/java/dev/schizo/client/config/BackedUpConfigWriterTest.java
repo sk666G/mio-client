@@ -65,6 +65,48 @@ class BackedUpConfigWriterTest {
    }
 
    @Test
+   void rejectsOversizedConfigurationBeforeBackupOrReplacement() throws Exception {
+      Path target = Files.writeString(this.directory.resolve("modules.json"), "{}");
+      AtomicInteger backups = new AtomicInteger();
+      String oversized = "{\"value\":\"" + "x".repeat((int)ConfigurationBackupManager.MAX_CONFIG_BYTES) + "\"}";
+      assertThrows(IOException.class, () ->
+         BackedUpConfigWriter.writeAfterBackup(target, oversized, backups::incrementAndGet));
+      assertEquals(0, backups.get());
+      assertEquals("{}", Files.readString(target));
+      Path absent = this.directory.resolve("absent.json");
+      assertThrows(IOException.class, () ->
+         BackedUpConfigWriter.writeAfterBackup(absent, oversized, backups::incrementAndGet));
+      assertFalse(Files.exists(absent));
+      assertEquals(0, backups.get());
+   }
+
+   @Test
+   void byteLimitIncludesMultibyteCharactersAndAcceptsExactBoundary() throws Exception {
+      Path target = this.directory.resolve("unicode.json");
+      String json = "{\"value\":\"é😀\"}";
+      int bytes = json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+      AtomicInteger backups = new AtomicInteger();
+      assertThrows(IOException.class, () ->
+         BackedUpConfigWriter.writeAfterBackup(target, json, bytes - 1, backups::incrementAndGet));
+      assertEquals(0, backups.get());
+      assertFalse(Files.exists(target));
+      BackedUpConfigWriter.writeAfterBackup(target, json, bytes, backups::incrementAndGet);
+      assertEquals(1, backups.get());
+      assertEquals(bytes, Files.size(target));
+      assertEquals(json, ConfigFileReader.readUtf8(target, bytes));
+   }
+
+   @Test
+   void rejectsUnpairedSurrogatesBeforeBackup() throws Exception {
+      Path target = Files.writeString(this.directory.resolve("invalid.json"), "{}");
+      AtomicInteger backups = new AtomicInteger();
+      assertThrows(IOException.class, () ->
+         BackedUpConfigWriter.writeAfterBackup(target, "{\"value\":\"" + (char)0xd800 + "\"}", backups::incrementAndGet));
+      assertEquals(0, backups.get());
+      assertEquals("{}", Files.readString(target));
+   }
+
+   @Test
    void initialWriteWorksWhenBackupCheckFindsNoPriorFile() throws Exception {
       Path target = this.directory.resolve("new.json");
 
