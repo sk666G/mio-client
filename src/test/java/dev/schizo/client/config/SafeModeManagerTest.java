@@ -121,6 +121,46 @@ class SafeModeManagerTest {
    }
 
    @Test
+   void refusesToDeleteDirectoryUsedAsUnsafeMarker() throws IOException {
+      Path root = Files.createDirectory(temporary.resolve("schizo"));
+      Path marker = Files.createDirectory(root.resolve(SafeModeManager.MARKER_FILE_NAME));
+      SafeModeManager manager = new SafeModeManager();
+      assertTrue(manager.initialize(root).unsafeMarker());
+      assertThrows(IOException.class, manager::disarmForNextStartup);
+      assertTrue(Files.isDirectory(marker));
+      assertTrue(manager.status().armed());
+      assertTrue(manager.status().unsafeMarker());
+      assertTrue(manager.isActive());
+   }
+
+   @Test
+   void updatesMarkerSafetyAfterExternalReplacementWithoutChangingCurrentSession() throws IOException {
+      Path root = Files.createDirectory(temporary.resolve("schizo"));
+      Path marker = Files.createDirectory(root.resolve(SafeModeManager.MARKER_FILE_NAME));
+      SafeModeManager manager = new SafeModeManager();
+      assertTrue(manager.initialize(root).unsafeMarker());
+      Files.delete(marker);
+      Files.createFile(marker);
+      assertFalse(manager.armForNextStartup());
+      assertTrue(manager.status().armed());
+      assertFalse(manager.status().unsafeMarker());
+      assertTrue(manager.isActive());
+   }
+
+   @Test
+   void detectsUnsafeMarkerCreatedAfterNormalStartup() throws IOException {
+      Path root = Files.createDirectory(temporary.resolve("schizo"));
+      SafeModeManager manager = new SafeModeManager();
+      manager.initialize(root);
+      Path marker = Files.createDirectory(root.resolve(SafeModeManager.MARKER_FILE_NAME));
+      assertThrows(IOException.class, manager::armForNextStartup);
+      assertFalse(manager.isActive());
+      assertTrue(manager.status().armed());
+      assertTrue(manager.status().unsafeMarker());
+      assertTrue(Files.isDirectory(marker));
+   }
+
+   @Test
    void failsClosedWhenStartupCannotInitializeTheConfigRoot() {
       SafeModeManager manager = new SafeModeManager();
       manager.activateFailSafe();
