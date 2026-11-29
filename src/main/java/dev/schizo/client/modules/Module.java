@@ -99,7 +99,19 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
       this.pauseReason = null;
       this.enabled = true;
       EventBus eventBus = ClientAccess.eventBus;
-      eventBus.subscribe(this);
+      try {
+         eventBus.subscribe(this);
+      } catch (RuntimeException | Error subscriptionFailure) {
+         this.enabled = false;
+         try {
+            eventBus.unsubscribe(this);
+         } catch (RuntimeException | Error cleanupFailure) {
+            if (cleanupFailure != subscriptionFailure) {
+               subscriptionFailure.addSuppressed(cleanupFailure);
+            }
+         }
+         throw subscriptionFailure;
+      }
 
       Throwable lifecycleFailure = null;
       try {
