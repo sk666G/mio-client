@@ -29,7 +29,6 @@ import dev.schizo.client.modules.client.BaritoneModule;
 import dev.schizo.client.modules.movement.ObstaclePasserModule;
 import dev.schizo.client.settings.JsonConfigurable;
 import dev.schizo.client.settings.NamedEntry;
-import dev.schizo.client.settings.RegistrySetSetting;
 import dev.schizo.client.settings.Setting;
 
 import com.google.gson.JsonElement;
@@ -309,10 +308,8 @@ public final class ModuleRegistry extends Registry<Module> implements ClientAcce
          throw new IllegalArgumentException("Settings for module " + module.getName() + " must be an object");
       }
       for (Setting<?> setting : module.getSettings()) {
-         if (setting instanceof RegistrySetSetting<?> registrySet
-            && !setting.isExcludedFromConfig()
-            && settingsObject.has(setting.getConfigName())) {
-            registrySet.validateForLoad(settingsObject.get(setting.getConfigName()));
+         if (!setting.isExcludedFromConfig() && settingsObject.has(setting.getConfigName())) {
+            setting.validateForLoad(settingsObject.get(setting.getConfigName()));
          }
       }
    }

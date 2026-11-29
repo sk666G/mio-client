@@ -26,6 +26,19 @@ public final class IdentifierSetting extends Setting<NamedIdentifier> {
    }
 
    @Override
+   public void validateForLoad(JsonElement element) {
+      if (!(element instanceof JsonObject object) || !JsonUtils.hasProperties(object, "name", "category")) {
+         throw new IllegalArgumentException("Identifier setting must contain name and category");
+      }
+      JsonElement nameElement = object.get("name");
+      JsonElement categoryElement = object.get("category");
+      if (!nameElement.isJsonPrimitive() || !categoryElement.isJsonPrimitive()) {
+         throw new IllegalArgumentException("Identifier name and category must be primitive values");
+      }
+      new NamedIdentifier(categoryElement.getAsString(), nameElement.getAsString());
+   }
+
+   @Override
    public void fromJson(JsonElement element) {
       JsonObject object = element.getAsJsonObject();
       if (JsonUtils.hasProperties(object, "name", "category")) {

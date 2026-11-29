@@ -11,6 +11,7 @@ package dev.schizo.client.settings;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
+import java.math.BigDecimal;
 import java.util.function.Predicate;
 
 public final class NumberSetting<N extends Number> extends Setting<N> implements CyclingTextSetting {
@@ -32,6 +33,34 @@ public final class NumberSetting<N extends Number> extends Setting<N> implements
 
    public NumberSetting(String name, N defaultValue, N minimumValue, N maximumValue) {
       super(name, defaultValue, minimumValue, maximumValue);
+   }
+
+   @Override
+   public void validateForLoad(JsonElement json) {
+      if (json == null || !json.isJsonPrimitive()) {
+         throw new IllegalArgumentException("Numeric setting must be a JSON primitive");
+      }
+      BigDecimal value;
+      try {
+         value = json.getAsBigDecimal();
+      } catch (NumberFormatException invalidNumber) {
+         throw new IllegalArgumentException("Numeric setting must contain a number", invalidNumber);
+      }
+      double raw = value.doubleValue();
+      if (!Double.isFinite(raw)) {
+         throw new IllegalArgumentException("Numeric setting requires a finite value");
+      }
+      if (this.getValue() instanceof Integer) {
+         try {
+            value.intValueExact();
+         } catch (ArithmeticException invalidInteger) {
+            throw new IllegalArgumentException("Integer setting requires an in-range whole number", invalidInteger);
+         }
+      } else if (this.getValue() instanceof Float && !Float.isFinite(value.floatValue())) {
+         throw new IllegalArgumentException("Numeric setting exceeds the float range");
+      } else if (!(this.getValue() instanceof Double) && !(this.getValue() instanceof Float)) {
+         throw new IllegalArgumentException("Unsupported numeric setting type");
+      }
    }
 
    @Override
@@ -66,8 +95,12 @@ public final class NumberSetting<N extends Number> extends Setting<N> implements
       if (!Double.isFinite(raw)) {
          throw new IllegalArgumentException("Numeric setting requires a finite value");
       }
-      if (this.getValue() instanceof Integer && raw != Math.rint(raw)) {
-         throw new IllegalArgumentException("Integer setting requires a whole-number value");
+      if (this.getValue() instanceof Integer
+         && (raw != Math.rint(raw) || raw < Integer.MIN_VALUE || raw > Integer.MAX_VALUE)) {
+         throw new IllegalArgumentException("Integer setting requires an in-range whole-number value");
+      }
+      if (this.getValue() instanceof Float && !Float.isFinite((float)raw)) {
+         throw new IllegalArgumentException("Value exceeds the range of this float setting");
       }
       N converted = this.convertToValueType(number);
       if (!Double.isFinite(converted.doubleValue())) {

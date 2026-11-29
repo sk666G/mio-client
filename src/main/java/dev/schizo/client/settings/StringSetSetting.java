@@ -39,6 +39,21 @@ public final class StringSetSetting extends SetSetting<String> {
    }
 
    @Override
+   public void validateForLoad(JsonElement json) {
+      if (json == null || !json.isJsonArray()) {
+         throw new IllegalArgumentException("String-set configuration must be a JSON array");
+      }
+      JsonArray array = json.getAsJsonArray();
+      for (int index = 0; index < array.size(); index++) {
+         JsonElement entry = array.get(index);
+         if (entry == null || !entry.isJsonPrimitive()) {
+            throw new IllegalArgumentException("String-set entry at index " + index + " must be a primitive value");
+         }
+         entry.getAsString();
+      }
+   }
+
+   @Override
    public void fromJson(JsonElement json) {
       if (json.isJsonArray()) {
          Set<String> values = this.getValue();
