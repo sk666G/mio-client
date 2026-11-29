@@ -199,6 +199,39 @@ class EventBusLifecycleTest {
       assertSame(diagnosticFailure, thrown.getSuppressed()[0]);
    }
 
+   @Test
+   void concurrentStaticMutationsCannotLeaveHalfRegisteredSubscriber() throws Exception {
+      EventBus bus = new EventBus(new EventProfiler(() -> 0L));
+      CyclicBarrier start = new CyclicBarrier(2);
+      try (var workers = Executors.newFixedThreadPool(2)) {
+         for (int i = 0; i < 500; i++) {
+            var subscribe = workers.submit(() -> {
+               start.await(5, TimeUnit.SECONDS);
+               bus.subscribeStatic(StaticListener.class);
+               return null;
+            });
+            var unsubscribe = workers.submit(() -> {
+               start.await(5, TimeUnit.SECONDS);
+               bus.unsubscribeStatic(StaticListener.class);
+               return null;
+            });
+            subscribe.get(5, TimeUnit.SECONDS);
+            unsubscribe.get(5, TimeUnit.SECONDS);
+            assertEquals(bus.hasListeners(TickEvent.class), bus.hasListeners(SecondEvent.class));
+            bus.unsubscribeStatic(StaticListener.class);
+            assertFalse(bus.hasListeners(TickEvent.class));
+            assertFalse(bus.hasListeners(SecondEvent.class));
+         }
+      }
+   }
+
+   private static final class SecondEvent {}
+
+   private static final class StaticListener {
+      @EventHandler private static void first(TickEvent event) {}
+      @EventHandler private static void second(SecondEvent event) {}
+   }
+
    private static final class TickEvent {
    }
 

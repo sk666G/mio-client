@@ -43,4 +43,38 @@ class MipmapFontTextureValidationTest {
       assertThrows(NullPointerException.class,
          () -> MipmapFontTexture.validateMipImages(new NativeImage[]{null}));
    }
+
+   @Test
+   void replacementPublishesBeforeRetirementAndPreservesFailure() {
+      try (NativeImage previous = new NativeImage(4, 4, false);
+           NativeImage replacement = new NativeImage(4, 4, false)) {
+         NativeImage[] owned = {previous};
+         var failure = new IllegalStateException("retirement failed");
+         var calls = new java.util.concurrent.atomic.AtomicInteger();
+         assertSame(failure, assertThrows(IllegalStateException.class, () ->
+            MipmapFontTexture.replaceSingleLevelImage(owned, replacement, old -> {
+               assertSame(previous, old);
+               assertSame(replacement, owned[0]);
+               calls.incrementAndGet();
+               throw failure;
+            })));
+         assertSame(replacement, owned[0]);
+         MipmapFontTexture.replaceSingleLevelImage(owned, replacement,
+            old -> fail("identical replacement must not retire the active image"));
+         assertEquals(1, calls.get());
+      }
+   }
+
+   @Test
+   void invalidReplacementDoesNotTransferOrRetire() {
+      try (NativeImage previous = new NativeImage(4, 4, false);
+           NativeImage wrong = new NativeImage(2, 4, false)) {
+         NativeImage[] owned = {previous};
+         assertThrows(IllegalArgumentException.class, () ->
+            MipmapFontTexture.replaceSingleLevelImage(owned, wrong, old -> fail("unexpected retirement")));
+         assertThrows(NullPointerException.class, () ->
+            MipmapFontTexture.replaceSingleLevelImage(owned, null, old -> fail("unexpected retirement")));
+         assertSame(previous, owned[0]);
+      }
+   }
 }
