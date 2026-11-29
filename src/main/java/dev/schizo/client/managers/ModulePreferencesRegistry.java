@@ -100,16 +100,17 @@ public final class ModulePreferencesRegistry implements ClientAccess, JsonConfig
 
    @Override
    public JsonElement toJson() {
+      ModuleQuickAccessState.Snapshot snapshot = this.state.snapshot();
       JsonObject root = new JsonObject();
       root.addProperty("version", CURRENT_SCHEMA_VERSION);
       JsonArray favoriteArray = new JsonArray();
-      for (String name : this.state.getFavorites()) {
+      for (String name : snapshot.favorites()) {
          favoriteArray.add(name);
       }
       root.add("favorites", favoriteArray);
 
       JsonArray recentArray = new JsonArray();
-      for (String name : this.state.getRecentlyUsed()) {
+      for (String name : snapshot.recentlyUsed()) {
          recentArray.add(name);
       }
       root.add("recent", recentArray);
