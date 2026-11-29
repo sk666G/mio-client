@@ -607,6 +607,9 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.takeScreenshot("schizo-hud-editor-reconnect");
          context.setScreen(() -> null);
          context.waitForScreen(null);
+         if ("1".equals(System.getenv("SCHIZO_STABILITY_SMOKE"))) {
+            verifyRepeatedClientLifecycle(context);
+         }
       }
 
       context.runOnClient(minecraft -> ClientContext.stashRegistry.fromJson(originalStashes.get()));
@@ -628,6 +631,40 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                + failuresBefore + " -> " + failuresAfter
          );
       }
+   }
+
+   private static void verifyRepeatedClientLifecycle(ClientGameTestContext context) {
+      int cycles = 25;
+      long started = System.nanoTime();
+      var module = ClientContext.getModule(dev.schizo.client.modules.render.CrosshairModule.class);
+      boolean initiallyEnabled = module.isToggled();
+      try {
+         for (int cycle = 0; cycle < cycles; cycle++) {
+            context.runOnClient(minecraft -> {
+               module.setToggled(!initiallyEnabled);
+               if (module.isToggled() == initiallyEnabled) {
+                  throw new IllegalStateException("Crosshair toggle did not change state");
+               }
+            });
+            context.setScreen(HudEditorScreen::new);
+            context.waitForScreen(HudEditorScreen.class);
+            context.waitTicks(2);
+            context.setScreen(() -> null);
+            context.waitForScreen(null);
+            context.runOnClient(minecraft -> {
+               module.setToggled(initiallyEnabled);
+               if (module.isToggled() != initiallyEnabled) {
+                  throw new IllegalStateException("Crosshair toggle did not restore its original state");
+               }
+            });
+            context.waitTicks(2);
+         }
+      } finally {
+         context.runOnClient(minecraft -> module.setToggled(initiallyEnabled));
+      }
+      dev.schizo.client.ClientAccess.logger.info(
+         "Stability smoke completed {} HUD Editor cycles and {} Crosshair toggle pairs in {} ms",
+         cycles, cycles, (System.nanoTime() - started) / 1_000_000L);
    }
 
    private record FontState(boolean enabled, int size,
