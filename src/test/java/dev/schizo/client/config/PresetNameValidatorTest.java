@@ -26,6 +26,19 @@ class PresetNameValidatorTest {
    }
 
    @Test
+   void rejectsWindowsSuperscriptDeviceNamesOnEveryPlatform() {
+      for (String name : new String[] {"COM¹", "com².JSON", "Com³.backup", "LPT¹", "lpt².json", "LpT³.profile"}) {
+         assertThrows(IllegalArgumentException.class, () -> PresetNameValidator.normalize(name), name);
+         assertThrows(IllegalArgumentException.class, () -> PresetNameValidator.resolve(temporaryDirectory, name), name);
+      }
+      for (String name : new String[] {"COM⁴", "LPT⁴", "測定²", "COM¹ notes", "my.LPT²"}) {
+         assertEquals(name, PresetNameValidator.normalize(name));
+         assertEquals(temporaryDirectory.toAbsolutePath().normalize().resolve(name + ".json"),
+            PresetNameValidator.resolve(temporaryDirectory, name));
+      }
+   }
+
+   @Test
    void rejectsOverlongNames() {
       assertThrows(IllegalArgumentException.class, () -> PresetNameValidator.normalize("x".repeat(65)));
    }

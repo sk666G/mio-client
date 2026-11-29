@@ -98,17 +98,31 @@ public final class EventProfiler {
       return index;
    }
 
+   /** Capture before starting a timed operation; no per-operation allocation. */
+   public Epoch captureEpoch() {
+      return this.epoch;
+   }
+
+   /** Records a sample in the epoch current at submission time. */
    public void recordCallback(CallbackHandle handle, long elapsedNanos) {
-      if (handle == null || handle.owner != this) return;
-      Epoch current = this.epoch;
+      this.recordCallback(handle, elapsedNanos, this.epoch);
+   }
+
+   /** Discards measurements started before a reset, including their module totals. */
+   public void recordCallback(CallbackHandle handle, long elapsedNanos, Epoch current) {
+      if (handle == null || handle.owner != this || current != this.epoch) return;
       long elapsed = Math.max(0L, elapsedNanos);
       if (handle.index >= 0) current.callbackCounters[handle.index].record(elapsed);
       if (handle.moduleIndex >= 0) current.moduleCounters[handle.moduleIndex].record(elapsed);
    }
 
    public void recordHudRender(HudHandle handle, long elapsedNanos) {
-      if (handle == null || handle.owner != this || handle.index < 0) return;
-      Epoch current = this.epoch;
+      this.recordHudRender(handle, elapsedNanos, this.epoch);
+   }
+
+   /** Records a HUD measurement only if its captured epoch is still current. */
+   public void recordHudRender(HudHandle handle, long elapsedNanos, Epoch current) {
+      if (handle == null || handle.owner != this || handle.index < 0 || current != this.epoch) return;
       current.hudCounters[handle.index].record(Math.max(0L, elapsedNanos));
    }
 
@@ -179,7 +193,8 @@ public final class EventProfiler {
       return value == null || value.isBlank() ? fallback : value;
    }
 
-   private static final class Epoch {
+   /** Opaque identity for a counter generation; created only by this profiler. */
+   public static final class Epoch {
       private final Counters[] callbackCounters;
       private final Counters[] moduleCounters;
       private final Counters[] hudCounters;

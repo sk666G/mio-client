@@ -260,6 +260,7 @@ public class EventBus implements EventDispatcher {
          listener.call(event);
          return;
       }
+      EventProfiler.Epoch epoch = this.profiler.captureEpoch();
       long startedAt = this.profiler.nanoTime();
       Throwable callbackFailure = null;
       try {
@@ -269,7 +270,7 @@ public class EventBus implements EventDispatcher {
          throw failure;
       } finally {
          try {
-            this.profiler.recordCallback(handle, this.profiler.nanoTime() - startedAt);
+            this.profiler.recordCallback(handle, this.profiler.nanoTime() - startedAt, epoch);
          } catch (RuntimeException | Error profilingFailure) {
             if (callbackFailure == null) throw profilingFailure;
             if (callbackFailure != profilingFailure) callbackFailure.addSuppressed(profilingFailure);
