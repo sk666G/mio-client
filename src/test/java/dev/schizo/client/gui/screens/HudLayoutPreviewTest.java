@@ -23,7 +23,7 @@ class HudLayoutPreviewTest {
       var history = new HudLayoutHistory<String>(100);
       var preview = new HudLayoutPreview<>("before", "preview");
       assertTrue(preview.commit("preview", history));
-      assertEquals("before", history.undo("preview"));
+      assertEquals("before", history.undo("preview", ignored -> {}));
       assertNull(preview.cancel("preview"));
       var replaced = new HudLayoutPreview<>("before", "preview");
       assertNull(replaced.cancel("external"));
