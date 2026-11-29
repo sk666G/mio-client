@@ -10,11 +10,11 @@ class HudLayoutHistoryTest {
       HudLayoutHistory<String> history = new HudLayoutHistory<>(10);
 
       history.record("A");
-      assertEquals("A", history.undo("B"));
+      assertEquals("A", history.undo("B", ignored -> {}));
       assertTrue(history.canRedo());
       assertFalse(history.canUndo());
 
-      assertEquals("B", history.redo("A"));
+      assertEquals("B", history.redo("A", ignored -> {}));
       assertTrue(history.canUndo());
       assertFalse(history.canRedo());
    }
@@ -24,10 +24,10 @@ class HudLayoutHistoryTest {
       HudLayoutHistory<String> history = new HudLayoutHistory<>(10);
 
       history.record("A");
-      assertEquals("A", history.undo("B"));
+      assertEquals("A", history.undo("B", ignored -> {}));
       history.record("A");
       assertFalse(history.canRedo());
-      assertNull(history.redo("B"));
+      assertNull(history.redo("B", ignored -> {}));
    }
 
    @Test
@@ -37,9 +37,9 @@ class HudLayoutHistoryTest {
       history.record("B");
       history.record("C");
 
-      assertEquals("C", history.undo("D"));
-      assertEquals("B", history.undo("C"));
-      assertNull(history.undo("B"));
+      assertEquals("C", history.undo("D", ignored -> {}));
+      assertEquals("B", history.undo("C", ignored -> {}));
+      assertNull(history.undo("B", ignored -> {}));
    }
 
    @Test
@@ -50,25 +50,78 @@ class HudLayoutHistoryTest {
       history.finishEdit("snapped");
       history.beginEdit("snapped");
       history.finishEdit("resized");
-      assertEquals("snapped", history.undo("resized"));
-      assertEquals("original", history.undo("snapped"));
+      assertEquals("snapped", history.undo("resized", ignored -> {}));
+      assertEquals("original", history.undo("snapped", ignored -> {}));
       assertFalse(history.canUndo());
-      assertEquals("snapped", history.redo("original"));
-      assertEquals("resized", history.redo("snapped"));
+      assertEquals("snapped", history.redo("original", ignored -> {}));
+      assertEquals("resized", history.redo("snapped", ignored -> {}));
    }
 
    @Test
    void cancelOrNoOpAfterUndoPreservesRedo() {
       var history = new HudLayoutHistory<String>(10);
       history.record("original");
-      assertEquals("original", history.undo("edited"));
+      assertEquals("original", history.undo("edited", ignored -> {}));
       history.beginEdit("original");
       assertEquals("original", history.cancelEdit());
       history.finishEdit("discarded");
       history.beginEdit("original");
       history.finishEdit("original");
       assertFalse(history.canUndo());
-      assertEquals("edited", history.redo("original"));
+      assertEquals("edited", history.redo("original", ignored -> {}));
+   }
+
+   @Test
+   void failedUndoRollsBackLiveStateAndPreservesBothHistoryBranches() {
+      var history = new HudLayoutHistory<String>(10);
+      history.record("original");
+      var live = new java.util.concurrent.atomic.AtomicReference<>("edited");
+      var failure = new IllegalStateException("restore failed");
+      assertSame(failure, assertThrows(IllegalStateException.class, () ->
+         history.undo(live.get(), target -> {
+            live.set(target);
+            if (target.equals("original")) throw failure;
+         })));
+      assertEquals("edited", live.get());
+      assertTrue(history.canUndo());
+      assertFalse(history.canRedo());
+      assertEquals("original", history.undo(live.get(), live::set));
+      assertEquals("original", live.get());
+      assertTrue(history.canRedo());
+   }
+
+   @Test
+   void failedRedoCanBeRetriedAndPreservesOriginalFailure() {
+      var history = new HudLayoutHistory<String>(10);
+      history.record("original");
+      var live = new java.util.concurrent.atomic.AtomicReference<>("edited");
+      history.undo(live.get(), live::set);
+      var failure = new IllegalStateException("redo failed");
+      var rollback = new IllegalStateException("rollback failed");
+      assertSame(failure, assertThrows(IllegalStateException.class, () ->
+         history.redo(live.get(), target -> {
+            live.set(target);
+            throw target.equals("edited") ? failure : rollback;
+         })));
+      assertArrayEquals(new Throwable[]{rollback}, failure.getSuppressed());
+      assertEquals("original", live.get());
+      assertFalse(history.canUndo());
+      assertTrue(history.canRedo());
+      assertEquals("edited", history.redo(live.get(), live::set));
+      assertEquals("edited", live.get());
+   }
+
+   @Test
+   void reentrantHistoryMutationIsRejectedWithoutConsumingTheEntry() {
+      var history = new HudLayoutHistory<String>(10);
+      history.record("original");
+      assertThrows(IllegalStateException.class, () ->
+         history.undo("edited", target -> {
+            if (target.equals("original")) history.clear();
+         }));
+      assertTrue(history.canUndo());
+      assertFalse(history.canRedo());
+      assertEquals("original", history.undo("edited", ignored -> {}));
    }
 
    @Test

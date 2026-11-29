@@ -24,6 +24,11 @@ public final class ConfigFileReader {
    }
 
    public static String readUtf8(Path path, int maximumBytes) throws IOException {
+      return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(readBytes(path, maximumBytes))).toString();
+   }
+
+   /** Bounded raw snapshot for backups, including malformed configuration contents. */
+   static byte[] readBytes(Path path, int maximumBytes) throws IOException {
       Objects.requireNonNull(path, "path");
       if (maximumBytes < 0 || maximumBytes == Integer.MAX_VALUE) {
          throw new IllegalArgumentException("Maximum config size must be between 0 and Integer.MAX_VALUE - 1");
@@ -41,6 +46,6 @@ public final class ConfigFileReader {
       if (bytes.length > maximumBytes) {
          throw new IOException("Configuration exceeds the supported size limit");
       }
-      return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+      return bytes;
    }
 }
