@@ -225,6 +225,32 @@ class EventBusLifecycleTest {
       }
    }
 
+   @Test
+   void staticSubscriptionDoesNotConstructInstanceHandlerMetadata() {
+      EventProfiler profiler = new EventProfiler(() -> 0L);
+      EventBus bus = new EventBus(profiler);
+      bus.subscribeStatic(MixedListener.class);
+      assertEquals(1, profiler.registeredCallbackCount());
+      assertTrue(bus.hasListeners(TickEvent.class));
+      assertFalse(bus.hasListeners(SecondEvent.class));
+      bus.unsubscribeStatic(MixedListener.class);
+      assertFalse(bus.hasListeners(TickEvent.class));
+   }
+
+   @Test
+   void failedListenerConstructionDoesNotRegisterProfilerMetadata() throws Exception {
+      EventProfiler profiler = new EventProfiler(() -> 0L);
+      var method = MixedListener.class.getDeclaredMethod("instanceHandler", SecondEvent.class);
+      assertThrows(IllegalStateException.class, () -> new MethodEventListener(
+         MixedListener.class, new Object(), method, profiler, "MixedListener", null));
+      assertEquals(0, profiler.registeredCallbackCount());
+   }
+
+   private static final class MixedListener {
+      @EventHandler private static void staticHandler(TickEvent event) {}
+      @EventHandler private void instanceHandler(SecondEvent event) {}
+   }
+
    private static final class SecondEvent {}
 
    private static final class StaticListener {

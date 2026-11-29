@@ -14,6 +14,7 @@ import dev.schizo.client.events.EventHandler;
 import dev.schizo.client.modules.Module;
 import dev.schizo.client.profiling.EventProfiler;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -94,6 +95,7 @@ public class EventBus implements EventDispatcher {
       for (Class<?> type = listenerClass; type != null; type = type.getSuperclass()) {
          for (Method method : type.getDeclaredMethods()) {
             if (method.isAnnotationPresent(EventHandler.class)
+               && (subscriber != null || Modifier.isStatic(method.getModifiers()))
                && method.getReturnType() == void.class
                && method.getParameterCount() == 1
                && !method.getParameterTypes()[0].isPrimitive()) {
