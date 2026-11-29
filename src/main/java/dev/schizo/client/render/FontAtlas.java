@@ -68,7 +68,7 @@ public final class FontAtlas {
    }
 
    public void buildAtlas(Collection<Character> characters) {
-      buildAtlas(characters, characters.isEmpty() ? 2 : align(this.calculateAtlasSize(characters), 2));
+      buildAtlas(characters, characters.isEmpty() ? 2 : this.calculateAtlasSize(characters));
    }
 
    // Packing accepts an initial estimate independently of how it was calculated.
@@ -83,6 +83,7 @@ public final class FontAtlas {
          this.atlasSize = 2;
          return;
       }
+      FontAtlasAllocation.validate(initialSize, Integer.MAX_VALUE);
       this.atlasSize = initialSize;
       BufferedImage metricsImage = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
       Graphics2D graphics = metricsImage.createGraphics();
@@ -96,14 +97,15 @@ public final class FontAtlas {
          int requiredSize = this.atlasSize;
          for (char character : characters) {
             Rectangle2D bounds = metrics.getStringBounds(Character.toString(character), graphics);
-            int width = align(bounds.getBounds().width + 8, 2);
-            int height = align(bounds.getBounds().height, 2);
+            int width = FontAtlasAllocation.alignDimension((long)bounds.getBounds().width + 8);
+            int height = FontAtlasAllocation.alignDimension(bounds.getBounds().height);
             if (cursorX + width >= this.atlasSize) {
                cursorX = 0;
-               cursorY += rowHeight + 2;
+               cursorY = FontAtlasAllocation.alignDimension((long)cursorY + rowHeight + 2);
                rowHeight = 0;
             }
-            requiredSize = Math.max(requiredSize, Math.max(cursorX + width, cursorY + height));
+            requiredSize = Math.max(requiredSize, FontAtlasAllocation.alignDimension(
+               Math.max((long)cursorX + width, (long)cursorY + height)));
             Uv minUv = new Uv((float)cursorX / this.atlasSize, (float)cursorY / this.atlasSize);
             Uv maxUv = new Uv((float)(cursorX + width) / this.atlasSize, (float)(cursorY + height) / this.atlasSize);
             this.glyphs.put(character, new Glyph(cursorX, cursorY, width, height, minUv, maxUv));
@@ -115,7 +117,7 @@ public final class FontAtlas {
          // the last row's extent. Preserve positions, grow the square if needed,
          // and normalize every UV against the final texture dimensions.
          if (requiredSize > this.atlasSize) {
-            this.atlasSize = align(requiredSize, 2);
+            this.atlasSize = requiredSize;
             this.glyphs.replaceAll((character, glyph) -> new Glyph(
                glyph.x, glyph.y, glyph.width, glyph.height,
                new Uv((float)glyph.x / this.atlasSize, (float)glyph.y / this.atlasSize),
@@ -145,7 +147,7 @@ public final class FontAtlas {
       maxHeight += 4.0D;
       double width = Math.ceil(Math.sqrt(maxWidth * maxWidth * characters.size()) / maxWidth);
       double height = Math.ceil(Math.sqrt(maxHeight * maxHeight * characters.size()) / maxHeight);
-      return (int)Math.ceil(Math.max(width, height) * Math.max(maxWidth, maxHeight)) + 1;
+      return FontAtlasAllocation.estimatedDimension(Math.max(width, height) * Math.max(maxWidth, maxHeight));
    }
 
    private BufferedImage createMipLevel(int mipLevel) {
@@ -179,10 +181,6 @@ public final class FontAtlas {
       graphics.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
       graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
       graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-   }
-
-   private static int align(int value, int alignment) {
-      return (value + alignment - 1) / alignment * alignment;
    }
 
    public void uploadTexture() {
