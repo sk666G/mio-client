@@ -25,7 +25,12 @@ public final class BenchmarkCapture {
    private BenchmarkSession completed;
 
    public synchronized void start(long now) {
-      if (activeEpoch != null) return;
+      this.tryStart(now);
+   }
+
+   /** Refuses to replace an unfinished or unsaved capture. */
+   public synchronized boolean tryStart(long now) {
+      if (activeEpoch != null || samples != null || completed != null) return false;
       samples = new long[MAX_FRAMES];
       Arrays.fill(bucketTotals, 0);
       Arrays.fill(bucketCounts, 0);
@@ -36,9 +41,38 @@ public final class BenchmarkCapture {
       first = true;
       completed = null;
       activeEpoch = new Epoch();
+      return true;
    }
 
    public boolean isActive() { return activeEpoch != null; }
+
+   public synchronized boolean hasUnfinishedCapture() {
+      return samples != null;
+   }
+
+   public synchronized boolean hasCompletedSession() {
+      return completed != null;
+   }
+
+   /** Retires a completed session only after a successful save or explicit discard. */
+   public synchronized boolean markSaved(BenchmarkSession session) {
+      if (session == null || this.completed != session) return false;
+      this.clearCompleted();
+      return true;
+   }
+
+   public synchronized boolean discardCompleted(BenchmarkSession session) {
+      if (session == null || this.completed != session) return false;
+      this.clearCompleted();
+      return true;
+   }
+
+   private void clearCompleted() {
+      this.completed = null;
+      this.count = 0;
+      this.sum = this.max = this.hitches = 0;
+      this.first = false;
+   }
 
    /** Capture at the start of frame processing; null means no capture was active. */
    public Epoch captureEpoch() { return activeEpoch; }
@@ -90,7 +124,7 @@ public final class BenchmarkCapture {
          int last = bucketCounts.length - 1;
          while (last > 0 && bucketCounts[last] == 0) last--;
          List<Double> timeline = new ArrayList<>(last + 1);
-         for (int i = 0; i <= last; i++) timeline.add(bucketCounts[i] == 0 ? 0.0 : bucketTotals[i] / bucketCounts[i]);
+         for (int i = 0; i <= last; i++) timeline.add(bucketCounts[i] == 0 ? null : bucketTotals[i] / bucketCounts[i]);
          completed = new BenchmarkSession(count, sum / 1_000_000_000.0,
             sum / (double)count / 1_000_000.0, p99 / 1_000_000.0, max / 1_000_000.0, hitches, timeline);
       }
