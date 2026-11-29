@@ -193,26 +193,30 @@ class EventProfilerTest {
    void sameSimpleNameListenersKeepDistinctProfilerIdentities() {
       EventProfiler profiler = new EventProfiler(() -> 0L);
       EventBus bus = new EventBus(profiler);
-      bus.subscribe(new FirstListener());
-      bus.subscribe(new SecondListener());
+      bus.subscribe(new First.Listener());
+      bus.subscribe(new Second.Listener());
       profiler.start();
 
       bus.post(new TickEvent());
 
       List<EventProfiler.CallbackSnapshot> callbacks = profiler.topCallbacks(10);
       assertEquals(2, callbacks.size());
-      assertTrue(callbacks.stream().anyMatch(row -> row.label().contains("FirstListener")));
-      assertTrue(callbacks.stream().anyMatch(row -> row.label().contains("SecondListener")));
+      assertTrue(callbacks.stream().anyMatch(row -> row.label().contains("First$Listener")));
+      assertTrue(callbacks.stream().anyMatch(row -> row.label().contains("Second$Listener")));
    }
 
-   private static final class FirstListener {
-      @EventHandler
-      public void onTick(TickEvent event) { }
+   private static final class First {
+      private static final class Listener {
+         @EventHandler
+         public void onTick(TickEvent event) { }
+      }
    }
 
-   private static final class SecondListener {
-      @EventHandler
-      public void onTick(TickEvent event) { }
+   private static final class Second {
+      private static final class Listener {
+         @EventHandler
+         public void onTick(TickEvent event) { }
+      }
    }
 
 }
