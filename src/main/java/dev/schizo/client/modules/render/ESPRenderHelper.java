@@ -58,6 +58,7 @@ import net.minecraft.world.level.material.MapColor.Brightness;
 import net.minecraft.world.phys.Vec3;
 public class ESPRenderHelper implements ClientAccess {
    private final ESPModule module;
+   // Lookups finish on executor threads while the render thread reads the cache.
    protected final HashMap<UUID, String> ownerNames = new HashMap<>();
 
    public boolean hasStorageTargets() {
@@ -91,17 +92,42 @@ public class ESPRenderHelper implements ClientAccess {
          Player ownerPlayer = ClientAccess.schizoMinecraft.level.getPlayerByUUID(ownerUuid);
          if (ownerPlayer != null) {
             String ownerName = ownerPlayer.getGameProfile().name();
-            this.ownerNames.putIfAbsent(ownerUuid, ownerName);
+            this.rememberVisibleOwner(ownerUuid, ownerName);
             return ownerName;
          }
-         if (this.ownerNames.containsKey(ownerUuid)) {
-            return this.ownerNames.get(ownerUuid);
+         if (!this.reserveOwnerLookup(ownerUuid)) {
+            return this.cachedOwnerName(ownerUuid);
          }
-         this.ownerNames.put(ownerUuid, null);
          UUID requestedUuid = ownerUuid;
          ClientAccess.executorService.submit(() -> this.fetchOwnerName(requestedUuid));
       }
       return null;
+   }
+
+   void rememberVisibleOwner(UUID ownerUuid, String name) {
+      synchronized (this.ownerNames) {
+         this.ownerNames.putIfAbsent(ownerUuid, name);
+      }
+   }
+
+   boolean reserveOwnerLookup(UUID ownerUuid) {
+      synchronized (this.ownerNames) {
+         if (this.ownerNames.containsKey(ownerUuid)) return false;
+         this.ownerNames.put(ownerUuid, null);
+         return true;
+      }
+   }
+
+   String cachedOwnerName(UUID ownerUuid) {
+      synchronized (this.ownerNames) {
+         return this.ownerNames.get(ownerUuid);
+      }
+   }
+
+   void completeOwnerLookup(UUID ownerUuid, String name) {
+      synchronized (this.ownerNames) {
+         this.ownerNames.put(ownerUuid, name);
+      }
    }
 
    protected void drawLabel(
@@ -139,7 +165,7 @@ public class ESPRenderHelper implements ClientAccess {
             httpClient.sendAsync(request, BodyHandlers.ofString()).orTimeout(15L, TimeUnit.SECONDS).join().body()
          ).getAsJsonObject();
          if (profileJson.has("name")) {
-            this.ownerNames.put(ownerUuid, profileJson.get("name").getAsString());
+            this.completeOwnerLookup(ownerUuid, profileJson.get("name").getAsString());
          }
       } catch (Exception ignoredLookupFailure) {
       }
