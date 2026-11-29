@@ -14,6 +14,8 @@ import com.google.gson.JsonParser;
 import dev.schizo.client.utils.FileUtils;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
@@ -154,7 +156,7 @@ public final class ConfigurationBackupManager {
          }
 
          byte[] contents;
-         try (InputStream input = Files.newInputStream(file)) {
+         try (InputStream input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
             contents = input.readNBytes((int)MAX_CONFIG_BYTES + 1);
          } catch (IOException readFailure) {
             return new ConfigDiagnostic(configName, ConfigStatus.UNREADABLE, size, "File could not be read");
@@ -164,11 +166,14 @@ public final class ConfigurationBackupManager {
          }
 
          try {
-            JsonElement json = JsonParser.parseString(new String(contents, StandardCharsets.UTF_8));
+            String decoded = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(contents)).toString();
+            JsonElement json = JsonParser.parseString(decoded);
             if (!json.isJsonObject()) {
                return new ConfigDiagnostic(configName, ConfigStatus.CORRUPT, size, "JSON root is not an object");
             }
             return new ConfigDiagnostic(configName, ConfigStatus.VALID, size, "Valid JSON object");
+         } catch (CharacterCodingException malformedEncoding) {
+            return new ConfigDiagnostic(configName, ConfigStatus.CORRUPT, size, "Invalid UTF-8");
          } catch (RuntimeException malformed) {
             return new ConfigDiagnostic(configName, ConfigStatus.CORRUPT, size, "Invalid JSON");
          }
@@ -406,7 +411,7 @@ public final class ConfigurationBackupManager {
    private BackupRecord toRecord(Path backup) throws IOException {
       String fileName = backup.getFileName().toString();
       long timestamp = -1L;
-      int marker = fileName.indexOf(".json.");
+      int marker = fileName.lastIndexOf(".json.");
       if (marker >= 0) {
          int timestampStart = marker + ".json.".length();
          int dash = fileName.indexOf('-', timestampStart);

@@ -270,6 +270,35 @@ class ConfigurationBackupManagerTest {
    }
 
    @Test
+   void reportsMalformedUtf8AsCorruptRatherThanValidJson() throws IOException {
+      var manager = this.manager();
+      Path config = this.configPath("invalid-encoding.json");
+      Files.write(config, new byte[] {'{', '"', 'x', '"', ':', '"', (byte)0xC3, '"', '}'});
+      var diagnostic = manager.inspectConfig("invalid-encoding.json");
+      assertEquals(ConfigurationBackupManager.ConfigStatus.CORRUPT, diagnostic.status());
+      assertEquals("Invalid UTF-8", diagnostic.detail());
+      assertThrows(IOException.class, () -> ConfigFileReader.readUtf8(config,
+         (int)ConfigurationBackupManager.MAX_CONFIG_BYTES));
+   }
+
+   @Test
+   void ordersBackupsByEmbeddedTimestampEvenWithRepeatedJsonSegments() throws IOException {
+      var manager = this.manager();
+      String name = "settings.json.extra.json";
+      Path directory = Files.createDirectories(manager.getBackupDirectory());
+      Path older = Files.writeString(directory.resolve(name + ".1700000000000-deadbeef.bak"), "{}");
+      Path newer = Files.writeString(directory.resolve(name + ".1700000000001-feedface.bak"), "{}");
+      Files.setLastModifiedTime(older, java.nio.file.attribute.FileTime.fromMillis(200000L));
+      Files.setLastModifiedTime(newer, java.nio.file.attribute.FileTime.fromMillis(100000L));
+
+      var records = manager.listBackups(name);
+      assertEquals(2, records.size());
+      assertEquals(newer.getFileName().toString(), records.getFirst().fileName());
+      assertEquals(1700000000001L, records.getFirst().createdAtMillis());
+      assertEquals(1700000000000L, records.getLast().createdAtMillis());
+   }
+
+   @Test
    void reportsUnsafeConfigNamesAndSymbolicLinks() throws IOException {
       ConfigurationBackupManager manager = this.manager();
       assertEquals(
