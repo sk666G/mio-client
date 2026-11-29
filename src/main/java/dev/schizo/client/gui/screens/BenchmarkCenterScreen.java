@@ -97,10 +97,14 @@ public final class BenchmarkCenterScreen extends StudioScreen {
    private void refreshControls() {
       if(start==null) return;
       boolean active = capture.isActive();
-      captureText=active?"Recording gameplay | "+capture.frameCount()+" frames":capture.hasCapture()?"Capture ready to finish or save":"Record in-world, then reopen Benchmarks to save.";
+      boolean hasSamples = capture.hasSamples();
+      captureText = active ? "Recording gameplay | " + capture.frameCount() + " frames"
+         : hasSamples ? "Capture ready to finish or save"
+         : capture.hasCapture() ? "No complete frame intervals recorded."
+         : "Record in-world, then reopen Benchmarks to save.";
       start.active = !active && minecraft.player != null;
       stop.active = capture.hasCapture();
-      saveA.active = !active && capture.hasCapture();
+      saveA.active = !active && hasSamples;
       saveB.active = saveA.active;
    }
 
@@ -157,7 +161,7 @@ public final class BenchmarkCenterScreen extends StudioScreen {
       line(graphics,detailA,top+37,theme.accent());
       line(graphics,detailB,top+50,0xffb8b9c7);
       line(graphics,memoryText,top+63,0xffa1a3af);
-      line(graphics, notice.isEmpty() ? "Compare matching workloads. 50 ms+ = hitch." : notice, top + 76, 0xffa1a3af);
+      line(graphics, notice.isEmpty() ? "Compare matching workloads. Over 50 ms = hitch." : notice, top + 76, 0xffa1a3af);
       if(graphHeight>0) drawGraph(graphics,theme);
       super.render(graphics, mouseX, mouseY, partialTick);
    }
