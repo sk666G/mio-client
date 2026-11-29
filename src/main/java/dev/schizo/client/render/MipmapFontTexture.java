@@ -94,18 +94,30 @@ public final class MipmapFontTexture extends AbstractTexture {
       return this.mipImages != null ? this.mipImages[0] : null;
    }
 
+   /**
+    * Replaces the owned CPU image without uploading it. Validation failure leaves
+    * ownership with the caller. Once published, the replacement is texture-owned
+    * even if retirement of the old image throws; getPixels() identifies that
+    * state. Like upload and close, this operation requires exclusive render-side access.
+    */
    public void setPixels(NativeImage image) {
       if (this.closed || this.mipLevelCount != 1) {
          throw new IllegalStateException("Single-level replacement requires an open single-level texture");
       }
-      NativeImage previous = this.mipImages[0];
+      replaceSingleLevelImage(this.mipImages, image, NativeImage::close);
+   }
+
+   static void replaceSingleLevelImage(NativeImage[] owned, NativeImage image,
+                                       java.util.function.Consumer<NativeImage> retire) {
+      NativeImage previous = owned[0];
       if (image == previous) return;
-      NativeImage[] replacement = validateMipImages(new NativeImage[]{image});
+      validateMipImages(new NativeImage[]{image});
       if (image.getWidth() != previous.getWidth() || image.getHeight() != previous.getHeight()) {
          throw new IllegalArgumentException("Replacement dimensions must match the texture");
       }
-      previous.close();
-      this.mipImages = replacement;
+      // Publication must precede retirement: close can fail after releasing memory.
+      owned[0] = image;
+      retire.accept(previous);
    }
 
    private void closeGpuResources() {
