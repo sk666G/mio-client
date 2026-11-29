@@ -73,6 +73,61 @@ class ConfigurationBackupManagerTest {
    }
 
    @Test
+   void restoresOldestBackupEvenWhenPreRestoreBackupPrunesIt() throws IOException {
+      Path config = this.configPath("modules.json");
+      ConfigurationBackupManager manager = this.manager();
+      String oldestContents = "{ \"revision\": 0, \"label\": \"café\" }\n";
+      Files.writeString(config, oldestContents);
+      var oldest = manager.createBackup("modules.json");
+      for (int index = 1; index < ConfigurationBackupManager.MAX_BACKUPS_PER_CONFIG; index++) {
+         Files.writeString(config, "{\"revision\":" + index + "}");
+         manager.createBackup("modules.json");
+      }
+
+      String live = "{\"revision\":99}";
+      Files.writeString(config, live);
+      manager.restoreBackup("modules.json", oldest.fileName());
+
+      assertEquals(oldestContents, Files.readString(config));
+      var backups = manager.listBackups("modules.json");
+      assertEquals(ConfigurationBackupManager.MAX_BACKUPS_PER_CONFIG, backups.size());
+      assertEquals(live, Files.readString(manager.getBackupDirectory().resolve(backups.getFirst().fileName())));
+      assertFalse(Files.exists(manager.getBackupDirectory().resolve(oldest.fileName())));
+   }
+
+   @Test
+   void rejectsMalformedUtf8BeforeBackingUpOrChangingLiveConfiguration() throws IOException {
+      Path config = this.configPath("modules.json");
+      Files.writeString(config, "{\"live\":true}");
+      ConfigurationBackupManager manager = this.manager();
+      Files.createDirectories(manager.getBackupDirectory());
+      String name = "modules.json.0000000000001-deadbeef.bak";
+      Files.write(manager.getBackupDirectory().resolve(name),
+         new byte[] {'{', '"', 'x', '"', ':', '"', (byte)0xC3, '"', '}'});
+
+      assertThrows(IOException.class, () -> manager.restoreBackup("modules.json", name));
+      assertEquals("{\"live\":true}", Files.readString(config));
+      assertEquals(1, manager.listBackups("modules.json").size());
+   }
+
+   @Test
+   void retainsLiveConfigurationAndCleansStagingWhenPreRestoreBackupFails() throws IOException {
+      Path config = this.configPath("modules.json");
+      Files.writeString(config, "{\"revision\":0}");
+      ConfigurationBackupManager manager = this.manager();
+      var original = manager.createBackup("modules.json");
+      byte[] oversized = new byte[(int)ConfigurationBackupManager.MAX_CONFIG_BYTES + 1];
+      Files.write(config, oversized);
+
+      assertThrows(IOException.class, () -> manager.restoreBackup("modules.json", original.fileName()));
+      assertArrayEquals(oversized, Files.readAllBytes(config));
+      assertEquals(1, manager.listBackups("modules.json").size());
+      try (var entries = Files.list(this.temporaryDirectory)) {
+         assertFalse(entries.anyMatch(path -> path.getFileName().toString().startsWith(".config-restore-")));
+      }
+   }
+
+   @Test
    void retainsOnlyTheNewestFiveManualBackups() throws IOException {
       Path config = this.configPath("modules.json");
       ConfigurationBackupManager manager = this.manager();

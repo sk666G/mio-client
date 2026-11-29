@@ -220,21 +220,21 @@ public final class ConfigurationBackupManager {
       if (size > MAX_CONFIG_BYTES) {
          throw new IOException("Backup exceeds the supported size limit");
       }
-      this.requireJsonObject(source);
-
-      // Preserve the current live config before replacing it with the selected backup.
-      if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
-         this.backupBeforeSave(configName);
-      }
-      if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)
-         && !Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS)) {
-         throw new IOException("Configuration target is not a regular file");
-      }
+      String selectedSnapshot = this.readJsonObject(source);
 
       Path temporary = Files.createTempFile(this.root, ".config-restore-", ".tmp");
       Throwable primaryFailure = null;
       try {
-         Files.copy(source, temporary, StandardCopyOption.REPLACE_EXISTING);
+         // Stage the exact validated snapshot before the pre-restore backup can prune it.
+         Files.writeString(temporary, selectedSnapshot, StandardCharsets.UTF_8);
+         if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+            this.backupBeforeSave(configName);
+         }
+         this.requireRootDirectory();
+         this.requireSafeConfigParent(destination);
+         if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+            this.requireRegularFile(destination, "Configuration");
+         }
          this.moveAtomically(temporary, destination, true);
       } catch (IOException failure) {
          primaryFailure = failure;
@@ -390,22 +390,17 @@ public final class ConfigurationBackupManager {
       }
    }
 
-   private void requireJsonObject(Path file) throws IOException {
-      byte[] bytes;
-      try (InputStream input = Files.newInputStream(file)) {
-         bytes = input.readNBytes((int)MAX_CONFIG_BYTES + 1);
-      }
-      if (bytes.length > MAX_CONFIG_BYTES) {
-         throw new IOException("Backup exceeds the supported size limit");
-      }
+   private String readJsonObject(Path file) throws IOException {
+      String snapshot = ConfigFileReader.readUtf8(file, (int)MAX_CONFIG_BYTES);
       try {
-         JsonElement json = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8));
+         JsonElement json = JsonParser.parseString(snapshot);
          if (!json.isJsonObject()) {
             throw new IOException("Backup must contain a JSON object");
          }
       } catch (RuntimeException malformed) {
          throw new IOException("Backup contains invalid JSON", malformed);
       }
+      return snapshot;
    }
 
    private BackupRecord toRecord(Path backup) throws IOException {
