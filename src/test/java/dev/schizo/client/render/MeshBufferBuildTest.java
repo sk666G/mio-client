@@ -38,6 +38,17 @@ class MeshBufferBuildTest {
       }
    }
 
+   @Test
+   void fullscreenQuadUsesStrictConstructionAndProducesFourVertices() {
+      try (ByteBufferBuilder storage = new ByteBufferBuilder(256)) {
+         BufferBuilder vertices = new BufferBuilder(storage, Mode.QUADS, DefaultVertexFormat.POSITION);
+         try (MeshData mesh = MeshDrawContext.buildFullscreenQuad(vertices)) {
+            assertEquals(4, mesh.drawState().vertexCount());
+            assertEquals(storage.nextResultOffset, storage.writeOffset);
+         }
+      }
+   }
+
    private static BufferBuilder completeQuad(ByteBufferBuilder storage) {
       BufferBuilder builder = new BufferBuilder(storage, Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
       builder.addVertex(0, 0, 0).setColor(0xFFFFFFFF);

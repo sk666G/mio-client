@@ -11,7 +11,10 @@ package dev.schizo.client.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat.Mode;
 import net.minecraft.client.renderer.rendertype.RenderType;
 
 public final class MeshDrawContext {
@@ -41,6 +44,25 @@ public final class MeshDrawContext {
 
    public static void draw(BufferBuilder builder) {
       draw(MeshBuffer.finishRequiredBatch(builder));
+   }
+
+   static void drawFullscreenQuad(RenderType renderType) {
+      RenderSystem.assertOnRenderThread();
+      BufferBuilder vertices = Tesselator.getInstance().begin(Mode.QUADS, DefaultVertexFormat.POSITION);
+      draw(renderType, buildFullscreenQuad(vertices));
+   }
+
+   static MeshData buildFullscreenQuad(BufferBuilder vertices) {
+      try {
+         vertices.addVertex(-1.0F, -1.0F, 0.0F);
+         vertices.addVertex(-1.0F, 1.0F, 0.0F);
+         vertices.addVertex(1.0F, 1.0F, 0.0F);
+         vertices.addVertex(1.0F, -1.0F, 0.0F);
+      } catch (RuntimeException | Error failure) {
+         RenderFailureCleanup.suppress(failure, () -> MeshBuffer.discardUnpublishedBytes(vertices.buffer));
+         throw failure;
+      }
+      return MeshBuffer.finishRequiredBatch(vertices);
    }
 
    public static MeshBuffer getBuffer() {
