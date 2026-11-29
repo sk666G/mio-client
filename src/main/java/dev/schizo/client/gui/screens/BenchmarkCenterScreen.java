@@ -70,8 +70,8 @@ public final class BenchmarkCenterScreen extends StudioScreen {
       saveA = button("Save A", left, buttonsY + 22, w, () -> save(BenchmarkStore.Slot.A));
       saveB = button("Save B", left + w + 4, buttonsY + 22, w, () -> save(BenchmarkStore.Slot.B));
       button("Copy report", left + (w + 4) * 2, buttonsY + 22, w, () -> {
-         minecraft.keyboardHandler.setClipboard("Schizo frame benchmarks (local)\n" + detail("A", a)
-            + "\n" + detail("B", b) + "\n" + memoryLine() + "\n");
+         minecraft.keyboardHandler.setClipboard("Schizo frame benchmarks (local)\n" + detailA
+            + "\n" + detailB + "\n" + memoryLine() + "\n");
          notice = "Local report copied.";
       });
       loadSlots();
