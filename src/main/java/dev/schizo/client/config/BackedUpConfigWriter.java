@@ -20,11 +20,24 @@ public final class BackedUpConfigWriter {
       String serializedJson,
       BackupOperation backup
    ) throws IOException {
+      writeAfterBackup(target, serializedJson, ConfigurationBackupManager.MAX_CONFIG_BYTES, backup);
+   }
+
+   /** Enforces the corresponding reader's byte limit before rotating backups. */
+   public static void writeAfterBackup(
+      Path target,
+      String serializedJson,
+      long maximumBytes,
+      BackupOperation backup
+   ) throws IOException {
       Objects.requireNonNull(target, "target");
       Objects.requireNonNull(serializedJson, "serializedJson");
       Objects.requireNonNull(backup, "backup");
 
-      validateUtf8Size(serializedJson);
+      if (maximumBytes < 0 || maximumBytes > ConfigurationBackupManager.MAX_CONFIG_BYTES) {
+         throw new IllegalArgumentException("Invalid configuration size limit");
+      }
+      validateUtf8Size(serializedJson, maximumBytes);
 
       try {
          backup.run();
@@ -40,8 +53,7 @@ public final class BackedUpConfigWriter {
 
    // Validate exactly what the strict UTF-8 writer will encode, without allocating a second
    // complete byte array or rotating backups for an invalid payload.
-   private static void validateUtf8Size(String text) throws IOException {
-      long limit = ConfigurationBackupManager.MAX_CONFIG_BYTES;
+   private static void validateUtf8Size(String text, long limit) throws IOException {
       if (text.length() > limit) {
          throw new IOException("Configuration exceeds the " + limit + "-byte read limit");
       }

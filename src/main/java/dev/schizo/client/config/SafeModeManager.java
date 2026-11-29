@@ -10,6 +10,9 @@ package dev.schizo.client.config;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Objects;
@@ -49,10 +52,7 @@ public final class SafeModeManager {
 
       this.root = normalizedRoot;
       this.marker = normalizedRoot.resolve(MARKER_FILE_NAME);
-      this.armed = Files.exists(this.marker, LinkOption.NOFOLLOW_LINKS);
-      this.unsafeMarker = this.armed
-         && (Files.isSymbolicLink(this.marker)
-            || !Files.isRegularFile(this.marker, LinkOption.NOFOLLOW_LINKS));
+      this.inspectMarker();
       this.active = this.armed;
       this.initialized = true;
       this.initializationFailed = false;
@@ -78,15 +78,18 @@ public final class SafeModeManager {
    public synchronized boolean armForNextStartup() throws IOException {
       this.requireInitialized();
       this.requireSafeRoot();
-      if (Files.exists(this.marker, LinkOption.NOFOLLOW_LINKS)) {
-         if (Files.isSymbolicLink(this.marker)
-            || !Files.isRegularFile(this.marker, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("Safe Mode marker is not a regular file");
-         }
-         this.armed = true;
+      if (this.inspectMarker() != null) {
+         this.requireRegularMarker();
          return false;
       }
-      Files.createFile(this.marker);
+      try {
+         Files.createFile(this.marker);
+      } catch (FileAlreadyExistsException racedCreation) {
+         // Another process may have armed Safe Mode. Validate the winning entry.
+         if (this.inspectMarker() == null) throw racedCreation;
+         this.requireRegularMarker();
+         return false;
+      }
       this.armed = true;
       this.unsafeMarker = false;
       return true;
@@ -99,10 +102,35 @@ public final class SafeModeManager {
    public synchronized boolean disarmForNextStartup() throws IOException {
       this.requireInitialized();
       this.requireSafeRoot();
-      boolean removed = Files.deleteIfExists(this.marker);
+      BasicFileAttributes attributes = this.inspectMarker();
+      if (attributes != null && !attributes.isRegularFile() && !attributes.isSymbolicLink()) {
+         throw new IOException("Refusing to remove a Safe Mode marker that is not a regular file or symbolic link");
+      }
+      boolean removed = attributes != null && Files.deleteIfExists(this.marker);
       this.armed = false;
       this.unsafeMarker = false;
       return removed;
+   }
+
+   /** Only confirmed absence is safe to interpret as an unarmed startup. */
+   private BasicFileAttributes inspectMarker() throws IOException {
+      try {
+         BasicFileAttributes attributes = Files.readAttributes(this.marker,
+            BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+         this.armed = true;
+         this.unsafeMarker = !attributes.isRegularFile();
+         return attributes;
+      } catch (NoSuchFileException absent) {
+         // A missing root is not equivalent to a missing marker.
+         this.requireSafeRoot();
+         this.armed = false;
+         this.unsafeMarker = false;
+         return null;
+      }
+   }
+
+   private void requireRegularMarker() throws IOException {
+      if (this.unsafeMarker) throw new IOException("Safe Mode marker is not a regular file");
    }
 
    private void requireInitialized() {

@@ -12,11 +12,13 @@ package dev.schizo.client.gui.screens;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /** A bounded undo/redo history for immutable layout snapshots. */
 final class HudLayoutHistory<T> {
    private final int capacity;
    private T pending;
+   private boolean restoring;
    private final Deque<T> undoStates = new ArrayDeque<>();
    private final Deque<T> redoStates = new ArrayDeque<>();
 
@@ -32,12 +34,14 @@ final class HudLayoutHistory<T> {
    }
 
    void beginEdit(T before) {
+      this.requireNotRestoring();
       if (this.pending == null) {
          this.pending = Objects.requireNonNull(before);
       }
    }
 
    void finishEdit(T after) {
+      this.requireNotRestoring();
       if (this.pending != null && !this.pending.equals(after)) {
          this.record(this.pending);
       }
@@ -45,30 +49,55 @@ final class HudLayoutHistory<T> {
    }
 
    T cancelEdit() {
+      this.requireNotRestoring();
       T before = this.pending;
       this.pending = null;
       return before;
    }
 
    void record(T previousState) {
+      this.requireNotRestoring();
       this.pushBounded(this.undoStates, Objects.requireNonNull(previousState, "previousState"));
       this.redoStates.clear();
    }
 
-   T undo(T currentState) {
-      if (this.undoStates.isEmpty()) {
-         return null;
-      }
-      this.pushBounded(this.redoStates, Objects.requireNonNull(currentState, "currentState"));
-      return this.undoStates.removeLast();
+   T undo(T currentState, Consumer<T> restore) {
+      return this.move(this.undoStates, this.redoStates, currentState, restore);
    }
 
-   T redo(T currentState) {
-      if (this.redoStates.isEmpty()) {
-         return null;
+   T redo(T currentState, Consumer<T> restore) {
+      return this.move(this.redoStates, this.undoStates, currentState, restore);
+   }
+
+   private T move(Deque<T> source, Deque<T> destination, T currentState, Consumer<T> restore) {
+      this.requireNotRestoring();
+      T target = source.peekLast();
+      if (target == null) return null;
+      Objects.requireNonNull(currentState, "currentState");
+      Objects.requireNonNull(restore, "restore");
+      this.restoring = true;
+      try {
+         try {
+            restore.accept(target);
+         } catch (RuntimeException failure) {
+            try {
+               restore.accept(currentState);
+            } catch (RuntimeException rollbackFailure) {
+               if (failure != rollbackFailure) failure.addSuppressed(rollbackFailure);
+            }
+            throw failure;
+         }
+         // Move history only after the actual restoration succeeds.
+         source.removeLast();
+         this.pushBounded(destination, currentState);
+         return target;
+      } finally {
+         this.restoring = false;
       }
-      this.pushBounded(this.undoStates, Objects.requireNonNull(currentState, "currentState"));
-      return this.redoStates.removeLast();
+   }
+
+   private void requireNotRestoring() {
+      if (this.restoring) throw new IllegalStateException("HUD history restoration is already in progress");
    }
 
    boolean canUndo() {
@@ -80,6 +109,7 @@ final class HudLayoutHistory<T> {
    }
 
    void clear() {
+      this.requireNotRestoring();
       this.pending = null;
       this.undoStates.clear();
       this.redoStates.clear();

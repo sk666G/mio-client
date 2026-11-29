@@ -388,10 +388,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       if (!this.layoutHistory.canUndo()) {
          return;
       }
-      LayoutSnapshot previous = this.layoutHistory.undo(this.captureLayout());
-      if (previous != null) {
-         this.restoreLayout(previous);
-      }
+      this.layoutHistory.undo(this.captureLayout(), this::restoreLayout);
    }
 
    private void redoLayoutEdit() {
@@ -401,10 +398,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       if (!this.layoutHistory.canRedo()) {
          return;
       }
-      LayoutSnapshot next = this.layoutHistory.redo(this.captureLayout());
-      if (next != null) {
-         this.restoreLayout(next);
-      }
+      this.layoutHistory.redo(this.captureLayout(), this::restoreLayout);
    }
 
    public boolean isResizing(ResizableHudWidgetRenderer widget) {
