@@ -360,6 +360,30 @@ class ConfigurationBackupManagerTest {
    }
 
    @Test
+   void listingAndClearingCannotTraverseASymlinkedConfigurationRoot() throws IOException {
+      Path realRoot = Files.createDirectory(this.temporaryDirectory.resolve("real-root"));
+      Path backups = Files.createDirectory(realRoot.resolve("backups"));
+      Path existing = Files.writeString(backups.resolve("modules.json.1700000000000-deadbeef.bak"), "{}");
+      Path link = this.temporaryDirectory.resolve("linked-root");
+      try {
+         Files.createSymbolicLink(link, realRoot);
+      } catch (UnsupportedOperationException | SecurityException | IOException unsupported) {
+         Assumptions.assumeTrue(false, "Symbolic links are unavailable on this platform");
+      }
+      var manager = new ConfigurationBackupManager(link);
+      assertThrows(IOException.class, () -> manager.listBackups("modules.json"));
+      assertThrows(IOException.class, () -> manager.clearBackups("modules.json"));
+      assertEquals("{}", Files.readString(existing));
+   }
+
+   @Test
+   void missingConfigurationRootStillHasNoBackups() throws IOException {
+      var manager = new ConfigurationBackupManager(this.temporaryDirectory.resolve("not-created"));
+      assertTrue(manager.listBackups("modules.json").isEmpty());
+      assertEquals(0, manager.clearBackups("modules.json"));
+   }
+
+   @Test
    void refusesSymbolicLinksForConfigAndBackupPaths() throws IOException {
       Path external = this.temporaryDirectory.resolveSibling("external-config.json");
       Files.writeString(external, "{\"modules\":[]}");

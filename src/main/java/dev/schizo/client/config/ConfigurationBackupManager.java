@@ -180,6 +180,10 @@ public final class ConfigurationBackupManager {
 
    public synchronized List<BackupRecord> listBackups(String configName) throws IOException {
       this.resolveConfig(configName);
+      if (!Files.exists(this.root, LinkOption.NOFOLLOW_LINKS)) {
+         return List.of();
+      }
+      this.requireRootDirectory();
       Path configBackupDirectory = this.backupDirectoryFor(configName);
       if (!Files.exists(configBackupDirectory, LinkOption.NOFOLLOW_LINKS)) {
          return List.of();
