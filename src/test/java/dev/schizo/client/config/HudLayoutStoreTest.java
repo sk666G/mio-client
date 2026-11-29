@@ -164,4 +164,13 @@ class HudLayoutStoreTest {
       store.save("unicode", layout);
       assertEquals(layout, store.load("unicode"));
    }
+   @Test
+   void repeatedExtensionCannotCreateAnUnlistedLayout() throws IOException {
+      HudLayoutStore store = new HudLayoutStore(this.temporaryDirectory.resolve("hud-layouts"));
+      store.save("Gameplay.JSON", this.emptyLayout());
+      assertThrows(IllegalArgumentException.class, () -> store.save("Gameplay.json.json", this.layoutWithWidget()));
+      assertEquals(java.util.List.of("Gameplay"), store.list());
+      assertEquals(this.emptyLayout(), store.load("Gameplay"));
+      assertFalse(Files.exists(store.getDirectory().resolve("Gameplay.json.json")));
+   }
 }

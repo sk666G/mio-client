@@ -33,6 +33,10 @@ public final class PresetNameValidator {
       if (name.regionMatches(true, Math.max(0, name.length() - 5), ".json", 0, 5)) {
          name = name.substring(0, name.length() - 5);
       }
+      // A canonical name must not lose another suffix on its next normalization.
+      if (name.toLowerCase(Locale.ROOT).endsWith(".json")) {
+         throw new IllegalArgumentException("Preset name contains repeated JSON extensions");
+      }
       if (name.isEmpty() || name.length() > MAX_NAME_LENGTH || name.equals(".") || name.equals("..")
          || name.contains("..") || name.startsWith(" ") || name.endsWith(" ") || name.endsWith(".")) {
          throw new IllegalArgumentException("Preset name is empty, too long, or not a valid filename");

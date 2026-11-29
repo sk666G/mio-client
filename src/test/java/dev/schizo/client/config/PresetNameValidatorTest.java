@@ -29,4 +29,15 @@ class PresetNameValidatorTest {
    void rejectsOverlongNames() {
       assertThrows(IllegalArgumentException.class, () -> PresetNameValidator.normalize("x".repeat(65)));
    }
+   @Test
+   void canonicalNamesAreIdempotentAndRepeatedExtensionsAreRejected() {
+      for (String input : new String[] {"Gameplay", "Gameplay.JSON", "ui.dark.json", "測定.json"}) {
+         String canonical = PresetNameValidator.normalize(input);
+         assertEquals(canonical, PresetNameValidator.normalize(canonical));
+      }
+      for (String input : new String[] {"Gameplay.json.json", "Gameplay.JSON.JsOn", "Gameplay.json.json.json"}) {
+         assertThrows(IllegalArgumentException.class, () -> PresetNameValidator.normalize(input));
+         assertThrows(IllegalArgumentException.class, () -> PresetNameValidator.resolve(temporaryDirectory, input));
+      }
+   }
 }

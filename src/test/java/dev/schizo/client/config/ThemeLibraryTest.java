@@ -36,4 +36,12 @@ class ThemeLibraryTest {
       assertThrows(IOException.class,store::load);
       assertThrows(IllegalArgumentException.class,() -> new ThemeLibrary.Entry("../escape",colors));
    }
+   @Test void repeatedExtensionsCannotCreateUnstableThemeIdentities() throws IOException {
+      ThemeLibrary store = new ThemeLibrary(root);
+      var entry = new ThemeLibrary.Entry("Crimson.JSON", colors);
+      store.replace(List.of(), List.of(entry));
+      assertThrows(IllegalArgumentException.class, () -> new ThemeLibrary.Entry("Crimson.json.JSON", colors));
+      assertEquals(List.of(entry), store.load());
+      assertEquals("Crimson", store.load().getFirst().name());
+   }
 }
