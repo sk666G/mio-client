@@ -118,11 +118,23 @@ public final class ModulePreferencesRegistry implements ClientAccess, JsonConfig
    }
 
    @Override
-   public void fromJson(JsonElement json) {
-      JsonObject root = requirePreferenceDocument(json);
+   public void validateForLoad(JsonElement json) {
+      requirePreferenceDocument(json);
       if (ClientContext.moduleRegistry == null) {
          throw new IllegalStateException("Module registry is not available for preferences loading");
       }
+   }
+
+   @Override
+   public void fromJson(JsonElement json) {
+      // Direct callers historically tolerate rejected documents and retain state.
+      try {
+         this.validateForLoad(json);
+      } catch (IllegalArgumentException | IllegalStateException rejected) {
+         ClientAccess.logger.warn("Ignoring rejected module preferences: {}", rejected.getMessage());
+         return;
+      }
+      JsonObject root = json.getAsJsonObject();
 
       List<String> favorites = this.loadKnownNames(root.get("favorites"), MAX_FAVORITES, false);
       List<String> recent = this.loadKnownNames(root.get("recent"), MAX_RECENT, true);

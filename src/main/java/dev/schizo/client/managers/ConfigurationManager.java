@@ -120,11 +120,12 @@ public final class ConfigurationManager implements ClientAccess {
                // Only confirmed absence is a normal first-run configuration.
                if (!Files.notExists(configPath, LinkOption.NOFOLLOW_LINKS)) {
                   String configText = ConfigFileReader.readUtf8(configPath, (int)ConfigurationBackupManager.MAX_CONFIG_BYTES);
-                  JsonElement configJson = JsonParser.parseString(configText);
+                  JsonObject configJson = JsonParser.parseString(configText).getAsJsonObject();
+                  configurable.validateForLoad(configJson);
                   JsonStateTransaction.apply(
                      configurable::toJson,
                      configurable::fromJson,
-                     configJson.getAsJsonObject()
+                     configJson
                   );
                }
             });
