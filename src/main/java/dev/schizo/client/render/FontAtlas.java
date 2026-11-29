@@ -36,7 +36,7 @@ public final class FontAtlas {
    public static final int LAYOUT_VALUE = 4;
    public static final int SECONDARY_LAYOUT_VALUE = 1;
    public static final float LAYOUT_SCALE = 0.25F;
-   private final Char2ObjectOpenHashMap<Glyph> glyphs = new Char2ObjectOpenHashMap<>();
+   private Char2ObjectOpenHashMap<Glyph> glyphs = new Char2ObjectOpenHashMap<>();
    private final Font font;
    private int fontHeight = -1;
    private int atlasSize = -1;
@@ -80,15 +80,16 @@ public final class FontAtlas {
       if (initialSize < 2 || initialSize % 2 != 0) {
          throw new IllegalArgumentException("Atlas estimate must be positive and mip-aligned");
       }
-      this.glyphs.clear();
-      this.fontHeight = -1;
       if (characters.isEmpty()) {
+         this.glyphs = new Char2ObjectOpenHashMap<>();
          this.fontHeight = 0;
          this.atlasSize = 2;
          return;
       }
       FontAtlasAllocation.validate(initialSize, Integer.MAX_VALUE);
-      this.atlasSize = initialSize;
+      Char2ObjectOpenHashMap<Glyph> candidateGlyphs = new Char2ObjectOpenHashMap<>();
+      int candidateHeight = -1;
+      int candidateSize = initialSize;
       BufferedImage metricsImage = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
       Graphics2D graphics = metricsImage.createGraphics();
       try {
@@ -98,44 +99,49 @@ public final class FontAtlas {
          int rowHeight = 0;
          int cursorX = 0;
          int cursorY = 0;
-         int requiredSize = this.atlasSize;
+         int requiredSize = candidateSize;
          for (char character : characters) {
             Rectangle2D bounds = metrics.getStringBounds(Character.toString(character), graphics);
             int width = FontAtlasAllocation.alignDimension((long)bounds.getBounds().width + 8);
             int height = FontAtlasAllocation.alignDimension(bounds.getBounds().height);
-            if (cursorX + width >= this.atlasSize) {
+            if (cursorX + width >= candidateSize) {
                cursorX = 0;
                cursorY = FontAtlasAllocation.alignDimension((long)cursorY + rowHeight + 2);
                rowHeight = 0;
             }
             requiredSize = Math.max(requiredSize, FontAtlasAllocation.alignDimension(
                Math.max((long)cursorX + width, (long)cursorY + height)));
-            Uv minUv = new Uv((float)cursorX / this.atlasSize, (float)cursorY / this.atlasSize);
-            Uv maxUv = new Uv((float)(cursorX + width) / this.atlasSize, (float)(cursorY + height) / this.atlasSize);
-            this.glyphs.put(character, new Glyph(cursorX, cursorY, width, height, minUv, maxUv));
-            this.fontHeight = Math.max(this.fontHeight, height);
+            Uv minUv = new Uv((float)cursorX / candidateSize, (float)cursorY / candidateSize);
+            Uv maxUv = new Uv((float)(cursorX + width) / candidateSize, (float)(cursorY + height) / candidateSize);
+            candidateGlyphs.put(character, new Glyph(cursorX, cursorY, width, height, minUv, maxUv));
+            candidateHeight = Math.max(candidateHeight, height);
             rowHeight = Math.max(rowHeight, height);
             cursorX += width;
          }
          // The estimate uses different metrics from packing and can understate
          // the last row's extent. Preserve positions, grow the square if needed,
          // and normalize every UV against the final texture dimensions.
-         if (requiredSize > this.atlasSize) {
-            this.atlasSize = requiredSize;
-            this.glyphs.replaceAll((character, glyph) -> new Glyph(
+         if (requiredSize > candidateSize) {
+            candidateSize = requiredSize;
+            final int normalizedSize = candidateSize;
+            candidateGlyphs.replaceAll((character, glyph) -> new Glyph(
                glyph.x, glyph.y, glyph.width, glyph.height,
-               new Uv((float)glyph.x / this.atlasSize, (float)glyph.y / this.atlasSize),
-               new Uv((float)(glyph.x + glyph.width) / this.atlasSize,
-                  (float)(glyph.y + glyph.height) / this.atlasSize)
+               new Uv((float)glyph.x / normalizedSize, (float)glyph.y / normalizedSize),
+               new Uv((float)(glyph.x + glyph.width) / normalizedSize,
+                  (float)(glyph.y + glyph.height) / normalizedSize)
             ));
          }
          if ("Dialog".equals(this.font.getFamily())) {
-            this.fontHeight -= 2;
+            candidateHeight -= 2;
          }
       } finally {
          graphics.dispose();
          metricsImage.flush();
       }
+      // Publish only complete geometry; failed preparation retains the previous snapshot.
+      this.glyphs = candidateGlyphs;
+      this.fontHeight = candidateHeight;
+      this.atlasSize = candidateSize;
    }
 
    private int calculateAtlasSize(Collection<Character> characters) {

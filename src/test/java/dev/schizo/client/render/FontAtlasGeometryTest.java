@@ -61,6 +61,26 @@ class FontAtlasGeometryTest {
       assertEquals(height, atlas.getHeight());
    }
 
+   @Test
+   void failedRebuildPreservesPreparedGeometry() {
+      FontAtlas atlas = new FontAtlas(new Font("Dialog", Font.PLAIN, 32));
+      atlas.buildAtlas(List.of('A', '?'));
+      FontAtlas.Glyph original = atlas.resolveGlyph('A');
+      int size = atlas.atlasSize();
+      int height = atlas.getHeight();
+
+      // Fail after the first glyph of a replacement has been packed.
+      assertThrows(NullPointerException.class, () ->
+         atlas.buildAtlas(java.util.Arrays.asList('B', null), 128));
+      assertSame(original, atlas.resolveGlyph('A'));
+      assertEquals(size, atlas.atlasSize());
+      assertEquals(height, atlas.getHeight());
+
+      atlas.buildAtlas(List.of('B'));
+      assertEquals(0.0F, atlas.getGlyphWidth('A'));
+      assertTrue(atlas.getGlyphWidth('B') > 0);
+   }
+
    private static void assertContained(FontAtlas atlas, char character) {
       int size = atlas.atlasSize();
       assertTrue(size > 0 && size % 2 == 0);
