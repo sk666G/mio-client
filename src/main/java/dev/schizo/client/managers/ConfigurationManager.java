@@ -113,19 +113,24 @@ public final class ConfigurationManager implements ClientAccess {
       while (configurableIterator.hasNext()) {
          JsonConfigurable configurable = (JsonConfigurable)configurableIterator.next();
 
+         String configName = configurable.getConfigName();
          try {
-            Path configPath = ConfigPathGuard.resolveForRead(ROOT_DIRECTORY, configurable.getConfigName());
-            if (Files.exists(configPath, LinkOption.NOFOLLOW_LINKS)) {
-               String configText = ConfigFileReader.readUtf8(configPath, (int)ConfigurationBackupManager.MAX_CONFIG_BYTES);
-               JsonElement configJson = JsonParser.parseString(configText);
-               JsonStateTransaction.apply(
-                  configurable::toJson,
-                  configurable::fromJson,
-                  configJson.getAsJsonObject()
-               );
-            }
+            this.saveGate.loadAndProtectOnFailure(configName, () -> {
+               Path configPath = ConfigPathGuard.resolveForRead(ROOT_DIRECTORY, configName);
+               // Only confirmed absence is a normal first-run configuration.
+               if (!Files.notExists(configPath, LinkOption.NOFOLLOW_LINKS)) {
+                  String configText = ConfigFileReader.readUtf8(configPath, (int)ConfigurationBackupManager.MAX_CONFIG_BYTES);
+                  JsonElement configJson = JsonParser.parseString(configText);
+                  JsonStateTransaction.apply(
+                     configurable::toJson,
+                     configurable::fromJson,
+                     configJson.getAsJsonObject()
+                  );
+               }
+            });
          } catch (Exception loadFailure) {
-            ClientAccess.logger.error("Could not load configuration {}", configurable.getConfigName(), loadFailure);
+            ClientAccess.logger.error("Could not load configuration {}; saves to this file are suspended until restart",
+               configName, loadFailure);
          }
       }
 

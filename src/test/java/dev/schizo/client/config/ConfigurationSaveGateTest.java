@@ -148,6 +148,42 @@ class ConfigurationSaveGateTest {
    }
 
    @Test
+   void failedLoadProtectsOnlyAffectedConfigFromQueuedAndFutureSaves() throws IOException {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      long queued = gate.reserveAsyncSave();
+      IOException cause = new IOException("read failed");
+      assertSame(cause, assertThrows(IOException.class,
+         () -> gate.loadAndProtectOnFailure("preferences.json", () -> { throw cause; })));
+      assertTrue(gate.isSaveSuspended("preferences.json"));
+      assertFalse(gate.isSaveSuspended("settings.json"));
+      AtomicInteger writes = new AtomicInteger();
+      gate.runIfCurrent(queued, () -> writes.addAndGet(100));
+      gate.runIfCurrent(gate.reserveAsyncSave(), () -> {
+         if (!gate.isSaveSuspended("preferences.json")) writes.addAndGet(10);
+         if (!gate.isSaveSuspended("settings.json")) writes.incrementAndGet();
+      });
+      gate.invalidatePendingAndRun(() -> {
+         if (!gate.isSaveSuspended("preferences.json")) writes.addAndGet(10);
+         if (!gate.isSaveSuspended("settings.json")) writes.incrementAndGet();
+      });
+      assertEquals(2, writes.get());
+   }
+
+   @Test
+   void loadRejectionProtectsSourceAndSuccessfulLoadDoesNotFreezeOtherConfig() throws IOException {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      IllegalArgumentException cause = new IllegalArgumentException("invalid JSON state");
+      assertSame(cause, assertThrows(IllegalArgumentException.class,
+         () -> gate.loadAndProtectOnFailure("bad.json", () -> { throw cause; })));
+      gate.loadAndProtectOnFailure("good.json", () -> {});
+      assertTrue(gate.isSaveSuspended("bad.json"));
+      assertFalse(gate.isSaveSuspended("good.json"));
+      gate.restoreAndProtect("restored.json", () -> {});
+      gate.loadAndProtectOnFailure("restored.json", () -> {});
+      assertTrue(gate.isSaveSuspended("restored.json"));
+   }
+
+   @Test
    void rejectsMissingActions() {
       ConfigurationSaveGate gate = new ConfigurationSaveGate();
       long generation = gate.reserveAsyncSave();

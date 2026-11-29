@@ -18,7 +18,7 @@ public final class ConfigurationSaveGate {
    private long generation;
    private boolean asyncClosed;
    private boolean asyncPending;
-   private final Set<String> protectedRestoredConfigs = new HashSet<>();
+   private final Set<String> protectedConfigs = new HashSet<>();
 
    public synchronized long reserveAsyncSave() {
       if (this.asyncClosed) {
@@ -55,11 +55,29 @@ public final class ConfigurationSaveGate {
       this.generation++;
       this.asyncPending = false;
       restoration.run();
-      this.protectedRestoredConfigs.add(configName);
+      this.protectedConfigs.add(configName);
+   }
+
+   /**
+    * Preserve an unreadable or rejected on-disk configuration for recovery.
+    * Invalidate older queued snapshots before reading; a failed load must not
+    * allow the in-memory defaults to replace the source during this session.
+    */
+   public synchronized void loadAndProtectOnFailure(String configName, IoAction loading) throws IOException {
+      Objects.requireNonNull(configName, "configName");
+      Objects.requireNonNull(loading, "loading");
+      this.generation++;
+      this.asyncPending = false;
+      try {
+         loading.run();
+      } catch (IOException | RuntimeException failure) {
+         this.protectedConfigs.add(configName);
+         throw failure;
+      }
    }
 
    public synchronized boolean isSaveSuspended(String configName) {
-      return this.protectedRestoredConfigs.contains(configName);
+      return this.protectedConfigs.contains(configName);
    }
 
    @FunctionalInterface
