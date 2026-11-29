@@ -246,6 +246,49 @@ class EventBusLifecycleTest {
       assertEquals(0, profiler.registeredCallbackCount());
    }
 
+   @Test
+   void callbackStartedBeforeResetDoesNotEnterNewEpoch() {
+      var clock = new java.util.concurrent.atomic.AtomicLong();
+      EventProfiler profiler = new EventProfiler(clock::get);
+      EventBus bus = new EventBus(profiler);
+      var handle = profiler.registerCallback("Owner", "Module", "tick", "TickEvent");
+      AtomicInteger calls = new AtomicInteger();
+      bus.subscribeListener(new EventListener() {
+         @Override public boolean isStatic() { return false; }
+         @Override public Class<?> getEventType() { return TickEvent.class; }
+         @Override public int getPriority() { return 0; }
+         @Override public EventProfiler.CallbackHandle profileHandle() { return handle; }
+         @Override public void call(Object event) {
+            clock.addAndGet(10L);
+            if (calls.incrementAndGet() == 1) profiler.reset();
+            clock.addAndGet(20L);
+         }
+      });
+      profiler.start();
+      bus.post(new TickEvent());
+      assertTrue(profiler.topCallbacks(10).isEmpty());
+      assertTrue(profiler.topModules(10).isEmpty());
+      bus.post(new TickEvent());
+      assertEquals(2, calls.get());
+      assertEquals(1L, profiler.topCallbacks(10).getFirst().invocationCount());
+      assertEquals(30L, profiler.topCallbacks(10).getFirst().totalNanos());
+      assertEquals(30L, profiler.topModules(10).getFirst().totalNanos());
+   }
+
+   @Test
+   void guardedHudRecordingRejectsObsoleteAndForeignEpochs() {
+      EventProfiler profiler = new EventProfiler(() -> 0L);
+      var handle = profiler.registerHudWidget("Metrics");
+      var previous = profiler.captureEpoch();
+      profiler.reset();
+      profiler.recordHudRender(handle, 100L, previous);
+      profiler.recordHudRender(handle, 100L, new EventProfiler(() -> 0L).captureEpoch());
+      assertTrue(profiler.topHudWidgets(10).isEmpty());
+      profiler.recordHudRender(handle, 25L, profiler.captureEpoch());
+      assertEquals(1L, profiler.topHudWidgets(10).getFirst().invocationCount());
+      assertEquals(25L, profiler.topHudWidgets(10).getFirst().totalNanos());
+   }
+
    private static final class MixedListener {
       @EventHandler private static void staticHandler(TickEvent event) {}
       @EventHandler private void instanceHandler(SecondEvent event) {}
