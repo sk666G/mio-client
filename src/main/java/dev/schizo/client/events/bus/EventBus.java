@@ -44,17 +44,20 @@ public class EventBus implements EventDispatcher {
 
    @Override
    public void subscribe(Object subscriber) {
-      this.subscribeListeners(this.getOrCreateListeners(subscriber.getClass(), subscriber), false);
+      synchronized (this.instanceListenerCache) {
+         List<EventListener> listeners = this.instanceListenerCache.computeIfAbsent(
+            subscriber, key -> this.collectListeners(key.getClass(), key));
+         this.subscribeListeners(listeners, false);
+      }
    }
 
    @Override
    public void unsubscribe(Object subscriber) {
-      List<EventListener> listeners;
       synchronized (this.instanceListenerCache) {
-         listeners = this.instanceListenerCache.remove(subscriber);
-      }
-      if (listeners != null) {
-         this.unsubscribeListeners(listeners, false);
+         List<EventListener> listeners = this.instanceListenerCache.remove(subscriber);
+         if (listeners != null) {
+            this.unsubscribeListeners(listeners, false);
+         }
       }
    }
 
@@ -66,7 +69,8 @@ public class EventBus implements EventDispatcher {
 
    @Override
    public void subscribeStatic(Class<?> listenerClass) {
-      this.subscribeListeners(this.getOrCreateListeners(listenerClass, null), true);
+      this.subscribeListeners(this.staticListenerCache.computeIfAbsent(
+         listenerClass, type -> this.collectListeners(type, null)), true);
    }
 
    @Override
@@ -74,15 +78,6 @@ public class EventBus implements EventDispatcher {
       List<EventListener> listeners = this.staticListenerCache.get(listenerClass);
       if (listeners != null) {
          this.unsubscribeListeners(listeners, true);
-      }
-   }
-
-   private List<EventListener> getOrCreateListeners(Class<?> listenerClass, Object subscriber) {
-      if (subscriber == null) {
-         return this.staticListenerCache.computeIfAbsent(listenerClass, type -> this.collectListeners(type, null));
-      }
-      synchronized (this.instanceListenerCache) {
-         return this.instanceListenerCache.computeIfAbsent(subscriber, key -> this.collectListeners(listenerClass, subscriber));
       }
    }
 

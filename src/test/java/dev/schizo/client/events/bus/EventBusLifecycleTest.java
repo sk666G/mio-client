@@ -4,10 +4,39 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.schizo.client.events.EventHandler;
 import dev.schizo.client.profiling.EventProfiler;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class EventBusLifecycleTest {
+   @Test
+   void concurrentSubscribeAndUnsubscribeKeepCacheAndDispatchInAgreement() throws Exception {
+      EventBus bus = new EventBus(new EventProfiler(() -> 0L));
+      CountingListener listener = new CountingListener();
+      CyclicBarrier start = new CyclicBarrier(2);
+      try (var workers = Executors.newFixedThreadPool(2)) {
+         for (int i = 0; i < 500; i++) {
+            var subscribe = workers.submit(() -> {
+               start.await(5, TimeUnit.SECONDS);
+               bus.subscribe(listener);
+               return null;
+            });
+            var unsubscribe = workers.submit(() -> {
+               start.await(5, TimeUnit.SECONDS);
+               bus.unsubscribe(listener);
+               return null;
+            });
+            subscribe.get(5, TimeUnit.SECONDS);
+            unsubscribe.get(5, TimeUnit.SECONDS);
+            assertEquals(bus.cachedSubscriberCount() == 1, bus.hasListeners(TickEvent.class));
+            bus.unsubscribe(listener);
+            assertFalse(bus.hasListeners(TickEvent.class));
+         }
+      }
+   }
+
    @Test
    void subscribingTheSameObjectTwiceDoesNotDuplicateCallbacks() {
       EventProfiler profiler = new EventProfiler(() -> 0L);
