@@ -77,4 +77,17 @@ class GlyphBatchOwnerTest {
       batch.flush(value -> true, () -> events.add("submit"), () -> events.add("discard"));
       assertEquals(List.of("discard"), events);
    }
+
+   @Test
+   void explicitlyDiscardedBatchCannotBeSubmittedAndCanRestart() {
+      GlyphBatchOwner<Object> batch = new GlyphBatchOwner<>();
+      Object atlas = new Object();
+      List<String> events = new ArrayList<>();
+      batch.begin(atlas, value -> true, () -> events.add("first"), () -> events.add("discard"));
+      batch.discard(() -> events.add("failed geometry"));
+      batch.flush(value -> true, () -> events.add("unexpected submit"), () -> events.add("unowned"));
+      batch.begin(atlas, value -> true, () -> events.add("second"), () -> events.add("discard"));
+      batch.flush(value -> true, () -> events.add("submit"), () -> events.add("discard"));
+      assertEquals(List.of("first", "failed geometry", "unowned", "second", "submit"), events);
+   }
 }

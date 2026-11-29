@@ -54,14 +54,19 @@ public final class FormattedTextRenderer implements FormattedCharSink {
       this.cursorX = x * 4.0F;
       this.cursorY = y * 4.0F;
       this.poses.pushPose();
+      boolean batchStarted = false;
       try {
          this.poses.translate(FontRenderer.getTranslate(), FontRenderer.getShift(), 0.0F);
          this.poses.scale(0.25F, 0.25F, 1.0F);
          AtlasTextRenderer.beginGlyphBatch(this.atlas);
+         batchStarted = true;
          sequence.accept(this);
-      } finally {
-         this.poses.popPose();
+      } catch (RuntimeException | Error failure) {
+         if (batchStarted) AtlasTextRenderer.discardGlyphsAfterFailure(failure);
+         RenderFailureCleanup.suppress(failure, this.poses::popPose);
+         throw failure;
       }
+      this.poses.popPose();
       return (int)(this.cursorX / 4.0F);
    }
 }
