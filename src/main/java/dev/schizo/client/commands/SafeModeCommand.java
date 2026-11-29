@@ -61,7 +61,10 @@ public final class SafeModeCommand extends Command {
       if (status.initializationFailed()) {
          this.print("Safe Mode fail-safe is active because the configuration safety state could not be checked.");
       } else if (status.unsafeMarker()) {
-         this.print("Safe Mode is active: the marker is not a regular file. Use ;safemode disarm to remove it.");
+         this.print(status.active()
+            ? "Safe Mode is active: the next-startup marker is not a regular file."
+            : "Safe Mode is not active this session, but an unsafe marker is present for the next launch.");
+         this.print("Disarm can remove a marker symlink; directories and other non-regular entries require manual inspection.");
       } else if (status.active()) {
          this.print("Safe Mode is ACTIVE. All modules are blocked; module enablement settings are preserved.");
       } else if (status.armed()) {
