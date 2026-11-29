@@ -81,4 +81,32 @@ class ModuleRegistrySerializationTest {
          () -> ModuleRegistry.validateConfigEntries(root, List.of(new StaticJsonModule("Good"))));
    }
 
+   @Test
+   void diskValidationChecksRegistrySetSettingsBeforeTolerantApplicationCanDropEntries() {
+      RegistrySetJsonModule module = new RegistrySetJsonModule();
+      JsonObject settings = new JsonObject();
+      com.google.gson.JsonArray identifiers = new com.google.gson.JsonArray();
+      identifiers.add("not a valid identifier");
+      settings.add("Items", identifiers);
+      JsonObject moduleDocument = new JsonObject();
+      moduleDocument.add("settings", settings);
+
+      assertThrows(IllegalArgumentException.class,
+         () -> ModuleRegistry.validateModuleConfigEntry(module, moduleDocument));
+
+      com.google.gson.JsonArray optionalPackIdentifier = new com.google.gson.JsonArray();
+      optionalPackIdentifier.add("optional_pack:missing_item");
+      settings.add("Items", optionalPackIdentifier);
+      assertDoesNotThrow(() -> ModuleRegistry.validateModuleConfigEntry(module, moduleDocument));
+   }
+
+   private static final class RegistrySetJsonModule extends Module {
+      private RegistrySetJsonModule() {
+         super("RegistrySet", "registry-set validation test", ModuleCategory.MISC);
+         this.add(new dev.schizo.client.settings.RegistrySetSetting<>(
+            "Items", net.minecraft.core.registries.BuiltInRegistries.ITEM
+         ));
+      }
+   }
+
 }

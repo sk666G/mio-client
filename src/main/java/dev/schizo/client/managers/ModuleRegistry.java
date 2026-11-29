@@ -29,6 +29,8 @@ import dev.schizo.client.modules.client.BaritoneModule;
 import dev.schizo.client.modules.movement.ObstaclePasserModule;
 import dev.schizo.client.settings.JsonConfigurable;
 import dev.schizo.client.settings.NamedEntry;
+import dev.schizo.client.settings.RegistrySetSetting;
+import dev.schizo.client.settings.Setting;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -291,12 +293,26 @@ public final class ModuleRegistry extends Registry<Module> implements ClientAcce
          if (moduleConfig == null) {
             continue;
          }
-         if (!(moduleConfig instanceof JsonObject moduleObject)) {
-            throw new IllegalArgumentException("Configuration for module " + module.getName() + " must be an object");
-         }
-         JsonElement settings = moduleObject.get("settings");
-         if (settings != null && !settings.isJsonObject()) {
-            throw new IllegalArgumentException("Settings for module " + module.getName() + " must be an object");
+         validateModuleConfigEntry(module, moduleConfig);
+      }
+   }
+
+   static void validateModuleConfigEntry(Module module, JsonElement moduleConfig) {
+      if (!(moduleConfig instanceof JsonObject moduleObject)) {
+         throw new IllegalArgumentException("Configuration for module " + module.getName() + " must be an object");
+      }
+      JsonElement settings = moduleObject.get("settings");
+      if (settings == null) {
+         return;
+      }
+      if (!(settings instanceof JsonObject settingsObject)) {
+         throw new IllegalArgumentException("Settings for module " + module.getName() + " must be an object");
+      }
+      for (Setting<?> setting : module.getSettings()) {
+         if (setting instanceof RegistrySetSetting<?> registrySet
+            && !setting.isExcludedFromConfig()
+            && settingsObject.has(setting.getConfigName())) {
+            registrySet.validateForLoad(settingsObject.get(setting.getConfigName()));
          }
       }
    }

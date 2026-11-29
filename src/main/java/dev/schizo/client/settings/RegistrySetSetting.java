@@ -49,6 +49,29 @@ public final class RegistrySetSetting<E> extends SetSetting<E> {
       return this.registry.stream().toList();
    }
 
+   /**
+    * Validates serialized identifiers without requiring that optional content packs
+    * are currently installed. Unknown but well-formed identifiers remain compatible.
+    */
+   public void validateForLoad(JsonElement json) {
+      if (json == null || !json.isJsonArray()) {
+         throw new IllegalArgumentException("Registry-set configuration must be a JSON array");
+      }
+      JsonArray array = json.getAsJsonArray();
+      for (int index = 0; index < array.size(); index++) {
+         JsonElement element = array.get(index);
+         if (element == null || !element.isJsonPrimitive()
+            || !element.getAsJsonPrimitive().isString()) {
+            throw new IllegalArgumentException("Registry-set entry at index " + index + " must be a string");
+         }
+         try {
+            Identifier.parse(element.getAsString());
+         } catch (RuntimeException invalidIdentifier) {
+            throw new IllegalArgumentException("Invalid registry-set identifier at index " + index, invalidIdentifier);
+         }
+      }
+   }
+
    @Override
    public void fromJson(JsonElement json) {
       if (json == null || !json.isJsonArray()) {

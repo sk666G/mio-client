@@ -20,7 +20,6 @@ import com.google.gson.JsonObject;
 import java.util.Set;
 import java.util.function.Predicate;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 
 public class GlintRegistry implements JsonConfigurable {
@@ -43,23 +42,11 @@ public class GlintRegistry implements JsonConfigurable {
       if (!(element instanceof JsonObject object)) {
          throw new IllegalArgumentException("Glint configuration must be a JSON object");
       }
-      validateItemList(object.get("never"), "never");
-      validateItemList(object.get("always"), "always");
-   }
-
-   private static void validateItemList(JsonElement value, String name) {
-      if (value == null) {
-         return;
+      if (object.has("never")) {
+         this.neverItems.validateForLoad(object.get("never"));
       }
-      if (!(value instanceof JsonArray array)) {
-         throw new IllegalArgumentException("Glint " + name + " list must be a JSON array");
-      }
-      for (int index = 0; index < array.size(); index++) {
-         JsonElement entry = array.get(index);
-         if (!entry.isJsonPrimitive() || !entry.getAsJsonPrimitive().isString()) {
-            throw new IllegalArgumentException("Glint " + name + " item at index " + index + " must be a string");
-         }
-         Identifier.parse(entry.getAsString());
+      if (object.has("always")) {
+         this.alwaysItems.validateForLoad(object.get("always"));
       }
    }
 

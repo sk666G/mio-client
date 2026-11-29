@@ -127,15 +127,18 @@ public final class ConfigurationManager implements ClientAccess {
                      configurable::fromJson,
                      configJson
                   );
+                  int issueCount = 0;
                   if (configurable instanceof ModuleRegistry moduleRegistry) {
-                     int issueCount = moduleRegistry.getLastConfigLoadReport().totalIssueCount();
-                     if (issueCount > 0) {
-                        this.saveGate.protectConfig(configName);
-                        ClientAccess.logger.warn(
-                           "Loaded {} with {} invalid module configuration values; preserving the source until restart",
-                           configName, issueCount
-                        );
-                     }
+                     issueCount = moduleRegistry.getLastConfigLoadReport().totalIssueCount();
+                  } else if (configurable instanceof HudModuleRegistry hudModuleRegistry) {
+                     issueCount = hudModuleRegistry.getLastConfigLoadReport().totalIssueCount();
+                  }
+                  if (issueCount > 0) {
+                     this.saveGate.protectConfig(configName);
+                     ClientAccess.logger.warn(
+                        "Loaded {} with {} invalid module configuration values; preserving the source until restart",
+                        configName, issueCount
+                     );
                   }
                }
             });

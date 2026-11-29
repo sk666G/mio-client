@@ -39,6 +39,7 @@ import dev.schizo.client.modules.hud.TotemsModule;
 import dev.schizo.client.modules.hud.WatermarkModule;
 import dev.schizo.client.modules.hud.WelcomerModule;
 import dev.schizo.client.settings.JsonConfigurable;
+import dev.schizo.client.config.ModuleConfigLoadReport;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -51,6 +52,7 @@ import java.util.Map.Entry;
 import java.util.function.Predicate;
 
 public final class HudModuleRegistry implements ClientAccess, JsonConfigurable {
+   private final ModuleConfigLoadReport lastConfigLoadReport = new ModuleConfigLoadReport();
    public HudModuleRegistry() {
       EventBus events = ClientAccess.eventBus;
       events.subscribe(this);
@@ -80,20 +82,46 @@ public final class HudModuleRegistry implements ClientAccess, JsonConfigurable {
    }
 
    @Override
+   public void validateForLoad(JsonElement json) {
+      if (!(json instanceof JsonObject configuration)) {
+         throw new IllegalArgumentException("HUD configuration must be a JSON object");
+      }
+      for (Entry<String, JsonElement> entry : configuration.entrySet()) {
+         Module module = findConfiguredModule(entry);
+         if (module instanceof HudWidgetModule) {
+            ModuleRegistry.validateModuleConfigEntry(module, entry.getValue());
+         }
+      }
+   }
+
+   @Override
    public void fromJson(JsonElement json) {
       if (!(json instanceof JsonObject configuration)) {
          throw new IllegalArgumentException("HUD configuration must be a JSON object");
       }
 
-      configuration.entrySet().stream()
+      this.lastConfigLoadReport.clear();
+      List<Entry<String, JsonElement>> orderedEntries = configuration.entrySet().stream()
          .sorted(Comparator.comparing(entry -> readHudIndex(entry.getValue())))
-         .map(entry -> new SimpleEntry<>(findConfiguredModule(entry), entry.getValue()))
-         .filter(entry -> entry.getKey() instanceof HudWidgetModule)
-         .forEach(entry -> {
-            Module module = (Module)entry.getKey();
-            JsonElement moduleJson = (JsonElement)entry.getValue();
-            module.fromJson(moduleJson);
-         });
+         .toList();
+      for (Entry<String, JsonElement> entry : orderedEntries) {
+         Module module = findConfiguredModule(entry);
+         if (!(module instanceof HudWidgetModule)) {
+            continue;
+         }
+         module.fromJson(entry.getValue());
+         for (ModuleConfigLoadReport.Issue issue : module.getLastConfigLoadIssues()) {
+            this.lastConfigLoadReport.record(issue);
+            ClientAccess.logger.warn(
+               "Ignoring invalid HUD configuration value for module {} setting {} ({})",
+               issue.moduleName(), issue.settingName(), issue.failureType()
+            );
+         }
+      }
+   }
+
+   public ModuleConfigLoadReport.Snapshot getLastConfigLoadReport() {
+      return this.lastConfigLoadReport.snapshot();
    }
 
    static int readHudIndex(JsonElement moduleJson) {
