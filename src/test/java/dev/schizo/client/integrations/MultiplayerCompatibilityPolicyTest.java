@@ -131,6 +131,32 @@ class MultiplayerCompatibilityPolicyTest {
       assertThrows(IllegalStateException.class, () -> policy.allowModule("example.policy.ModuleOverflow"));
    }
 
+   @Test
+   void diskValidationRejectsFractionalVersionAndMalformedExceptionsWithoutChangingPolicy() {
+      MultiplayerCompatibilityPolicy policy = new MultiplayerCompatibilityPolicy();
+      policy.setMode(MultiplayerCompatibilityPolicy.Mode.CONSERVATIVE);
+      policy.allowModule(ReachModule.class.getName());
+
+      assertThrows(IllegalArgumentException.class, () -> policy.validateForLoad(JsonParser.parseString("""
+         {"version":2.0000000000000001,"mode":"warn_only","allowedModules":[]}
+         """)));
+      assertThrows(IllegalArgumentException.class, () -> policy.validateForLoad(JsonParser.parseString("""
+         {"version":2,"mode":"warn_only","allowedModules":["../bad"]}
+         """)));
+
+      assertEquals(MultiplayerCompatibilityPolicy.Mode.CONSERVATIVE, policy.getMode());
+      assertEquals(java.util.List.of(ReachModule.class.getName()), policy.getAllowedModules());
+   }
+
+   @Test
+   void diskValidationAcceptsTheCurrentSerializedPolicy() {
+      MultiplayerCompatibilityPolicy policy = new MultiplayerCompatibilityPolicy();
+      policy.setMode(MultiplayerCompatibilityPolicy.Mode.CONSERVATIVE);
+      policy.allowModule(ReachModule.class.getName());
+
+      assertDoesNotThrow(() -> policy.validateForLoad(policy.toJson()));
+   }
+
    private static final class HolderOne {
       private static final class ReachModule {}
    }

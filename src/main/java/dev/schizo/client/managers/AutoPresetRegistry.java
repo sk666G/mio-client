@@ -57,6 +57,13 @@ public final class AutoPresetRegistry implements ClientAccess, JsonConfigurable 
    }
 
    @Override
+   public void validateForLoad(JsonElement json) {
+      // Keep the established best-effort handling of individual server/category entries.
+      // The pure parser rejects a malformed document root before live state can be cleared.
+      parseSettings(json);
+   }
+
+   @Override
    public void fromJson(JsonElement json) {
       Map<String, ParsedServerEntry> parsed;
       try {
