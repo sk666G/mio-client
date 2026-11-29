@@ -69,6 +69,7 @@ public final class AtlasTextRenderer {
    }
 
    static void beginGlyphBatch(FontAtlas atlas) {
+      glyphBatchOwner.reconcile(glyphMesh.isBuilding(), glyphMesh::discardPending);
       glyphBatchOwner.begin(atlas, FontAtlas::isActiveTexture,
          () -> glyphMesh.begin(Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR),
          glyphMesh::discardPending);
@@ -85,6 +86,8 @@ public final class AtlasTextRenderer {
             MeshDrawContext.setRenderType(ClientRenderTypes.font(FontAtlas.ATLAS_TEXTURE, antiAlias));
             MeshBuffer.draw(glyphMesh);
          }, glyphMesh::discardPending);
+      } else {
+         glyphBatchOwner.reconcile(false, glyphMesh::discardPending);
       }
       finishBuffers();
    }

@@ -79,6 +79,31 @@ class GlyphBatchOwnerTest {
    }
 
    @Test
+   void externalDiscardClearsStaleOwnerBeforeSameGenerationBegins() {
+      GlyphBatchOwner<Object> batch = new GlyphBatchOwner<>();
+      Object atlas = new Object();
+      List<String> events = new ArrayList<>();
+      batch.begin(atlas, value -> true, () -> events.add("start"), () -> events.add("unexpected discard"));
+      batch.reconcile(false, () -> events.add("unexpected discard"));
+      batch.begin(atlas, value -> true, () -> events.add("restart"), () -> events.add("unexpected discard"));
+      batch.flush(value -> true, () -> events.add("submit"), () -> events.add("unexpected discard"));
+      assertEquals(List.of("start", "restart", "submit"), events);
+   }
+
+   @Test
+   void unownedNativeGeometryIsDiscardedBeforeAcquisition() {
+      GlyphBatchOwner<Object> batch = new GlyphBatchOwner<>();
+      Object atlas = new Object();
+      List<String> events = new ArrayList<>();
+      batch.reconcile(true, () -> events.add("discard orphan"));
+      batch.begin(atlas, value -> true, () -> events.add("start"), () -> events.add("unexpected discard"));
+      batch.reconcile(true, () -> events.add("unexpected discard"));
+      batch.begin(atlas, value -> true, () -> events.add("unexpected restart"), () -> events.add("unexpected discard"));
+      batch.flush(value -> true, () -> events.add("submit"), () -> events.add("unexpected discard"));
+      assertEquals(List.of("discard orphan", "start", "submit"), events);
+   }
+
+   @Test
    void explicitlyDiscardedBatchCannotBeSubmittedAndCanRestart() {
       GlyphBatchOwner<Object> batch = new GlyphBatchOwner<>();
       Object atlas = new Object();
