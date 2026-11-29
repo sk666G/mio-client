@@ -69,15 +69,21 @@ public class EventBus implements EventDispatcher {
 
    @Override
    public void subscribeStatic(Class<?> listenerClass) {
-      this.subscribeListeners(this.staticListenerCache.computeIfAbsent(
-         listenerClass, type -> this.collectListeners(type, null)), true);
+      // Serialize whole static subscriber mutations, not just individual event arrays.
+      // Dispatch remains lock-free and may observe a previously captured snapshot.
+      synchronized (this.staticListenerCache) {
+         this.subscribeListeners(this.staticListenerCache.computeIfAbsent(
+            listenerClass, type -> this.collectListeners(type, null)), true);
+      }
    }
 
    @Override
    public void unsubscribeStatic(Class<?> listenerClass) {
-      List<EventListener> listeners = this.staticListenerCache.get(listenerClass);
-      if (listeners != null) {
-         this.unsubscribeListeners(listeners, true);
+      synchronized (this.staticListenerCache) {
+         List<EventListener> listeners = this.staticListenerCache.get(listenerClass);
+         if (listeners != null) {
+            this.unsubscribeListeners(listeners, true);
+         }
       }
    }
 
