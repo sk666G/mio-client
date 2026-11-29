@@ -12,13 +12,13 @@ package dev.schizo.client.managers;
 import dev.schizo.client.ClientContext;
 import dev.schizo.client.settings.JsonConfigurable;
 import dev.schizo.client.integrations.MultiplayerCompatibilityPolicy;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Locale;
-import java.util.Set;
 import java.util.Iterator;
 import java.util.List;
-import java.nio.file.Path;
+import java.util.Locale;
+import java.util.Set;
 
 public final class ConfigurableRegistry implements Iterable<JsonConfigurable> {
    private final List<JsonConfigurable> configurables = new ArrayList<>();
@@ -55,12 +55,7 @@ public final class ConfigurableRegistry implements Iterable<JsonConfigurable> {
          throw new IllegalArgumentException("Configurable must not be null");
       }
       String configName = configurable.getConfigName();
-      String identity = normalizeConfigIdentity(configName);
-      if (!this.configIdentities.add(identity)) {
-         throw new IllegalStateException(
-            "Duplicate configuration file identity for " + configurable.getClass().getName() + ": " + configName
-         );
-      }
+      registerConfigIdentity(this.configIdentities, configName);
       this.configurables.add(configurable);
    }
 
