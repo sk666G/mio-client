@@ -10,14 +10,13 @@
 package dev.schizo.client.commands;
 
 import dev.schizo.client.ClientAccess;
+import dev.schizo.client.config.ConfigFileReader;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -43,15 +42,12 @@ public enum FriendImportFormat {
          if (!file.exists() || !file.isFile()) {
             throw new FileNotFoundException();
          }
-         FileInputStream input = new FileInputStream(file);
-         byte[] bytes = input.readAllBytes();
-         input.close();
-         if (bytes.length == 0) {
+         String json = readJsonFile(file.toPath());
+         if (json.isEmpty()) {
             return Collections.emptyList();
          }
          List<String> names = new ArrayList<>();
          Gson parser = ClientAccess.gson;
-         String json = new String(bytes, StandardCharsets.UTF_8);
          JsonArray entries = parser.fromJson(json, JsonArray.class);
          for (int index = 0; index < entries.size(); index++) {
             JsonObject entry = entries.get(index).getAsJsonObject();
@@ -72,15 +68,12 @@ public enum FriendImportFormat {
          if (!file.exists() || !file.isFile()) {
             throw new FileNotFoundException();
          }
-         FileInputStream input = new FileInputStream(file);
-         byte[] bytes = input.readAllBytes();
-         input.close();
-         if (bytes.length == 0) {
+         String json = readJsonFile(file.toPath());
+         if (json.isEmpty()) {
             return Collections.emptyList();
          }
          List<String> names = new ArrayList<>();
          Gson parser = ClientAccess.gson;
-         String json = new String(bytes, StandardCharsets.UTF_8);
          JsonArray entries = parser.fromJson(json, JsonArray.class);
          for (int index = 0; index < entries.size(); index++) {
             JsonObject entry = entries.get(index).getAsJsonObject();
@@ -123,6 +116,10 @@ public enum FriendImportFormat {
    };
 
    private final String displayName;
+
+   static String readJsonFile(Path path) throws IOException {
+      return ConfigFileReader.readUtf8(path, 8 * 1024 * 1024);
+   }
 
    public List<String> readFriendNames() throws IOException {
       return Collections.emptyList();
