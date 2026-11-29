@@ -85,6 +85,11 @@ public final class ConfigurationManager implements ClientAccess {
       return configName != null && this.getConfigurableNames().contains(configName);
    }
 
+   /** Session-specific persistence protection, not a revalidation of disk contents. */
+   public ConfigurationSaveGate.SaveProtection getSaveProtection(String configName) {
+      return this.saveGate.getSaveProtection(configName);
+   }
+
    public PresetUndoState getPresetUndoState() {
       return this.presetUndoState;
    }

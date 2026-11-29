@@ -1,9 +1,9 @@
 package dev.schizo.client.config;
 
 import java.io.IOException;
-import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Orders asynchronous and synchronous configuration writes.
@@ -18,7 +18,14 @@ public final class ConfigurationSaveGate {
    private long generation;
    private boolean asyncClosed;
    private boolean asyncPending;
-   private final Set<String> protectedConfigs = new HashSet<>();
+   private final Map<String, SaveProtection> protectedConfigs = new HashMap<>();
+
+   /** Why this session must preserve the configuration on disk. */
+   public enum SaveProtection {
+      RESTORED,
+      LOAD_FAILED,
+      PARTIAL_LOAD
+   }
 
    public synchronized long reserveAsyncSave() {
       if (this.asyncClosed) {
@@ -55,7 +62,7 @@ public final class ConfigurationSaveGate {
       this.generation++;
       this.asyncPending = false;
       restoration.run();
-      this.protectedConfigs.add(configName);
+      this.protectedConfigs.put(configName, SaveProtection.RESTORED);
    }
 
    /**
@@ -71,7 +78,7 @@ public final class ConfigurationSaveGate {
       try {
          loading.run();
       } catch (IOException | RuntimeException failure) {
-         this.protectedConfigs.add(configName);
+         this.protectedConfigs.put(configName, SaveProtection.LOAD_FAILED);
          throw failure;
       }
    }
@@ -82,11 +89,16 @@ public final class ConfigurationSaveGate {
     */
    public synchronized void protectConfig(String configName) {
       Objects.requireNonNull(configName, "configName");
-      this.protectedConfigs.add(configName);
+      this.protectedConfigs.put(configName, SaveProtection.PARTIAL_LOAD);
    }
 
    public synchronized boolean isSaveSuspended(String configName) {
-      return this.protectedConfigs.contains(configName);
+      return this.protectedConfigs.containsKey(configName);
+   }
+
+   /** Null means no session protection was established for this identity. */
+   public synchronized SaveProtection getSaveProtection(String configName) {
+      return this.protectedConfigs.get(configName);
    }
 
    @FunctionalInterface

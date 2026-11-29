@@ -184,6 +184,28 @@ class ConfigurationSaveGateTest {
    }
 
    @Test
+   void protectionReasonsDescribeRejectionPartialLoadAndRestoration() throws IOException {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      assertNull(gate.getSaveProtection("preferences.json"));
+      assertThrows(IOException.class, () -> gate.loadAndProtectOnFailure("preferences.json", () -> {
+         throw new IOException("cannot read");
+      }));
+      gate.protectConfig("hud.json");
+      gate.restoreAndProtect("modules.json", () -> {});
+      assertEquals(ConfigurationSaveGate.SaveProtection.LOAD_FAILED, gate.getSaveProtection("preferences.json"));
+      assertEquals(ConfigurationSaveGate.SaveProtection.PARTIAL_LOAD, gate.getSaveProtection("hud.json"));
+      assertEquals(ConfigurationSaveGate.SaveProtection.RESTORED, gate.getSaveProtection("modules.json"));
+      assertNull(gate.getSaveProtection("other.json"));
+      assertThrows(IOException.class, () -> gate.restoreAndProtect("preferences.json", () -> {
+         throw new IOException("restore failed");
+      }));
+      assertEquals(ConfigurationSaveGate.SaveProtection.LOAD_FAILED, gate.getSaveProtection("preferences.json"));
+      gate.restoreAndProtect("preferences.json", () -> {});
+      assertEquals(ConfigurationSaveGate.SaveProtection.RESTORED, gate.getSaveProtection("preferences.json"));
+      assertTrue(gate.isSaveSuspended("preferences.json"));
+   }
+
+   @Test
    void rejectsMissingActions() {
       ConfigurationSaveGate gate = new ConfigurationSaveGate();
       long generation = gate.reserveAsyncSave();
