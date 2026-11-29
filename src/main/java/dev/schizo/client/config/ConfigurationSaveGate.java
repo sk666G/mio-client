@@ -35,6 +35,18 @@ public final class ConfigurationSaveGate {
       return ++this.generation;
    }
 
+   /**
+    * Retire an abandoned reservation without reviving older work or affecting
+    * a newer reservation made while the abandoned snapshot was being prepared.
+    */
+   public synchronized boolean abandonAsyncSave(long reservedGeneration) {
+      if (this.asyncClosed || !this.asyncPending || reservedGeneration != this.generation) {
+         return false;
+      }
+      this.asyncPending = false;
+      return true;
+   }
+
    /** Consumes a current asynchronous reservation at most once, even if its action fails. */
    public synchronized void runIfCurrent(long reservedGeneration, Runnable action) {
       Objects.requireNonNull(action, "action");

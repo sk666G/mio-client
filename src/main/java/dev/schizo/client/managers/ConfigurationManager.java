@@ -264,29 +264,41 @@ public final class ConfigurationManager implements ClientAccess {
          return;
       }
 
-      List<ConfigSnapshot> snapshots = new ArrayList<>();
-      Iterator<?> configurableIterator = this.configurables.iterator();
-      while (configurableIterator.hasNext()) {
-         JsonConfigurable configurable = (JsonConfigurable)configurableIterator.next();
-         if (this.saveGate.isSaveSuspended(configurable.getConfigName())) {
-            continue;
-         }
-         if (SafeModeManager.GLOBAL.isActive() && "modules.json".equals(configurable.getConfigName())) {
-            ClientAccess.logger.info("Preserving module enablement state while Safe Mode is active");
-            continue;
-         }
-         try {
-            JsonElement serialized = configurable.toJson();
-            snapshots.add(new ConfigSnapshot(configurable.getConfigName(), serialized.getAsJsonObject().deepCopy()));
-         } catch (Exception snapshotFailure) {
-            ClientAccess.logger.error("Could not snapshot configuration {}", configurable.getConfigName(), snapshotFailure);
-         }
-      }
-
+      boolean submitted = false;
       try {
-         ClientAccess.executorService.submit(() -> this.writeSnapshots(snapshots, saveVersion));
-      } catch (RejectedExecutionException shutdownRace) {
-         ClientAccess.logger.debug("Skipping asynchronous configuration save because the worker executor is shutting down");
+         List<ConfigSnapshot> snapshots = new ArrayList<>();
+         Iterator<?> configurableIterator = this.configurables.iterator();
+         while (configurableIterator.hasNext()) {
+            JsonConfigurable configurable = (JsonConfigurable)configurableIterator.next();
+            if (this.saveGate.isSaveSuspended(configurable.getConfigName())) {
+               continue;
+            }
+            if (SafeModeManager.GLOBAL.isActive() && "modules.json".equals(configurable.getConfigName())) {
+               ClientAccess.logger.info("Preserving module enablement state while Safe Mode is active");
+               continue;
+            }
+            try {
+               JsonElement serialized = configurable.toJson();
+               snapshots.add(new ConfigSnapshot(configurable.getConfigName(), serialized.getAsJsonObject().deepCopy()));
+            } catch (Exception snapshotFailure) {
+               ClientAccess.logger.error("Could not snapshot configuration {}", configurable.getConfigName(), snapshotFailure);
+            }
+         }
+
+         if (snapshots.isEmpty()) {
+            return;
+         }
+         List<ConfigSnapshot> detachedSnapshots = List.copyOf(snapshots);
+         try {
+            ClientAccess.executorService.submit(() -> this.writeSnapshots(detachedSnapshots, saveVersion));
+            submitted = true;
+         } catch (RejectedExecutionException shutdownRace) {
+            ClientAccess.logger.debug("Skipping asynchronous configuration save because the worker executor is shutting down");
+         }
+      } finally {
+         if (!submitted) {
+            this.saveGate.abandonAsyncSave(saveVersion);
+         }
       }
    }
 

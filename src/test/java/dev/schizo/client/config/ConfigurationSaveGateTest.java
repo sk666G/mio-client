@@ -34,6 +34,41 @@ class ConfigurationSaveGateTest {
    }
 
    @Test
+   void abandonedReservationCannotWriteOrReviveOlderWork() {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      long older = gate.reserveAsyncSave();
+      long abandoned = gate.reserveAsyncSave();
+      AtomicInteger writes = new AtomicInteger();
+
+      assertTrue(gate.abandonAsyncSave(abandoned));
+      assertFalse(gate.abandonAsyncSave(abandoned));
+      gate.runIfCurrent(older, writes::incrementAndGet);
+      gate.runIfCurrent(abandoned, writes::incrementAndGet);
+      assertEquals(0, writes.get());
+      gate.runIfCurrent(gate.reserveAsyncSave(), writes::incrementAndGet);
+      assertEquals(1, writes.get());
+   }
+
+   @Test
+   void lateAbandonmentCannotCancelNewerReservationOrReopenShutdown() {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      long older = gate.reserveAsyncSave();
+      long newer = gate.reserveAsyncSave();
+      AtomicInteger writes = new AtomicInteger();
+
+      assertFalse(gate.abandonAsyncSave(older));
+      gate.runIfCurrent(newer, writes::incrementAndGet);
+      assertEquals(1, writes.get());
+      assertFalse(gate.abandonAsyncSave(newer));
+      long closing = gate.reserveAsyncSave();
+      gate.closeAsyncSaves();
+      assertFalse(gate.abandonAsyncSave(closing));
+      assertEquals(ConfigurationSaveGate.NO_ASYNC_SAVE, gate.reserveAsyncSave());
+      gate.runIfCurrent(closing, writes::incrementAndGet);
+      assertEquals(1, writes.get());
+   }
+
+   @Test
    void failedAsyncWriteConsumesReservationButAllowsNewWork() {
       ConfigurationSaveGate gate = new ConfigurationSaveGate();
       long reserved = gate.reserveAsyncSave();
