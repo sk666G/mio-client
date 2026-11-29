@@ -151,7 +151,7 @@ public final class FontRenderer implements ClientAccess {
    }
 
    public static String capitalize(Object value) {
-      return Character.toUpperCase(value.toString().charAt(0)) + value.toString().toLowerCase().substring(1);
+      return FontLabelText.capitalize(value.toString());
    }
 
    public static String sanitizeFileName(String name) {
@@ -318,15 +318,6 @@ public final class FontRenderer implements ClientAccess {
    }
 
    public static String capitalizeWords(Object value) {
-      StringBuilder result = new StringBuilder();
-      String text = value.toString();
-
-      for (String word : text.split(" ")) {
-         result.append(capitalize(word));
-         result.append(" ");
-      }
-
-      result.deleteCharAt(Math.max(result.length() - 1, 0));
-      return result.toString();
+      return FontLabelText.capitalizeWords(value.toString());
    }
 }
