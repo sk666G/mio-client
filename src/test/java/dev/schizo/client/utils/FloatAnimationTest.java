@@ -181,4 +181,64 @@ class FloatAnimationTest {
       assertEquals(0.0F, animation.getValue());
       assertEquals(before, reads.get());
    }
+
+   @Test
+   void easedReversalStartsFromTheDisplayedCurve() {
+      AtomicLong clock = new AtomicLong();
+      FloatAnimation animation = new FloatAnimation(clock::get);
+      java.util.function.Function<Float, Float> square = p -> p * p;
+
+      animation.setTarget(1.0F, 1000L);
+      clock.set(500L * MILLIS);
+      assertEquals(0.25F, animation.getValue(square), 0.000001F);
+      animation.setTarget(0.0F, 500L);
+      assertEquals(0.25F, animation.getValue(square), 0.000001F);
+      clock.addAndGet(250L * MILLIS);
+      assertEquals(0.1875F, animation.getValue(square), 0.000001F);
+      clock.addAndGet(250L * MILLIS);
+      assertEquals(0.0F, animation.getValue(square));
+   }
+
+   @Test
+   void cubicSelectionRetargetUsesTheCurveAtTheRetargetInstant() {
+      AtomicLong clock = new AtomicLong();
+      FloatAnimation animation = new FloatAnimation(clock::get);
+      java.util.function.Function<Float, Float> cubic = p -> {
+         float inverse = 1.0F - p;
+         return 1.0F - inverse * inverse * inverse;
+      };
+      animation.setValue(10.0F);
+      animation.setTarget(90.0F, 180L);
+      clock.set(45L * MILLIS);
+      animation.getValue(cubic);
+      clock.set(90L * MILLIS);
+      animation.setTarget(30.0F, 180L);
+      assertEquals(80.0F, animation.getValue(cubic), 0.000001F);
+      clock.addAndGet(180L * MILLIS);
+      assertEquals(30.0F, animation.getValue(cubic));
+   }
+
+   @Test
+   void linearSamplingRestoresLinearRetargeting() {
+      AtomicLong clock = new AtomicLong();
+      FloatAnimation animation = new FloatAnimation(clock::get);
+      animation.setTarget(1.0F, 1000L);
+      clock.set(500L * MILLIS);
+      animation.getValue(p -> (Float)p * (Float)p);
+      assertEquals(0.5F, animation.getValue(), 0.000001F);
+      animation.setTarget(0.0F, 1000L);
+      assertEquals(0.5F, animation.getValue(), 0.000001F);
+   }
+
+   @Test
+   void overshootingCurvePreservesItsRetargetOrigin() {
+      AtomicLong clock = new AtomicLong();
+      FloatAnimation animation = new FloatAnimation(clock::get);
+      java.util.function.Function<Float, Float> overshoot = p -> p + 3.0F * p * (1.0F - p);
+      animation.setTarget(1.0F, 1000L);
+      clock.set(500L * MILLIS);
+      assertEquals(1.25F, animation.getValue(overshoot), 0.000001F);
+      animation.setTarget(0.0F, 500L);
+      assertEquals(1.25F, animation.getValue(overshoot), 0.000001F);
+   }
 }

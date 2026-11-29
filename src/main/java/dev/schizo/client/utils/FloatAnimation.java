@@ -23,6 +23,8 @@ public class FloatAnimation {
    private float targetValue;
    private long startedAtNanos;
    private long durationNanos;
+   // The most recently sampled curve determines continuity on retargeting.
+   private Function lastEasing;
 
    public FloatAnimation() {
       this(System::nanoTime);
@@ -34,13 +36,16 @@ public class FloatAnimation {
 
    public float getValue() {
       if (this.settleIfIdleOrReduced()) return this.targetValue;
-      return this.valueAt(this.nanoTime.getAsLong());
+      float value = this.valueAt(this.nanoTime.getAsLong(), null);
+      this.lastEasing = null;
+      return value;
    }
 
    public void setValue(float value) {
       this.startValue = value;
       this.targetValue = value;
       this.durationNanos = 0L;
+      this.lastEasing = null;
    }
 
    public void setTarget(boolean targetState, long newDurationMillis) {
@@ -48,17 +53,16 @@ public class FloatAnimation {
       this.setTarget(decodedTarget, newDurationMillis);
    }
 
+   /**
+    * Samples an easing curve. The last successfully sampled curve is also used
+    * to evaluate the old segment when its target changes. Curves should be
+    * deterministic and side-effect free; use getValue() to sample linearly.
+    */
    public float getValue(Function easing) {
       if (this.settleIfIdleOrReduced()) return this.targetValue;
-      long nowNanos = this.nanoTime.getAsLong();
-      float progress = this.progressAt(nowNanos);
-      if (progress >= 1.0F) {
-         this.setValue(this.targetValue);
-         return this.targetValue;
-      }
-
-      Float easingResult = (Float)easing.apply(progress);
-      return easingResult * (this.targetValue - this.startValue) + this.startValue;
+      float value = this.valueAt(this.nanoTime.getAsLong(), Objects.requireNonNull(easing, "easing"));
+      if (this.durationNanos > 0L) this.lastEasing = easing;
+      return value;
    }
 
    public void setTarget(float newTargetValue, long newDurationMillis) {
@@ -68,7 +72,7 @@ public class FloatAnimation {
       }
       if (this.targetValue != newTargetValue) {
          long nowNanos = this.nanoTime.getAsLong();
-         this.startValue = this.valueAt(nowNanos);
+         this.startValue = this.valueAt(nowNanos, this.lastEasing);
          this.targetValue = newTargetValue;
          this.startedAtNanos = nowNanos;
          this.durationNanos = TimeUnit.MILLISECONDS.toNanos(newDurationMillis);
@@ -84,13 +88,14 @@ public class FloatAnimation {
       return false;
    }
 
-   private float valueAt(long nowNanos) {
+   private float valueAt(long nowNanos, Function easing) {
       float progress = this.progressAt(nowNanos);
       if(progress>=1.0F) {
          this.setValue(this.targetValue);
          return this.targetValue;
       }
-      return progress * (this.targetValue - this.startValue) + this.startValue;
+      float fraction = easing == null ? progress : (Float)easing.apply(progress);
+      return fraction * (this.targetValue - this.startValue) + this.startValue;
    }
 
    private float progressAt(long nowNanos) {
