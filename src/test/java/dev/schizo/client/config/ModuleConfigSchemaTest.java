@@ -24,4 +24,12 @@ class ModuleConfigSchemaTest {
       assertThrows(IllegalArgumentException.class, () ->
          ModuleConfigSchema.validate(JsonParser.parseString("{\"version\":0}").getAsJsonObject()));
    }
+   @Test
+   void rejectsFractionalVersionsThatWouldRoundToTheCurrentVersion() {
+      assertThrows(IllegalArgumentException.class, () ->
+         ModuleConfigSchema.validate(JsonParser.parseString(
+            "{\"version\":1.0000000000000001}"
+         ).getAsJsonObject()));
+   }
+
 }

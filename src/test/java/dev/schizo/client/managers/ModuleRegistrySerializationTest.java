@@ -58,4 +58,27 @@ class ModuleRegistrySerializationTest {
          throw new IllegalArgumentException("boom");
       }
    }
+   @Test
+   void diskValidationRejectsNonObjectModulePayloads() {
+      JsonObject root = new JsonObject();
+      root.add("Good", new JsonObject());
+
+      assertDoesNotThrow(() -> ModuleRegistry.validateConfigEntries(root, List.of(new StaticJsonModule("Good"))));
+
+      root.add("Good", new com.google.gson.JsonArray());
+      assertThrows(IllegalArgumentException.class,
+         () -> ModuleRegistry.validateConfigEntries(root, List.of(new StaticJsonModule("Good"))));
+   }
+
+   @Test
+   void diskValidationRejectsNonObjectSettingsContainers() {
+      JsonObject module = new JsonObject();
+      module.add("settings", new com.google.gson.JsonArray());
+      JsonObject root = new JsonObject();
+      root.add("Good", module);
+
+      assertThrows(IllegalArgumentException.class,
+         () -> ModuleRegistry.validateConfigEntries(root, List.of(new StaticJsonModule("Good"))));
+   }
+
 }

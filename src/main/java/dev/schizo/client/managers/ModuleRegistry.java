@@ -272,6 +272,36 @@ public final class ModuleRegistry extends Registry<Module> implements ClientAcce
    }
 
    @Override
+   public void validateForLoad(JsonElement config) {
+      if (!(config instanceof JsonObject configObject)) {
+         throw new IllegalArgumentException("Module configuration must be a JSON object");
+      }
+      validateConfigEntries(configObject, this.getRegistry());
+   }
+
+   static void validateConfigEntries(JsonObject configObject, Iterable<Module> modules) {
+      ModuleConfigSchema.validate(configObject);
+      for (Module module : modules) {
+         if (module instanceof HudWidgetModule) {
+            continue;
+         }
+         JsonElement moduleConfig = dev.schizo.client.config.LegacyBranding.findModuleConfig(
+            configObject, module.getConfigName()
+         );
+         if (moduleConfig == null) {
+            continue;
+         }
+         if (!(moduleConfig instanceof JsonObject moduleObject)) {
+            throw new IllegalArgumentException("Configuration for module " + module.getName() + " must be an object");
+         }
+         JsonElement settings = moduleObject.get("settings");
+         if (settings != null && !settings.isJsonObject()) {
+            throw new IllegalArgumentException("Settings for module " + module.getName() + " must be an object");
+         }
+      }
+   }
+
+   @Override
    public void fromJson(JsonElement config) {
       JsonObject configObject = config.getAsJsonObject();
       ModuleConfigSchema.validate(configObject);

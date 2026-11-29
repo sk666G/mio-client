@@ -33,6 +33,33 @@ public final class AliasRegistry implements ClientAccess, JsonConfigurable {
    }
 
    @Override
+   public void validateForLoad(JsonElement input) {
+      if (!(input instanceof JsonObject json)) {
+         throw new IllegalArgumentException("Alias configuration must be a JSON object");
+      }
+
+      validateAliasSection(json, "module");
+      validateAliasSection(json, "players");
+   }
+
+   private static void validateAliasSection(JsonObject root, String sectionName) {
+      JsonElement section = root.get(sectionName);
+      if (section == null) {
+         return;
+      }
+      if (!(section instanceof JsonObject aliases)) {
+         throw new IllegalArgumentException("Alias " + sectionName + " section must be an object");
+      }
+      for (Map.Entry<String, JsonElement> entry : aliases.entrySet()) {
+         JsonElement alias = entry.getValue();
+         if (alias == null || !alias.isJsonPrimitive()) {
+            throw new IllegalArgumentException("Alias for " + entry.getKey() + " must be a primitive value");
+         }
+         alias.getAsString();
+      }
+   }
+
+   @Override
    public void fromJson(JsonElement input) {
       if (!(input instanceof JsonObject json)) {
          throw new IllegalArgumentException("Alias configuration must be a JSON object");

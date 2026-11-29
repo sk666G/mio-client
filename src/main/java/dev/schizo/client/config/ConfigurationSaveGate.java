@@ -76,6 +76,15 @@ public final class ConfigurationSaveGate {
       }
    }
 
+   /**
+    * Protects a configuration after a successful but partial load. Callers that
+    * need to make this atomic with loading should invoke it from the load gate action.
+    */
+   public synchronized void protectConfig(String configName) {
+      Objects.requireNonNull(configName, "configName");
+      this.protectedConfigs.add(configName);
+   }
+
    public synchronized boolean isSaveSuspended(String configName) {
       return this.protectedConfigs.contains(configName);
    }

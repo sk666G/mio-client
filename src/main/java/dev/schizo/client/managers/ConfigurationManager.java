@@ -127,6 +127,16 @@ public final class ConfigurationManager implements ClientAccess {
                      configurable::fromJson,
                      configJson
                   );
+                  if (configurable instanceof ModuleRegistry moduleRegistry) {
+                     int issueCount = moduleRegistry.getLastConfigLoadReport().totalIssueCount();
+                     if (issueCount > 0) {
+                        this.saveGate.protectConfig(configName);
+                        ClientAccess.logger.warn(
+                           "Loaded {} with {} invalid module configuration values; preserving the source until restart",
+                           configName, issueCount
+                        );
+                     }
+                  }
                }
             });
          } catch (Exception loadFailure) {

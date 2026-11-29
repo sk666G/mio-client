@@ -191,4 +191,13 @@ class ConfigurationSaveGateTest {
       assertThrows(NullPointerException.class, () -> gate.runIfCurrent(generation, null));
       assertThrows(NullPointerException.class, () -> gate.invalidatePendingAndRun(null));
    }
+   @Test
+   void explicitProtectionSuspendsOnlyTheNamedConfiguration() {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      gate.protectConfig("modules.json");
+
+      assertTrue(gate.isSaveSuspended("modules.json"));
+      assertFalse(gate.isSaveSuspended("socials.json"));
+   }
+
 }
