@@ -66,6 +66,64 @@ class JsonStateTransactionTest {
    }
 
    @Test
+   void assertionFailureDuringApplicationStillAttemptsRollback() {
+      AtomicReference<JsonObject> state = new AtomicReference<>(json("before"));
+      AtomicInteger calls = new AtomicInteger();
+      AssertionError original = new AssertionError("apply failed");
+
+      AssertionError thrown = assertThrows(AssertionError.class, () ->
+         JsonStateTransaction.apply(
+            state::get,
+            value -> {
+               state.set(value.getAsJsonObject());
+               if (calls.getAndIncrement() == 0) throw original;
+            },
+            json("after")
+         )
+      );
+      assertSame(original, thrown);
+      assertEquals("before", state.get().get("value").getAsString());
+      assertEquals(2, calls.get());
+   }
+
+   @Test
+   void rollbackErrorDoesNotReplacePrimaryRuntimeFailure() {
+      AtomicInteger calls = new AtomicInteger();
+      IllegalStateException original = new IllegalStateException("apply failed");
+      AssertionError rollback = new AssertionError("rollback failed");
+
+      IllegalStateException thrown = assertThrows(IllegalStateException.class, () ->
+         JsonStateTransaction.apply(
+            () -> json("before"),
+            value -> {
+               if (calls.getAndIncrement() == 0) throw original;
+               throw rollback;
+            },
+            json("after")
+         )
+      );
+      assertSame(original, thrown);
+      assertArrayEquals(new Throwable[] {rollback}, thrown.getSuppressed());
+   }
+
+   @Test
+   void rollbackUsesDetachedSnapshotEvenWhenOriginalIsMutatedInPlace() {
+      JsonObject live = json("before");
+      AtomicInteger calls = new AtomicInteger();
+      assertThrows(IllegalStateException.class, () ->
+         JsonStateTransaction.apply(
+            () -> live,
+            value -> {
+               live.addProperty("value", value.getAsJsonObject().get("value").getAsString());
+               if (calls.getAndIncrement() == 0) throw new IllegalStateException("partial mutation");
+            },
+            json("after")
+         )
+      );
+      assertEquals("before", live.get("value").getAsString());
+   }
+
+   @Test
    void repeatedFailureInstancePreservesOriginalDiagnostic() {
       IllegalStateException failure = new IllegalStateException("storage unavailable");
       AtomicInteger attempts = new AtomicInteger();

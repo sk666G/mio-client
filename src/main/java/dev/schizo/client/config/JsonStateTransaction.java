@@ -13,7 +13,7 @@ import com.google.gson.JsonElement;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-/** Failure-atomic application of one JSON-backed live state object. */
+/** Applies one JSON-backed live state object and attempts rollback if application fails. */
 public final class JsonStateTransaction {
    private JsonStateTransaction() {
    }
@@ -32,13 +32,14 @@ public final class JsonStateTransaction {
          throw new IllegalStateException("JSON configurable did not provide a rollback snapshot");
       }
       previousState = previousState.deepCopy();
+      JsonElement detachedDesired = desiredState.deepCopy();
 
       try {
-         applier.accept(desiredState.deepCopy());
-      } catch (RuntimeException applyFailure) {
+         applier.accept(detachedDesired);
+      } catch (RuntimeException | Error applyFailure) {
          try {
-            applier.accept(previousState.deepCopy());
-         } catch (RuntimeException rollbackFailure) {
+            applier.accept(previousState);
+         } catch (RuntimeException | Error rollbackFailure) {
             if (rollbackFailure != applyFailure) {
                applyFailure.addSuppressed(rollbackFailure);
             }
