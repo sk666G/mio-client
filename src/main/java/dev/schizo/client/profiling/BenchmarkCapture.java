@@ -10,7 +10,12 @@ public final class BenchmarkCapture {
    public static final long DURATION_NANOS = 30_000_000_000L;
    public static final BenchmarkCapture GLOBAL = new BenchmarkCapture();
 
-   private volatile boolean active;
+   private volatile Epoch activeEpoch;
+
+   /** Opaque capture identity, allocated once per capture rather than once per frame. */
+   public static final class Epoch {
+      private Epoch() {}
+   }
    private long[] samples;
    private final double[] bucketTotals = new double[30];
    private final int[] bucketCounts = new int[30];
@@ -20,7 +25,7 @@ public final class BenchmarkCapture {
    private BenchmarkSession completed;
 
    public synchronized void start(long now) {
-      if (active) return;
+      if (activeEpoch != null) return;
       samples = new long[MAX_FRAMES];
       Arrays.fill(bucketTotals, 0);
       Arrays.fill(bucketCounts, 0);
@@ -30,22 +35,29 @@ public final class BenchmarkCapture {
       lastObserved=now;
       first = true;
       completed = null;
-      active = true;
+      activeEpoch = new Epoch();
    }
 
-   public boolean isActive() { return active; }
+   public boolean isActive() { return activeEpoch != null; }
+
+   /** Capture at the start of frame processing; null means no capture was active. */
+   public Epoch captureEpoch() { return activeEpoch; }
 
    public void onFrame(long now, long duration) {
-      if (!active) return;
-      accept(now, duration);
+      onFrame(now, duration, activeEpoch);
    }
 
-   private synchronized void accept(long now, long duration) {
-      if (!active) return;
+   public void onFrame(long now, long duration, Epoch epoch) {
+      if (epoch == null) return;
+      accept(now, duration, epoch);
+   }
+
+   private synchronized void accept(long now, long duration, Epoch epoch) {
+      if (epoch != activeEpoch) return;
       long elapsed = now - start;
       if (elapsed < 0) return;
       if (elapsed >= DURATION_NANOS || count >= MAX_FRAMES) {
-         active = false;
+         activeEpoch = null;
          return;
       }
       // Only distinct, ordered frame timestamps can contribute disjoint intervals.
@@ -65,12 +77,12 @@ public final class BenchmarkCapture {
       int bucket = (int)(elapsed / 1_000_000_000L);
       bucketTotals[bucket] += duration / 1_000_000.0;
       bucketCounts[bucket]++;
-      if (count == MAX_FRAMES) active = false;
+      if (count == MAX_FRAMES) activeEpoch = null;
    }
 
    /** Stop and summarize on explicit UI action, never sort on the render hot path. */
    public synchronized BenchmarkSession finish() {
-      active = false;
+      activeEpoch = null;
       if (samples == null) return completed;
       if (count > 0) {
          Arrays.sort(samples, 0, count);

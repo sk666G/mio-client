@@ -196,6 +196,8 @@ public final class FrameTiming implements ClientAccess {
    }
 
    void recordFrameAt(long sampledTimeNanos) {
+      BenchmarkCapture benchmark = BenchmarkCapture.GLOBAL;
+      BenchmarkCapture.Epoch captureEpoch = benchmark.captureEpoch();
       boolean clockMovedBackwards = this.hasPreviousFrame && sampledTimeNanos < this.lastFrameTimeNanos;
       this.recordFpsBucket(sampledTimeNanos);
 
@@ -208,7 +210,7 @@ public final class FrameTiming implements ClientAccess {
          this.lastFrameDurationNanos = elapsedNanos;
          this.lastFrameRate = NANOS_PER_SECOND / elapsedNanos;
          this.appendFrameSample(sampledTimeNanos, elapsedNanos);
-         BenchmarkCapture.GLOBAL.onFrame(sampledTimeNanos, elapsedNanos);
+         benchmark.onFrame(sampledTimeNanos, elapsedNanos, captureEpoch);
       } else {
          this.lastFrameDurationNanos = 0L;
       }
