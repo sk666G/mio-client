@@ -41,7 +41,6 @@ public final class ConfigurationBackupManager {
 
    private final Path root;
    private final Path backupDirectory;
-   private long lastTimestampMillis;
 
    public ConfigurationBackupManager(Path root) {
       this.root = root.toAbsolutePath().normalize();
@@ -181,7 +180,7 @@ public final class ConfigurationBackupManager {
 
    public synchronized List<BackupRecord> listBackups(String configName) throws IOException {
       this.resolveConfig(configName);
-      if (!Files.exists(this.root, LinkOption.NOFOLLOW_LINKS)) {
+      if (Files.notExists(this.root, LinkOption.NOFOLLOW_LINKS)) {
          return List.of();
       }
       this.requireRootDirectory();
@@ -439,14 +438,12 @@ public final class ConfigurationBackupManager {
       for (BackupRecord backup : this.listBackups(configName)) {
          newestExisting = Math.max(newestExisting, backup.createdAtMillis());
       }
-      long candidate = Math.max(
-         System.currentTimeMillis(),
-         Math.max(this.lastTimestampMillis + 1L, newestExisting + 1L)
-      );
+      // Retention and ordering are per configuration. A future-dated backup for
+      // one config must not exhaust the filename range for unrelated configs.
+      long candidate = Math.max(System.currentTimeMillis(), newestExisting + 1L);
       if (candidate > MAX_FILENAME_TIMESTAMP) {
          throw new IOException("Backup timestamp exceeds the supported filename range");
       }
-      this.lastTimestampMillis = candidate;
       return candidate;
    }
 

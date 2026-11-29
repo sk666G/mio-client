@@ -340,6 +340,22 @@ class ConfigurationBackupManagerTest {
    }
 
    @Test
+   void futureDatedBackupCannotExhaustTimestampRangeForUnrelatedConfig() throws IOException {
+      var manager = this.manager();
+      Path directory = Files.createDirectories(manager.getBackupDirectory());
+      Files.writeString(directory.resolve("modules.json.9999999999998-deadbeef.bak"), "{}");
+      Files.writeString(this.configPath("modules.json"), "{\"revision\":2}");
+      Files.writeString(this.configPath("settings.json"), "{\"revision\":3}");
+
+      assertEquals(9_999_999_999_999L, manager.createBackup("modules.json").createdAtMillis());
+      assertThrows(IOException.class, () -> manager.createBackup("modules.json"));
+      var independent = manager.createBackup("settings.json");
+      assertTrue(independent.createdAtMillis() < 9_999_999_999_999L);
+      assertEquals(independent, manager.listBackups("settings.json").getFirst());
+      assertEquals(2, manager.listBackups("modules.json").size());
+   }
+
+   @Test
    void ordersBackupsByEmbeddedTimestampEvenWithRepeatedJsonSegments() throws IOException {
       var manager = this.manager();
       String name = "settings.json.extra.json";
