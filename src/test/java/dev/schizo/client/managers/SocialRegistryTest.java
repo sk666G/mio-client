@@ -77,7 +77,7 @@ class SocialRegistryTest {
       root.add("socials", socials);
 
       assertThrows(IllegalArgumentException.class, () -> registry.validateForLoad(root));
-      assertSame(existing, registry.entries.getFirst());
+      assertSame(existing, registry.entries.iterator().next());
       assertEquals(1, registry.entries.size());
    }
 
