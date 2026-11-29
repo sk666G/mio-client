@@ -79,6 +79,30 @@ class GlyphBatchOwnerTest {
    }
 
    @Test
+   void missingBuilderClearsStaleOwnerAndRestartsSameAtlas() {
+      GlyphBatchOwner<Object> batch = new GlyphBatchOwner<>();
+      Object atlas = new Object();
+      List<String> events = new ArrayList<>();
+      batch.begin(atlas, value -> true, () -> events.add("start"), () -> events.add("discard"));
+      batch.reconcile(false, () -> events.add("unexpected discard"));
+      batch.begin(atlas, value -> true, () -> events.add("restart"), () -> events.add("discard"));
+      batch.flush(value -> true, () -> events.add("submit"), () -> events.add("discard"));
+      assertEquals(List.of("start", "restart", "submit"), events);
+   }
+
+   @Test
+   void activeBuilderWithoutOwnerIsDiscardedBeforeAcquisition() {
+      GlyphBatchOwner<Object> batch = new GlyphBatchOwner<>();
+      Object atlas = new Object();
+      List<String> events = new ArrayList<>();
+      batch.reconcile(true, () -> events.add("orphan discard"));
+      batch.begin(atlas, value -> true, () -> events.add("start"), () -> events.add("discard"));
+      batch.reconcile(true, () -> events.add("unexpected discard"));
+      batch.flush(value -> true, () -> events.add("submit"), () -> events.add("discard"));
+      assertEquals(List.of("orphan discard", "start", "submit"), events);
+   }
+
+   @Test
    void explicitlyDiscardedBatchCannotBeSubmittedAndCanRestart() {
       GlyphBatchOwner<Object> batch = new GlyphBatchOwner<>();
       Object atlas = new Object();

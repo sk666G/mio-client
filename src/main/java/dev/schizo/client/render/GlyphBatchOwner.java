@@ -7,6 +7,16 @@ import java.util.function.Predicate;
 final class GlyphBatchOwner<T> {
    private T owner;
 
+   /** Reconcile external storage transitions before reusing logical ownership. */
+   void reconcile(boolean building, Runnable discard) {
+      if (!building) {
+         this.owner = null;
+      } else if (this.owner == null) {
+         // Unowned geometry must never be adopted by a later atlas.
+         this.discard(discard);
+      }
+   }
+
    void begin(T requested, Predicate<T> active, Runnable start, Runnable discard) {
       Objects.requireNonNull(requested, "requested");
       if (!active.test(requested)) {
