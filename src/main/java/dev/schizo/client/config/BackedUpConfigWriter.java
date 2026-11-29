@@ -2,7 +2,6 @@ package dev.schizo.client.config;
 
 import dev.schizo.client.utils.FileUtils;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Objects;
 
@@ -25,10 +24,7 @@ public final class BackedUpConfigWriter {
       Objects.requireNonNull(serializedJson, "serializedJson");
       Objects.requireNonNull(backup, "backup");
 
-      long maxBytes = ConfigurationBackupManager.MAX_CONFIG_BYTES;
-      if (serializedJson.length() > maxBytes || serializedJson.getBytes(StandardCharsets.UTF_8).length > maxBytes) {
-         throw new IOException("Configuration exceeds the " + maxBytes + "-byte read limit");
-      }
+      validateUtf8Size(serializedJson);
 
       try {
          backup.run();
@@ -40,5 +36,32 @@ public final class BackedUpConfigWriter {
       }
 
       FileUtils.writeUtf8Atomically(target, serializedJson);
+   }
+
+   // Validate exactly what the strict UTF-8 writer will encode, without allocating a second
+   // complete byte array or rotating backups for an invalid payload.
+   private static void validateUtf8Size(String text) throws IOException {
+      long limit = ConfigurationBackupManager.MAX_CONFIG_BYTES;
+      if (text.length() > limit) {
+         throw new IOException("Configuration exceeds the " + limit + "-byte read limit");
+      }
+      long bytes = 0;
+      for (int i = 0; i < text.length(); i++) {
+         char ch = text.charAt(i);
+         if (Character.isHighSurrogate(ch)) {
+            if (i + 1 >= text.length() || !Character.isLowSurrogate(text.charAt(i + 1))) {
+               throw new IOException("Configuration contains malformed UTF-16");
+            }
+            i++;
+            bytes += 4;
+         } else if (Character.isLowSurrogate(ch)) {
+            throw new IOException("Configuration contains malformed UTF-16");
+         } else {
+            bytes += ch <= 0x7F ? 1 : ch <= 0x7FF ? 2 : 3;
+         }
+         if (bytes > limit) {
+            throw new IOException("Configuration exceeds the " + limit + "-byte read limit");
+         }
+      }
    }
 }

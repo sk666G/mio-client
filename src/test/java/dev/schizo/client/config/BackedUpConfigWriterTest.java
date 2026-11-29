@@ -27,6 +27,35 @@ class BackedUpConfigWriterTest {
    }
 
    @Test
+   void malformedSurrogatesAreRejectedBeforeBackup() throws IOException {
+      Path target = Files.writeString(this.directory.resolve("modules.json"), "{}");
+      AtomicInteger backups = new AtomicInteger();
+      for (String invalid : new String[] {
+         "\uD800", "\uDC00", "\uD800x", "x\uDC00", "\uD800\uD800"
+      }) {
+         assertThrows(IOException.class, () ->
+            BackedUpConfigWriter.writeAfterBackup(target, invalid, backups::incrementAndGet));
+      }
+      assertEquals(0, backups.get());
+      assertEquals("{}", Files.readString(target));
+   }
+
+   @Test
+   void acceptsExactUtf8LimitWithSupplementaryCharacters() throws IOException {
+      Path target = this.directory.resolve("modules.json");
+      int limit = (int)ConfigurationBackupManager.MAX_CONFIG_BYTES;
+      String json = "{\"x\":\"" + "😀".repeat((limit - 8) / 4) + "\"}";
+      AtomicInteger backups = new AtomicInteger();
+      BackedUpConfigWriter.writeAfterBackup(target, json, backups::incrementAndGet);
+      assertEquals(limit, Files.size(target));
+      assertEquals(json, Files.readString(target));
+      assertThrows(IOException.class, () ->
+         BackedUpConfigWriter.writeAfterBackup(target, json + " ", backups::incrementAndGet));
+      assertEquals(1, backups.get());
+      assertEquals(limit, Files.size(target));
+   }
+
+   @Test
    void failedBackupPreservesExistingConfiguration() throws Exception {
       Path target = Files.writeString(this.directory.resolve("modules.json"), "{\"original\":true}");
 

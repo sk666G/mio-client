@@ -17,18 +17,22 @@ public final class ConfigurationSaveGate {
 
    private long generation;
    private boolean asyncClosed;
+   private boolean asyncPending;
    private final Set<String> protectedRestoredConfigs = new HashSet<>();
 
    public synchronized long reserveAsyncSave() {
       if (this.asyncClosed) {
          return NO_ASYNC_SAVE;
       }
+      this.asyncPending = true;
       return ++this.generation;
    }
 
+   /** Consumes a current asynchronous reservation at most once, even if its action fails. */
    public synchronized void runIfCurrent(long reservedGeneration, Runnable action) {
       Objects.requireNonNull(action, "action");
-      if (reservedGeneration == this.generation) {
+      if (!this.asyncClosed && this.asyncPending && reservedGeneration == this.generation) {
+         this.asyncPending = false;
          action.run();
       }
    }
@@ -36,6 +40,7 @@ public final class ConfigurationSaveGate {
    public synchronized void invalidatePendingAndRun(Runnable action) {
       Objects.requireNonNull(action, "action");
       this.generation++;
+      this.asyncPending = false;
       action.run();
    }
 
@@ -48,6 +53,7 @@ public final class ConfigurationSaveGate {
       Objects.requireNonNull(configName, "configName");
       Objects.requireNonNull(restoration, "restoration");
       this.generation++;
+      this.asyncPending = false;
       restoration.run();
       this.protectedRestoredConfigs.add(configName);
    }
@@ -67,6 +73,7 @@ public final class ConfigurationSaveGate {
          return;
       }
       this.asyncClosed = true;
+      this.asyncPending = false;
       this.generation++;
    }
 }

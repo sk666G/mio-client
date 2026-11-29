@@ -21,6 +21,33 @@ class ConfigurationSaveGateTest {
    }
 
    @Test
+   void unreservedAndRepeatedGenerationsNeverExecute() {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      AtomicInteger writes = new AtomicInteger();
+      gate.runIfCurrent(0, writes::incrementAndGet);
+      gate.runIfCurrent(ConfigurationSaveGate.NO_ASYNC_SAVE, writes::incrementAndGet);
+      assertEquals(0, writes.get());
+      long reserved = gate.reserveAsyncSave();
+      gate.runIfCurrent(reserved, writes::incrementAndGet);
+      gate.runIfCurrent(reserved, writes::incrementAndGet);
+      assertEquals(1, writes.get());
+   }
+
+   @Test
+   void failedAsyncWriteConsumesReservationButAllowsNewWork() {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      long reserved = gate.reserveAsyncSave();
+      AtomicInteger writes = new AtomicInteger();
+      assertThrows(IllegalStateException.class, () -> gate.runIfCurrent(reserved, () -> {
+         throw new IllegalStateException("write failed");
+      }));
+      gate.runIfCurrent(reserved, writes::incrementAndGet);
+      assertEquals(0, writes.get());
+      gate.runIfCurrent(gate.reserveAsyncSave(), writes::incrementAndGet);
+      assertEquals(1, writes.get());
+   }
+
+   @Test
    void synchronousSaveInvalidatesPendingAsyncGeneration() {
       ConfigurationSaveGate gate = new ConfigurationSaveGate();
       long pendingAsync = gate.reserveAsyncSave();
