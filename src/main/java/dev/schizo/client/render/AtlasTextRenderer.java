@@ -74,6 +74,10 @@ public final class AtlasTextRenderer {
          glyphMesh::discardPending);
    }
 
+   static void discardGlyphsAfterFailure(Throwable failure) {
+      RenderFailureCleanup.suppress(failure, () -> glyphBatchOwner.discard(glyphMesh::discardPending));
+   }
+
    static void flushPending() {
       if (glyphMesh.isBuilding()) {
          glyphBatchOwner.flush(FontAtlas::isActiveTexture, () -> {
@@ -86,9 +90,17 @@ public final class AtlasTextRenderer {
    }
 
    static void discardPending() {
-      glyphBatchOwner.discard(glyphMesh::discardPending);
-      immediateBuffers.discardPending();
-      lastRenderType = null;
+      try {
+         try {
+            glyphBatchOwner.discard(glyphMesh::discardPending);
+         } catch (RuntimeException | Error failure) {
+            RenderFailureCleanup.suppress(failure, immediateBuffers::discardPending);
+            throw failure;
+         }
+         immediateBuffers.discardPending();
+      } finally {
+         lastRenderType = null;
+      }
    }
 
    private static final class FontBuffers extends BufferSource {
@@ -203,10 +215,12 @@ public final class AtlasTextRenderer {
    private void renderString(PoseStack poses, String text, int baseColor, boolean shadowPass) {
       int color = baseColor;
       poses.pushPose();
+      boolean batchStarted = false;
       try {
          poses.translate(FontRenderer.getTranslate(), FontRenderer.getShift(), 0.0F);
          poses.scale(ATLAS_SCALE, ATLAS_SCALE, 1.0F);
          beginGlyphBatch(this.atlas);
+         batchStarted = true;
          boolean formattingCode = false;
          for (int offset = 0; offset < text.length();) {
             int character = text.codePointAt(offset);
@@ -225,9 +239,14 @@ public final class AtlasTextRenderer {
                this.cursorX += this.atlas.drawGlyph(poses, glyphMesh, character, this.cursorX, this.cursorY, color);
             }
          }
-      } finally {
-         poses.popPose();
+      } catch (RuntimeException | Error failure) {
+         // A glyph may have emitted only part of a quad. The whole queued
+         // custom batch is unsafe to submit; leave unrelated buffers intact.
+         if (batchStarted) discardGlyphsAfterFailure(failure);
+         RenderFailureCleanup.suppress(failure, poses::popPose);
+         throw failure;
       }
+      poses.popPose();
    }
 
    public float getCharacterWidth(char character) {
