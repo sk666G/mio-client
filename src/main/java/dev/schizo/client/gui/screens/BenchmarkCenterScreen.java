@@ -97,7 +97,7 @@ public final class BenchmarkCenterScreen extends StudioScreen {
          b = store.load(BenchmarkStore.Slot.B);
       } catch (IOException failure) {
          bUnreadable = true;
-         if (!failures.isEmpty()) failures.append(' ');
+         if (failures.length() > 0) failures.append(' ');
          failures.append("Slot B unreadable; original preserved.");
       }
       notice = failures.toString();
