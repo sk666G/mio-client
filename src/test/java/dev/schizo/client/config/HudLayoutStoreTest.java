@@ -162,7 +162,11 @@ class HudLayoutStoreTest {
       layout.getAsJsonArray("widgets").get(0).getAsJsonObject()
          .addProperty("module", "Métriques / 測定 / \uD83D\uDE80");
       store.save("unicode", layout);
-      assertEquals(layout, store.load("unicode"));
+      JsonObject loaded = store.load("unicode");
+      assertEquals("Métriques / 測定 / \uD83D\uDE80",
+         loaded.getAsJsonArray("widgets").get(0).getAsJsonObject().get("module").getAsString());
+      // Compare persisted JSON rather than Float versus parsed-number representations.
+      assertEquals(new Gson().toJson(layout), new Gson().toJson(loaded));
    }
    @Test
    void repeatedExtensionCannotCreateAnUnlistedLayout() throws IOException {
