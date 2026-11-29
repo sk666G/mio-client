@@ -241,4 +241,83 @@ class FloatAnimationTest {
       animation.setTarget(0.0F, 500L);
       assertEquals(1.25F, animation.getValue(overshoot), 0.000001F);
    }
+
+   @Test
+   void oppositeExtremeFiniteEndpointsNeverOverflow() {
+      AtomicLong clock = new AtomicLong();
+      FloatAnimation animation = new FloatAnimation(clock::get);
+      animation.setValue(-Float.MAX_VALUE);
+      animation.setTarget(Float.MAX_VALUE, 1000L);
+      assertEquals(-Float.MAX_VALUE, animation.getValue());
+      clock.set(500L * MILLIS);
+      assertEquals(0.0F, animation.getValue());
+      clock.set(1000L * MILLIS);
+      assertEquals(Float.MAX_VALUE, animation.getValue());
+   }
+
+   @Test
+   void invalidTargetsAreRejectedBeforeMutatingTheAnimation() {
+      AtomicLong clock = new AtomicLong();
+      FloatAnimation animation = new FloatAnimation(clock::get);
+      animation.setTarget(1.0F, 1000L);
+      clock.set(250L * MILLIS);
+      for (float value : new float[]{Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY}) {
+         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+            () -> animation.setValue(value));
+         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+            () -> animation.setTarget(value, 0L));
+      }
+      assertEquals(0.25F, animation.getValue(), 0.000001F);
+      clock.set(1000L * MILLIS);
+      assertEquals(1.0F, animation.getValue());
+   }
+
+   @Test
+   void invalidCurveSamplesFallBackToLinearWithoutRetainingTheCurve() {
+      AtomicLong clock = new AtomicLong();
+      AtomicLong calls = new AtomicLong();
+      FloatAnimation animation = new FloatAnimation(clock::get);
+      animation.setTarget(1.0F, 1000L);
+      clock.set(500L * MILLIS);
+      assertEquals(0.5F, animation.getValue(p -> {
+         calls.incrementAndGet();
+         return Float.NaN;
+      }), 0.000001F);
+      assertEquals(1L, calls.get());
+      animation.setTarget(0.0F, 1000L);
+      assertEquals(1L, calls.get());
+      assertEquals(0.5F, animation.getValue(), 0.000001F);
+      clock.set(1000L * MILLIS);
+      assertEquals(0.25F, animation.getValue(p -> Float.POSITIVE_INFINITY), 0.000001F);
+      assertEquals(0.25F, animation.getValue(p -> null), 0.000001F);
+   }
+
+   @Test
+   void unrepresentableOvershootFallsBackButFiniteOvershootIsPreserved() {
+      AtomicLong clock = new AtomicLong();
+      FloatAnimation animation = new FloatAnimation(clock::get);
+      animation.setTarget(Float.MAX_VALUE, 1000L);
+      clock.set(500L * MILLIS);
+      assertEquals(Float.MAX_VALUE * 0.5F, animation.getValue(p -> 2.0F));
+      assertEquals(Float.MAX_VALUE * 0.75F, animation.getValue(p -> 0.75F));
+   }
+
+   @Test
+   void roundedProgressDoesNotSettleBeforeTheDurationBoundary() {
+      AtomicLong clock = new AtomicLong();
+      AtomicLong reads = new AtomicLong();
+      FloatAnimation animation = new FloatAnimation(() -> {
+         reads.incrementAndGet();
+         return clock.get();
+      });
+      animation.setTarget(1.0F, 1000L);
+      clock.set(1000L * MILLIS - 1L);
+      animation.getValue();
+      long before = reads.get();
+      clock.incrementAndGet();
+      assertEquals(1.0F, animation.getValue());
+      assertEquals(before + 1L, reads.get());
+      animation.getValue();
+      assertEquals(before + 1L, reads.get());
+   }
 }

@@ -36,12 +36,11 @@ public class FloatAnimation {
 
    public float getValue() {
       if (this.settleIfIdleOrReduced()) return this.targetValue;
-      float value = this.valueAt(this.nanoTime.getAsLong(), null);
-      this.lastEasing = null;
-      return value;
+      return this.valueAt(this.nanoTime.getAsLong(), null);
    }
 
    public void setValue(float value) {
+      requireFinite(value);
       this.startValue = value;
       this.targetValue = value;
       this.durationNanos = 0L;
@@ -56,16 +55,16 @@ public class FloatAnimation {
    /**
     * Samples an easing curve. The last successfully sampled curve is also used
     * to evaluate the old segment when its target changes. Curves should be
-    * deterministic and side-effect free; use getValue() to sample linearly.
+    * deterministic and side-effect free. A null or numerically invalid curve
+    * sample falls back to linear interpolation, without retaining that curve.
     */
    public float getValue(Function easing) {
       if (this.settleIfIdleOrReduced()) return this.targetValue;
-      float value = this.valueAt(this.nanoTime.getAsLong(), Objects.requireNonNull(easing, "easing"));
-      if (this.durationNanos > 0L) this.lastEasing = easing;
-      return value;
+      return this.valueAt(this.nanoTime.getAsLong(), easing);
    }
 
    public void setTarget(float newTargetValue, long newDurationMillis) {
+      requireFinite(newTargetValue);
       if (newDurationMillis <= 0L || UiMotionPolicy.isReducedMotion()) {
          this.setValue(newTargetValue);
          return;
@@ -94,8 +93,35 @@ public class FloatAnimation {
          this.setValue(this.targetValue);
          return this.targetValue;
       }
-      float fraction = easing == null ? progress : (Float)easing.apply(progress);
-      return fraction * (this.targetValue - this.startValue) + this.startValue;
+      // Double intermediates prevent opposite finite float endpoints from
+      // overflowing when calculating their difference.
+      if (progress <= 0.0F) {
+         this.lastEasing = easing;
+         return this.startValue;
+      }
+      if (easing != null) {
+         Object result = easing.apply(progress);
+         if (result instanceof Float fraction && Float.isFinite(fraction)) {
+            float eased = (float)this.interpolate(fraction);
+            if (Float.isFinite(eased)) {
+               this.lastEasing = easing;
+               return eased;
+            }
+         }
+      }
+      this.lastEasing = null;
+      return (float)this.interpolate(progress);
+   }
+
+   private double interpolate(float fraction) {
+      return (double)this.startValue + (double)fraction
+         * ((double)this.targetValue - this.startValue);
+   }
+
+   private static void requireFinite(float value) {
+      if (!Float.isFinite(value)) {
+         throw new IllegalArgumentException("Animation value must be finite");
+      }
    }
 
    private float progressAt(long nowNanos) {
@@ -109,6 +135,7 @@ public class FloatAnimation {
       }
 
       float progress = (float)elapsedNanos / (float)this.durationNanos;
-      return Mth.clamp(progress, 0.0F, 1.0F);
+      // Rounding a still-in-flight ratio to 1 must not settle the animation early.
+      return Mth.clamp(progress, 0.0F, Math.nextDown(1.0F));
    }
 }
