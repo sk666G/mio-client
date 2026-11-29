@@ -85,6 +85,7 @@ public final class TaskScheduler implements ClientAccess {
    public void shutdown() {
       this.rotationTasks.shutdown();
       this.runTickTasks.shutdown();
+      ClientAccess.eventBus.unsubscribe(this);
    }
 
    private static final class ClientThreadTaskQueue {
@@ -114,6 +115,10 @@ public final class TaskScheduler implements ClientAccess {
          }
 
          Minecraft minecraft = Minecraft.getInstance();
+         if (minecraft == null) {
+            this.tasks.cancel(reservation);
+            return false;
+         }
          if (minecraft.isSameThread()) {
             boolean accepted = this.tasks.enqueue(reservation);
             if (accepted) {
