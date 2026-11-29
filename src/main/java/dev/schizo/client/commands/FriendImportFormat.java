@@ -15,6 +15,8 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.io.File;
+import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -26,6 +28,7 @@ import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.Tag;
 
 public enum FriendImportFormat {
@@ -97,7 +100,7 @@ public enum FriendImportFormat {
          }
          List<String> names = new ArrayList<>();
          Path path = file.toPath();
-         CompoundTag root = NbtIo.read(path);
+         CompoundTag root = readMeteorFile(path);
          Optional<ListTag> storedTags = root.getList("friends");
          Consumer<ListTag> visitor = tags -> {
             for (Tag tag : tags) {
@@ -117,8 +120,18 @@ public enum FriendImportFormat {
 
    private final String displayName;
 
+   private static final int MAX_IMPORT_BYTES = 8 * 1024 * 1024;
+   private static final long MAX_NBT_HEAP_BYTES = 32L * 1024 * 1024;
+
    static String readJsonFile(Path path) throws IOException {
-      return ConfigFileReader.readUtf8(path, 8 * 1024 * 1024);
+      return ConfigFileReader.readUtf8(path, MAX_IMPORT_BYTES);
+   }
+
+   static CompoundTag readMeteorFile(Path path) throws IOException {
+      byte[] bytes = ConfigFileReader.readBytes(path, MAX_IMPORT_BYTES);
+      try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(bytes))) {
+         return NbtIo.read(input, NbtAccounter.create(MAX_NBT_HEAP_BYTES));
+      }
    }
 
    public List<String> readFriendNames() throws IOException {
