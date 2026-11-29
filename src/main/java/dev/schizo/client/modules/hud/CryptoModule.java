@@ -191,6 +191,11 @@ public class CryptoModule extends HudWidgetModule {
    }
 
    private void updateQuotedPrice(float quotedPrice) {
+      if (!Float.isFinite(quotedPrice) || quotedPrice < 0.0F) {
+         this.formattedPrice = "UNKNOWN";
+         this.priceChangeAnimation.setValue(0.0F);
+         return;
+      }
       String priceText = String.format(Locale.ROOT, "%.2f", quotedPrice);
       float roundedPrice = Float.parseFloat(priceText);
       if (!this.formattedPrice.equalsIgnoreCase("0.00")

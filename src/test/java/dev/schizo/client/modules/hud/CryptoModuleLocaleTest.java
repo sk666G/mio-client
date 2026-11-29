@@ -25,4 +25,19 @@ class CryptoModuleLocaleTest {
          Locale.setDefault(Locale.Category.FORMAT, previous);
       }
    }
+
+   @Test
+   void invalidQuotesAreNotPresentedAsPrices() throws Exception {
+      CryptoModule module = new CryptoModule();
+      Method update = CryptoModule.class.getDeclaredMethod("updateQuotedPrice", float.class);
+      update.setAccessible(true);
+      Field price = CryptoModule.class.getDeclaredField("formattedPrice");
+      price.setAccessible(true);
+      for (float invalid : new float[] {Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -1.0F}) {
+         update.invoke(module, invalid);
+         assertEquals("UNKNOWN", price.get(module));
+      }
+      update.invoke(module, 1.0F);
+      assertEquals("1.00", price.get(module));
+   }
 }
