@@ -2,7 +2,7 @@ name: Schizo client restart smoke
 
 on:
   push:
-    branches: [zio-rebuild-v7, 'lunyx/runtime-*', 'lunyx/final-*', lunyx/studio-final-gui-completion-v1]
+    branches: [zio-rebuild-v7, 'lunyx/runtime-*', 'lunyx/final-*', lunyx/studio-final-gui-completion-v1, codex/genesis-ii-client-completion]
   workflow_dispatch:
 
 permissions:
@@ -135,7 +135,7 @@ jobs:
           run_pass 1
           run_pass 2
 
-          printf '%s\n' 'Two client launches passed and the UI favorite survived restart.'
+          printf '%s\n' 'Two client launches passed. The UI favorite and reduced motion setting survived restart.'
 
       - name: Upload restart evidence
         if: always()

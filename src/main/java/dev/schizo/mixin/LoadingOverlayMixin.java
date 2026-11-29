@@ -179,7 +179,8 @@ public abstract class LoadingOverlayMixin extends Overlay {
 
       if (this.loadingTheme == LoadingOverlayTheme.DEFAULT) {
          LoadingOverlayRenderer.render(graphics, fade, 1.0F,
-            LoadingMotion.logoScale(fade, dev.schizo.client.gui.UiMotionPolicy.isReducedMotion()));
+            LoadingMotion.logoScale(fade, dev.schizo.client.gui.UiMotionPolicy.isReducedMotion()),
+            this.fadeOutStart >= 0L);
       } else {
          for (int stripeIndex = 0;
             stripeIndex

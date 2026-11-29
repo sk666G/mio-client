@@ -19,15 +19,11 @@ import net.minecraft.util.Mth;
 public final class LoadingOverlayRenderer {
    private LoadingOverlayRenderer() {}
 
-   public static void render(GuiGraphics graphics, float opacity, float backgroundOpacity) {
-      render(graphics, opacity, backgroundOpacity, 0.75F);
-   }
-
-   public static void render(GuiGraphics graphics, float opacity, float backgroundOpacity, float logoScale) {
+   public static void render(GuiGraphics graphics, float opacity, float backgroundOpacity, float logoScale,
+                             boolean textReady) {
       float fade = Mth.clamp(opacity, 0.0F, 1.0F);
       int width = graphics.guiWidth();
       int height = graphics.guiHeight();
-      Font font = Minecraft.getInstance().font;
       int cx = width / 2;
       int cy = height / 2 - 12;
       int radius = Math.max(1, Math.min(45, Math.min(width / 4, Math.max(1, (height - 70) / 3))));
@@ -56,6 +52,9 @@ public final class LoadingOverlayRenderer {
       stroke(graphics, cx - squareX, squareY, cx, bottomY, stroke, bright);
       stroke(graphics, cx + squareX, squareY, cx, bottomY, stroke, bright);
       graphics.fill(cx - stroke, hingeY - stroke, cx + stroke + 1, hingeY + stroke + 1, bright);
+      // The startup compositor can draw solid quads before the GUI text shader is loaded.
+      if (!textReady) return;
+      Font font = Minecraft.getInstance().font;
       if (radius >= 18) graphics.drawString(font, "G", cx - font.width("G") / 2, cy - 2, bright, false);
       int textY = cy + frame + 12;
       if (textY + 23 < height) {
