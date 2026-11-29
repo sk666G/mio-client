@@ -139,6 +139,22 @@ class BoundedCountdownTaskQueueTest {
    }
 
    @Test
+   void closeKeepsRunningWorkOutstandingUntilItFinishes() {
+      BoundedCountdownTaskQueue queue = new BoundedCountdownTaskQueue(3, 3);
+      assertTrue(queue.offer(() -> {
+         queue.close();
+         assertTrue(queue.isClosed());
+         assertEquals(1, queue.outstandingCount());
+         assertEquals(0, queue.queuedCount());
+      }, 0));
+      assertTrue(queue.offer(() -> fail("pending task must not run"), 0));
+
+      queue.runPass(failure -> fail(failure));
+      assertEquals(1, queue.runPass(failure -> fail(failure)));
+      assertEquals(0, queue.outstandingCount());
+   }
+
+   @Test
    void preservesCountdownDelayAcrossPasses() {
       BoundedCountdownTaskQueue queue = new BoundedCountdownTaskQueue(2, 2);
       AtomicInteger executed = new AtomicInteger();
