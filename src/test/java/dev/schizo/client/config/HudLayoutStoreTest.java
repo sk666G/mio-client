@@ -139,4 +139,38 @@ class HudLayoutStoreTest {
       assertThrows(IOException.class, () -> store.delete("link"));
       assertTrue(Files.exists(externalFile));
    }
+   @Test
+   void rejectsMalformedUtf8InsteadOfReplacingWidgetNameBytes() throws IOException {
+      HudLayoutStore store = new HudLayoutStore(this.temporaryDirectory.resolve("hud-layouts"));
+      store.save("corrupted", this.layoutWithWidget());
+      Path path = store.getDirectory().resolve("corrupted.json");
+      byte[] bytes = Files.readAllBytes(path);
+      int nameOffset = Files.readString(path).indexOf("Metrics");
+      assertTrue(nameOffset >= 0);
+      // The preceding serialized content is ASCII, so the character index is a byte offset.
+      bytes[nameOffset] = (byte) 0xFF;
+      Files.write(path, bytes);
+
+      assertThrows(IOException.class, () -> store.load("corrupted"));
+      assertArrayEquals(bytes, Files.readAllBytes(path));
+   }
+
+   @Test
+   void validUnicodeWidgetNamesRoundTrip() throws IOException {
+      HudLayoutStore store = new HudLayoutStore(this.temporaryDirectory.resolve("hud-layouts"));
+      JsonObject layout = this.layoutWithWidget();
+      layout.getAsJsonArray("widgets").get(0).getAsJsonObject()
+         .addProperty("module", "Métriques / 測定 / \uD83D\uDE80");
+      store.save("unicode", layout);
+      assertEquals(layout, store.load("unicode"));
+   }
+   @Test
+   void repeatedExtensionCannotCreateAnUnlistedLayout() throws IOException {
+      HudLayoutStore store = new HudLayoutStore(this.temporaryDirectory.resolve("hud-layouts"));
+      store.save("Gameplay.JSON", this.emptyLayout());
+      assertThrows(IllegalArgumentException.class, () -> store.save("Gameplay.json.json", this.layoutWithWidget()));
+      assertEquals(java.util.List.of("Gameplay"), store.list());
+      assertEquals(this.emptyLayout(), store.load("Gameplay"));
+      assertFalse(Files.exists(store.getDirectory().resolve("Gameplay.json.json")));
+   }
 }

@@ -9,15 +9,19 @@ public final class FontReloadAttempts<C> {
    public enum Result { READY, DEFERRED, FAILED, SKIPPED }
 
    private C failedConfiguration;
+   private boolean failedWithFallback;
 
-   Result process(C requested, boolean explicitRequest, BooleanSupplier activeMatches,
+   Result process(C requested, boolean explicitRequest, boolean fallbackAvailable, BooleanSupplier activeMatches,
                   boolean pending, Runnable install, Consumer<RuntimeException> report) {
       Objects.requireNonNull(requested);
       if (activeMatches.getAsBoolean()) {
          this.failedConfiguration = null;
          return Result.READY;
       }
-      if (!explicitRequest && requested.equals(this.failedConfiguration)) return Result.SKIPPED;
+      // Losing the last usable atlas is a new recovery opportunity, even if
+      // the requested configuration previously failed while a fallback existed.
+      if (!explicitRequest && requested.equals(this.failedConfiguration)
+            && (!this.failedWithFallback || fallbackAvailable)) return Result.SKIPPED;
       if (pending) return Result.DEFERRED;
       try {
          install.run();
@@ -28,6 +32,7 @@ public final class FontReloadAttempts<C> {
          // atlas has already become active. Do not suppress a future resource
          // reload for an atlas that was in fact published.
          this.failedConfiguration = requested;
+         this.failedWithFallback = fallbackAvailable;
          try {
             if (activeMatches.getAsBoolean()) this.failedConfiguration = null;
          } catch (RuntimeException inspectionFailure) {

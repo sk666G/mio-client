@@ -87,5 +87,7 @@ public final class BenchmarkCapture {
    }
 
    public synchronized int frameCount() { return count; }
+   /** A capture can exist without containing any valid intervals to save. */
+   public synchronized boolean hasSamples() { return count > 0; }
    public synchronized boolean hasCapture() { return samples != null || completed != null; }
 }

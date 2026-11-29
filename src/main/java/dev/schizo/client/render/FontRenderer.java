@@ -69,7 +69,7 @@ public final class FontRenderer implements ClientAccess {
     * configuration or an explicit request (including re-enabling Fonts). */
    public FontReloadAttempts.Result processReload(boolean explicitRequest) {
       FontAtlasConfiguration requested = requestedConfiguration();
-      return this.reloadAttempts.process(requested, explicitRequest,
+      return this.reloadAttempts.process(requested, explicitRequest, this.hasActiveRenderer(),
          () -> this.hasActiveRenderer() && requested.equals(this.appliedConfiguration),
          AtlasTextRenderer.hasPendingGlyphs(), () -> this.install(requested),
          failure -> ClientAccess.logger.warn("Unable to install custom font atlas; keeping a usable backend when available", failure));

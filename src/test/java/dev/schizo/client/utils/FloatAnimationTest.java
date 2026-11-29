@@ -156,4 +156,29 @@ class FloatAnimationTest {
       clock.set(600L*MILLIS);
       assertEquals(0.6F,animation.getValue(),0.000001F);
    }
+   @Test
+   void immediateUpdateSettlesAnExistingTargetWithoutReadingTheClock() {
+      AtomicLong clock = new AtomicLong();
+      AtomicLong reads = new AtomicLong();
+      FloatAnimation animation = new FloatAnimation(() -> {
+         reads.incrementAndGet();
+         return clock.get();
+      });
+      animation.setTarget(1.0F, 1000L);
+      clock.set(250L * MILLIS);
+      assertEquals(0.25F, animation.getValue(), 0.000001F);
+      long before = reads.get();
+
+      animation.setTarget(1.0F, 0L);
+      assertEquals(1.0F, animation.getValue());
+      assertEquals(before, reads.get());
+
+      animation.setTarget(false, 1000L);
+      clock.addAndGet(250L * MILLIS);
+      assertEquals(0.75F, animation.getValue(), 0.000001F);
+      before = reads.get();
+      animation.setTarget(false, -1L);
+      assertEquals(0.0F, animation.getValue());
+      assertEquals(before, reads.get());
+   }
 }

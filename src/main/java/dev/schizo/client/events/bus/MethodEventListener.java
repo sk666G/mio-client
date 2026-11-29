@@ -39,7 +39,6 @@ public final class MethodEventListener implements EventListener {
       this.staticListener = Modifier.isStatic(handlerMethod.getModifiers());
       this.priority = handlerMethod.getAnnotation(EventHandler.class).priority();
       this.diagnosticName = ownerName + "#" + handlerMethod.getName();
-      this.profileHandle = profiler.registerCallback(ownerName, moduleName, handlerMethod.getName(), this.eventType.getSimpleName());
       try {
          MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(declaringClass, MethodHandles.lookup());
          MethodType handlerType = MethodType.methodType(void.class, this.eventType);
@@ -59,6 +58,7 @@ public final class MethodEventListener implements EventListener {
       } catch (Throwable failure) {
          throw new IllegalStateException("Cannot register event handler " + handlerMethod, failure);
       }
+      this.profileHandle = profiler.registerCallback(ownerName, moduleName, handlerMethod.getName(), this.eventType.getSimpleName());
    }
 
    @Override

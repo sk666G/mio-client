@@ -62,7 +62,7 @@ public class FloatAnimation {
    }
 
    public void setTarget(float newTargetValue, long newDurationMillis) {
-      if (UiMotionPolicy.isReducedMotion()) {
+      if (newDurationMillis <= 0L || UiMotionPolicy.isReducedMotion()) {
          this.setValue(newTargetValue);
          return;
       }
@@ -71,7 +71,7 @@ public class FloatAnimation {
          this.startValue = this.valueAt(nowNanos);
          this.targetValue = newTargetValue;
          this.startedAtNanos = nowNanos;
-         this.durationNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, newDurationMillis));
+         this.durationNanos = TimeUnit.MILLISECONDS.toNanos(newDurationMillis);
       }
    }
 

@@ -69,4 +69,33 @@ class BenchmarkCaptureTest {
       assertEquals(0.020,session.seconds(),0.000001);
       assertEquals(10,session.meanMillis(),0.000001);
    }
+   @Test void onlyCapturesWithValidSamplesAreSaveable() {
+      var capture = new BenchmarkCapture();
+      assertFalse(capture.hasSamples());
+      capture.start(0);
+      assertTrue(capture.hasCapture());
+      assertFalse(capture.hasSamples());
+      capture.onFrame(10, 10);
+      capture.onFrame(20, 0);
+      assertFalse(capture.hasSamples());
+      capture.onFrame(30, 10);
+      assertTrue(capture.hasSamples());
+      assertNotNull(capture.finish());
+      assertTrue(capture.hasSamples());
+      capture.start(100);
+      assertFalse(capture.hasSamples());
+      assertNull(capture.finish());
+      assertFalse(capture.hasSamples());
+   }
+
+   @Test void expiredEmptyCaptureHasNoSaveableSamples() {
+      var capture = new BenchmarkCapture();
+      capture.start(0);
+      capture.onFrame(BenchmarkCapture.DURATION_NANOS, 10);
+      assertFalse(capture.isActive());
+      assertTrue(capture.hasCapture());
+      assertFalse(capture.hasSamples());
+      assertNull(capture.finish());
+      assertFalse(capture.hasCapture());
+   }
 }
