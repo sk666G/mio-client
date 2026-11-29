@@ -41,6 +41,8 @@ public final class FontAtlas {
    private int fontHeight = -1;
    private int atlasSize = -1;
    private MipmapFontTexture uploadedTexture;
+   // Once publication begins, this identity must never describe different UVs or pixels.
+   private boolean publicationStarted;
 
    public FontAtlas(Font font) {
       this.font = font;
@@ -68,11 +70,13 @@ public final class FontAtlas {
    }
 
    public void buildAtlas(Collection<Character> characters) {
+      this.requireUnpublished();
       buildAtlas(characters, characters.isEmpty() ? 2 : this.calculateAtlasSize(characters));
    }
 
    // Packing accepts an initial estimate independently of how it was calculated.
    void buildAtlas(Collection<Character> characters, int initialSize) {
+      this.requireUnpublished();
       if (initialSize < 2 || initialSize % 2 != 0) {
          throw new IllegalArgumentException("Atlas estimate must be positive and mip-aligned");
       }
@@ -183,12 +187,26 @@ public final class FontAtlas {
       graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
    }
 
+   private void requireUnpublished() {
+      if (this.publicationStarted) {
+         throw new IllegalStateException("Font atlas publication has already started; prepare a new atlas");
+      }
+   }
+
+   // One-way boundary, including ambiguous registration failure. Reload prepares a fresh atlas.
+   void sealForPublication() {
+      this.requireUnpublished();
+      this.publicationStarted = true;
+   }
+
    public void uploadTexture() {
       RenderSystem.assertOnRenderThread();
+      this.requireUnpublished();
       if (AtlasTextRenderer.hasPendingGlyphs())
          throw new IllegalStateException("Cannot replace an atlas with pending glyphs");
       TextureManager manager = ClientAccess.schizoMinecraft.getTextureManager();
       FontAtlasAllocation.validate(this.atlasSize, RenderSystem.getDevice().getMaxTextureSize());
+      this.sealForPublication();
       NativeImage[] mipImages = new NativeImage[2];
       MipmapFontTexture replacement;
       try {

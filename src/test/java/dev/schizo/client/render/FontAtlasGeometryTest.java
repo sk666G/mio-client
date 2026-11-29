@@ -43,6 +43,24 @@ class FontAtlasGeometryTest {
       assertNull(atlas.resolveGlyph(0x1F600));
    }
 
+   @Test
+   void publicationSealsGeometryAndPreventsSecondPublication() {
+      FontAtlas atlas = new FontAtlas(new Font("Dialog", Font.PLAIN, 32));
+      atlas.buildAtlas(List.of('A', '?'));
+      FontAtlas.Glyph original = atlas.resolveGlyph('A');
+      int size = atlas.atlasSize();
+      int height = atlas.getHeight();
+
+      // Same production transition that precedes native allocation and registration.
+      atlas.sealForPublication();
+      assertThrows(IllegalStateException.class, () -> atlas.buildAtlas(List.of('B')));
+      assertThrows(IllegalStateException.class, () -> atlas.buildAtlas(List.of(), 2));
+      assertThrows(IllegalStateException.class, atlas::sealForPublication);
+      assertSame(original, atlas.resolveGlyph('A'));
+      assertEquals(size, atlas.atlasSize());
+      assertEquals(height, atlas.getHeight());
+   }
+
    private static void assertContained(FontAtlas atlas, char character) {
       int size = atlas.atlasSize();
       assertTrue(size > 0 && size % 2 == 0);
