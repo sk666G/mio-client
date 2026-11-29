@@ -34,6 +34,7 @@ public final class AtlasTextRenderer {
    private static final float ATLAS_SCALE = 0.25F;
    private static final Map<Character, ChatFormatting> FORMATTING_CODES = new Char2ObjectOpenHashMap<>();
    protected static final MeshBuffer glyphMesh = MeshBuffer.create();
+   private static final GlyphBatchOwner<FontAtlas> glyphBatchOwner = new GlyphBatchOwner<>();
    private static final FontBuffers immediateBuffers = new FontBuffers();
    private static final MultiBufferSource bufferSource = AtlasTextRenderer::getBuffer;
    private static RenderType lastRenderType;
@@ -67,17 +68,25 @@ public final class AtlasTextRenderer {
       return glyphMesh.isBuilding();
    }
 
+   static void beginGlyphBatch(FontAtlas atlas) {
+      glyphBatchOwner.begin(atlas, FontAtlas::isActiveTexture,
+         () -> glyphMesh.begin(Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR),
+         glyphMesh::discardPending);
+   }
+
    static void flushPending() {
       if (glyphMesh.isBuilding()) {
-         boolean antiAlias = fonts().antiAliasSetting.getValue();
-         MeshDrawContext.setRenderType(ClientRenderTypes.font(FontAtlas.ATLAS_TEXTURE, antiAlias));
-         MeshBuffer.draw(glyphMesh);
+         glyphBatchOwner.flush(FontAtlas::isActiveTexture, () -> {
+            boolean antiAlias = fonts().antiAliasSetting.getValue();
+            MeshDrawContext.setRenderType(ClientRenderTypes.font(FontAtlas.ATLAS_TEXTURE, antiAlias));
+            MeshBuffer.draw(glyphMesh);
+         }, glyphMesh::discardPending);
       }
       finishBuffers();
    }
 
    static void discardPending() {
-      glyphMesh.discardPending();
+      glyphBatchOwner.discard(glyphMesh::discardPending);
       immediateBuffers.discardPending();
       lastRenderType = null;
    }
@@ -197,9 +206,7 @@ public final class AtlasTextRenderer {
       try {
          poses.translate(FontRenderer.getTranslate(), FontRenderer.getShift(), 0.0F);
          poses.scale(ATLAS_SCALE, ATLAS_SCALE, 1.0F);
-         if (!glyphMesh.isBuilding()) {
-            glyphMesh.begin(Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-         }
+         beginGlyphBatch(this.atlas);
          boolean formattingCode = false;
          for (int offset = 0; offset < text.length();) {
             int character = text.codePointAt(offset);

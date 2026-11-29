@@ -9,9 +9,7 @@
 
 package dev.schizo.client.render;
 
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexFormat.Mode;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.util.ARGB;
@@ -59,9 +57,7 @@ public final class FormattedTextRenderer implements FormattedCharSink {
       try {
          this.poses.translate(FontRenderer.getTranslate(), FontRenderer.getShift(), 0.0F);
          this.poses.scale(0.25F, 0.25F, 1.0F);
-         if (!AtlasTextRenderer.glyphMesh.isBuilding()) {
-            AtlasTextRenderer.glyphMesh.begin(Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-         }
+         AtlasTextRenderer.beginGlyphBatch(this.atlas);
          sequence.accept(this);
       } finally {
          this.poses.popPose();
