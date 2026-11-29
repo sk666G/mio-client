@@ -237,6 +237,37 @@ class ConfigurationBackupManagerTest {
    }
 
    @Test
+   void boundedBackupsPreserveRawBytesAndDeduplicateWithoutDecoding() throws IOException {
+      byte[] raw = {'{', '"', 'x', '"', ':', '"', (byte)0xc3, '"', '}'};
+      Path config = Files.write(this.configPath("modules.json"), raw);
+      var manager = this.manager();
+      var original = manager.backupBeforeSave("modules.json");
+      assertNotNull(original);
+      assertArrayEquals(raw, Files.readAllBytes(manager.getBackupDirectory().resolve(original.fileName())));
+      assertNull(manager.backupBeforeSave("modules.json"));
+      assertNotNull(manager.createBackup("modules.json"));
+      assertEquals(2, manager.listBackups("modules.json").size());
+      assertArrayEquals(raw, Files.readAllBytes(config));
+   }
+
+   @Test
+   void oversizedSnapshotDoesNotPublishOrPruneExistingBackups() throws IOException {
+      Path config = Files.writeString(this.configPath("modules.json"), "{}");
+      var manager = this.manager();
+      for (int i = 0; i < ConfigurationBackupManager.MAX_BACKUPS_PER_CONFIG; i++) {
+         manager.createBackup("modules.json");
+      }
+      var before = manager.listBackups("modules.json");
+      Files.write(config, new byte[(int)ConfigurationBackupManager.MAX_CONFIG_BYTES + 1]);
+      assertThrows(IOException.class, () -> manager.backupBeforeSave("modules.json"));
+      assertThrows(IOException.class, () -> manager.createBackup("modules.json"));
+      assertEquals(before, manager.listBackups("modules.json"));
+      try (var entries = Files.list(manager.getBackupDirectory())) {
+         assertEquals(before.size(), entries.count());
+      }
+   }
+
+   @Test
    void rejectsOversizedConfigFiles() throws IOException {
       ConfigurationBackupManager manager = this.manager();
       Files.write(this.configPath("modules.json"), new byte[(int)ConfigurationBackupManager.MAX_CONFIG_BYTES + 1]);

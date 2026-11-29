@@ -27,6 +27,17 @@ class ConfigFileReaderTest {
    }
 
    @Test
+   void rawSnapshotRetainsMalformedBytesAndHonorsTheExactLimit() throws IOException {
+      byte[] bytes = {'"', (byte)0xc3, '"'};
+      Path file = Files.write(temporary.resolve("raw.json"), bytes);
+      assertArrayEquals(bytes, ConfigFileReader.readBytes(file, bytes.length));
+      assertThrows(IOException.class, () -> ConfigFileReader.readBytes(file, bytes.length - 1));
+      assertThrows(IOException.class, () -> ConfigFileReader.readUtf8(file, bytes.length));
+      Path empty = Files.createFile(temporary.resolve("empty.json"));
+      assertArrayEquals(new byte[0], ConfigFileReader.readBytes(empty, 0));
+   }
+
+   @Test
    void rejectsMalformedUtf8InsideAnOtherwiseValidString() throws IOException {
       Path file = Files.write(temporary.resolve("invalid.json"), new byte[]{'"', (byte)0xc3, '"'});
       assertThrows(IOException.class, () -> ConfigFileReader.readUtf8(file, 3));
@@ -54,6 +65,7 @@ class ConfigFileReaderTest {
          return;
       }
       assertThrows(IOException.class, () -> ConfigFileReader.readUtf8(link, 1024));
+      assertThrows(IOException.class, () -> ConfigFileReader.readBytes(link, 1024));
    }
 
    @Test

@@ -24,6 +24,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.nio.file.StandardOpenOption;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -58,42 +60,17 @@ public final class ConfigurationBackupManager {
          return null;
       }
       this.requireSafeConfigParent(source);
-      this.requireRegularFile(source, "Configuration");
-      long size = Files.size(source);
-      if (size > MAX_CONFIG_BYTES) {
-         throw new IOException("Configuration exceeds the backup size limit");
-      }
+      byte[] snapshot = ConfigFileReader.readBytes(source, (int)MAX_CONFIG_BYTES);
 
       List<BackupRecord> existing = this.listBackups(configName);
       if (!existing.isEmpty()) {
          Path latest = this.resolveBackup(configName, existing.getFirst().fileName());
-         if (Files.size(latest) == size && Files.mismatch(source, latest) == -1L) {
+         if (Files.size(latest) == snapshot.length
+            && Arrays.equals(snapshot, ConfigFileReader.readBytes(latest, (int)MAX_CONFIG_BYTES))) {
             return null;
          }
       }
-
-      Path configBackupDirectory = this.ensureBackupDirectory(configName);
-      long timestamp = this.nextTimestampMillis(configName);
-      String fileName = this.configFileName(configName) + "." + String.format(Locale.ROOT, "%013d", timestamp)
-         + "-" + UUID.randomUUID().toString().substring(0, 8) + ".bak";
-      Path target = this.resolveBackup(configName, fileName);
-      Path temporary = Files.createTempFile(configBackupDirectory, ".config-backup-", ".tmp");
-      Throwable primaryFailure = null;
-      try {
-         Files.copy(source, temporary, StandardCopyOption.REPLACE_EXISTING);
-         this.moveAtomically(temporary, target, false);
-      } catch (IOException failure) {
-         primaryFailure = failure;
-         throw failure;
-      } catch (RuntimeException | Error failure) {
-         primaryFailure = failure;
-         throw failure;
-      } finally {
-         cleanupTemporary(temporary, primaryFailure);
-      }
-
-      this.pruneBackups(configName);
-      return this.toRecord(target);
+      return this.publishSnapshot(configName, snapshot);
    }
 
    /** Creates a manual backup even when the current file matches the latest backup. */
@@ -101,12 +78,11 @@ public final class ConfigurationBackupManager {
       Path source = this.resolveConfig(configName);
       this.requireRootDirectory();
       this.requireSafeConfigParent(source);
-      this.requireRegularFile(source, "Configuration");
-      long size = Files.size(source);
-      if (size > MAX_CONFIG_BYTES) {
-         throw new IOException("Configuration exceeds the backup size limit");
-      }
+      byte[] snapshot = ConfigFileReader.readBytes(source, (int)MAX_CONFIG_BYTES);
+      return this.publishSnapshot(configName, snapshot);
+   }
 
+   private BackupRecord publishSnapshot(String configName, byte[] snapshot) throws IOException {
       Path configBackupDirectory = this.ensureBackupDirectory(configName);
       long timestamp = this.nextTimestampMillis(configName);
       String fileName = this.configFileName(configName) + "." + String.format(Locale.ROOT, "%013d", timestamp)
@@ -115,7 +91,7 @@ public final class ConfigurationBackupManager {
       Path temporary = Files.createTempFile(configBackupDirectory, ".config-backup-", ".tmp");
       Throwable primaryFailure = null;
       try {
-         Files.copy(source, temporary, StandardCopyOption.REPLACE_EXISTING);
+         Files.write(temporary, snapshot, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS);
          this.moveAtomically(temporary, target, false);
       } catch (IOException failure) {
          primaryFailure = failure;
