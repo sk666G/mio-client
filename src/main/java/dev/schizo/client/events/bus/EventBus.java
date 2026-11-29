@@ -91,7 +91,9 @@ public class EventBus implements EventDispatcher {
    private List<EventListener> collectListeners(Class<?> listenerClass, Object subscriber) {
       List<EventListener> listeners = new ArrayList<>();
       String moduleName = subscriber instanceof Module module ? module.getName() : null;
-      String ownerName = moduleName == null ? listenerClass.getSimpleName() : moduleName;
+      String ownerName = moduleName == null
+         ? listenerClass.getName()
+         : moduleName + " (" + listenerClass.getName() + ")";
       for (Class<?> type = listenerClass; type != null; type = type.getSuperclass()) {
          for (Method method : type.getDeclaredMethods()) {
             if (method.isAnnotationPresent(EventHandler.class)

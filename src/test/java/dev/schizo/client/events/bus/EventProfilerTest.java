@@ -189,4 +189,30 @@ class EventProfilerTest {
       @EventHandler
       public void onTick(TickEvent event) { this.calls.incrementAndGet(); }
    }
+   @Test
+   void sameSimpleNameListenersKeepDistinctProfilerIdentities() {
+      EventProfiler profiler = new EventProfiler(() -> 0L);
+      EventBus bus = new EventBus(profiler);
+      bus.subscribe(new FirstListener());
+      bus.subscribe(new SecondListener());
+      profiler.start();
+
+      bus.post(new TickEvent());
+
+      List<EventProfiler.CallbackSnapshot> callbacks = profiler.topCallbacks(10);
+      assertEquals(2, callbacks.size());
+      assertTrue(callbacks.stream().anyMatch(row -> row.label().contains("FirstListener")));
+      assertTrue(callbacks.stream().anyMatch(row -> row.label().contains("SecondListener")));
+   }
+
+   private static final class FirstListener {
+      @EventHandler
+      public void onTick(TickEvent event) { }
+   }
+
+   private static final class SecondListener {
+      @EventHandler
+      public void onTick(TickEvent event) { }
+   }
+
 }
