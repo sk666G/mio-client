@@ -235,6 +235,44 @@ class ConfigurationBackupManagerTest {
    }
 
    @Test
+   void bothBackupPathsPreserveRawBytesAndOnlyAutomaticBackupsDeduplicate() throws IOException {
+      var manager = this.manager();
+      Path config = this.configPath("modules.json");
+      byte[] original = new byte[] {'{', (byte)0xC3, '}'};
+      Files.write(config, original);
+      var first = manager.backupBeforeSave("modules.json");
+      assertArrayEquals(original, Files.readAllBytes(manager.getBackupDirectory().resolve(first.fileName())));
+      assertNull(manager.backupBeforeSave("modules.json"));
+      var manual = manager.createBackup("modules.json");
+      assertArrayEquals(original, Files.readAllBytes(manager.getBackupDirectory().resolve(manual.fileName())));
+      byte[] changed = new byte[] {'{', (byte)0xFF, '}'};
+      Files.write(config, changed);
+      var second = manager.backupBeforeSave("modules.json");
+      assertNotNull(second);
+      assertArrayEquals(changed, Files.readAllBytes(manager.getBackupDirectory().resolve(second.fileName())));
+      assertEquals(3, manager.listBackups("modules.json").size());
+   }
+
+   @Test
+   void acceptsExactByteLimitAndRejectsLargerSnapshotsWithoutPublishing() throws IOException {
+      var manager = this.manager();
+      Path config = this.configPath("modules.json");
+      byte[] maximum = new byte[(int)ConfigurationBackupManager.MAX_CONFIG_BYTES];
+      maximum[maximum.length - 1] = 42;
+      Files.write(config, maximum);
+      var first = manager.createBackup("modules.json");
+      assertEquals(maximum.length, first.sizeBytes());
+      assertArrayEquals(maximum, Files.readAllBytes(manager.getBackupDirectory().resolve(first.fileName())));
+      Files.write(config, new byte[] {1}, java.nio.file.StandardOpenOption.APPEND);
+      assertThrows(IOException.class, () -> manager.createBackup("modules.json"));
+      assertThrows(IOException.class, () -> manager.backupBeforeSave("modules.json"));
+      assertEquals(1, manager.listBackups("modules.json").size());
+      try (var entries = Files.list(manager.getBackupDirectory())) {
+         assertFalse(entries.anyMatch(path -> path.getFileName().toString().endsWith(".tmp")));
+      }
+   }
+
+   @Test
    void rejectsOversizedConfigFiles() throws IOException {
       ConfigurationBackupManager manager = this.manager();
       Files.write(this.configPath("modules.json"), new byte[(int)ConfigurationBackupManager.MAX_CONFIG_BYTES + 1]);

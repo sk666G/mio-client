@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -62,41 +63,17 @@ public final class ConfigurationBackupManager {
       }
       this.requireSafeConfigParent(source);
       this.requireRegularFile(source, "Configuration");
-      long size = Files.size(source);
-      if (size > MAX_CONFIG_BYTES) {
-         throw new IOException("Configuration exceeds the backup size limit");
-      }
-
+      byte[] snapshot = readBackupSnapshot(source);
       List<BackupRecord> existing = this.listBackups(configName);
       if (!existing.isEmpty()) {
          Path latest = this.resolveBackup(configName, existing.getFirst().fileName());
-         if (Files.size(latest) == size && Files.mismatch(source, latest) == -1L) {
+         this.requireRegularFile(latest, "Backup");
+         if (Files.size(latest) == snapshot.length
+            && Arrays.equals(snapshot, readBackupSnapshot(latest))) {
             return null;
          }
       }
-
-      Path configBackupDirectory = this.ensureBackupDirectory(configName);
-      long timestamp = this.nextTimestampMillis(configName);
-      String fileName = this.configFileName(configName) + "." + String.format(Locale.ROOT, "%013d", timestamp)
-         + "-" + UUID.randomUUID().toString().substring(0, 8) + ".bak";
-      Path target = this.resolveBackup(configName, fileName);
-      Path temporary = Files.createTempFile(configBackupDirectory, ".config-backup-", ".tmp");
-      Throwable primaryFailure = null;
-      try {
-         Files.copy(source, temporary, StandardCopyOption.REPLACE_EXISTING);
-         this.moveAtomically(temporary, target, false);
-      } catch (IOException failure) {
-         primaryFailure = failure;
-         throw failure;
-      } catch (RuntimeException | Error failure) {
-         primaryFailure = failure;
-         throw failure;
-      } finally {
-         cleanupTemporary(temporary, primaryFailure);
-      }
-
-      this.pruneBackups(configName);
-      return this.toRecord(target);
+      return this.publishSnapshot(configName, snapshot);
    }
 
    /** Creates a manual backup even when the current file matches the latest backup. */
@@ -105,11 +82,26 @@ public final class ConfigurationBackupManager {
       this.requireRootDirectory();
       this.requireSafeConfigParent(source);
       this.requireRegularFile(source, "Configuration");
-      long size = Files.size(source);
-      if (size > MAX_CONFIG_BYTES) {
+      return this.publishSnapshot(configName, readBackupSnapshot(source));
+   }
+
+   // Bound the actual read, not just the file metadata. Preserve invalid JSON and encoding
+   // verbatim: a pre-save backup is recovery evidence, even if it cannot be restored directly.
+   static byte[] readBackupSnapshot(Path source) throws IOException {
+      if (Files.size(source) > MAX_CONFIG_BYTES) {
          throw new IOException("Configuration exceeds the backup size limit");
       }
+      byte[] snapshot;
+      try (InputStream input = Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS)) {
+         snapshot = input.readNBytes((int)MAX_CONFIG_BYTES + 1);
+      }
+      if (snapshot.length > MAX_CONFIG_BYTES) {
+         throw new IOException("Configuration exceeds the backup size limit");
+      }
+      return snapshot;
+   }
 
+   private BackupRecord publishSnapshot(String configName, byte[] snapshot) throws IOException {
       Path configBackupDirectory = this.ensureBackupDirectory(configName);
       long timestamp = this.nextTimestampMillis(configName);
       String fileName = this.configFileName(configName) + "." + String.format(Locale.ROOT, "%013d", timestamp)
@@ -118,7 +110,9 @@ public final class ConfigurationBackupManager {
       Path temporary = Files.createTempFile(configBackupDirectory, ".config-backup-", ".tmp");
       Throwable primaryFailure = null;
       try {
-         Files.copy(source, temporary, StandardCopyOption.REPLACE_EXISTING);
+         Files.write(temporary, snapshot, LinkOption.NOFOLLOW_LINKS);
+         this.requireRootDirectory();
+         this.requireRealBackupDirectory(configName);
          this.moveAtomically(temporary, target, false);
       } catch (IOException failure) {
          primaryFailure = failure;
