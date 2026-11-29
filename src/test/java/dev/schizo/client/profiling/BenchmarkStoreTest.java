@@ -32,6 +32,8 @@ class BenchmarkStoreTest {
    @Test void inconsistentSummaryStatisticsAreRejected() {
       assertThrows(IllegalArgumentException.class, () ->
          new BenchmarkSession(100, 2, 10, 12, 20, 0, List.of(10.0)));
+      assertThrows(IllegalArgumentException.class, () ->
+         new BenchmarkSession(1, 0.00000001, 0.0005, 0.0005, 0.0005, 0, List.of(0.0005)));
    }
 
    @Test void oversizedAndMalformedSummariesAreRejected() throws IOException {

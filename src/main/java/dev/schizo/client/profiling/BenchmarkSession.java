@@ -15,7 +15,7 @@ public record BenchmarkSession(long frames, double seconds, double meanMillis, d
          throw new IllegalArgumentException("Invalid benchmark summary");
       }
       double derivedSeconds = frames * meanMillis / 1_000.0;
-      if (Math.abs(seconds - derivedSeconds) > Math.max(0.000001, seconds * 0.000001)) {
+      if (Math.abs(seconds - derivedSeconds) > Math.max(0.000000000001, seconds * 0.000001)) {
          throw new IllegalArgumentException("Benchmark duration and mean do not agree with the frame count");
       }
       List<Double> copiedTimeline = new ArrayList<>(timeline);
