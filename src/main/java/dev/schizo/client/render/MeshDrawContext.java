@@ -40,7 +40,7 @@ public final class MeshDrawContext {
    }
 
    public static void draw(BufferBuilder builder) {
-      draw(builder.buildOrThrow());
+      draw(MeshBuffer.finishRequiredBatch(builder));
    }
 
    public static MeshBuffer getBuffer() {

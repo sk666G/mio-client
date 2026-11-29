@@ -69,10 +69,19 @@ public class MeshBuffer implements VertexConsumer {
    }
 
    private static MeshData finishBatch(BufferBuilder batch, ByteBufferBuilder storage) {
+      return finishBatch(batch, storage, false);
+   }
+
+   /** Direct builders retain the strict empty-batch contract of buildOrThrow. */
+   static MeshData finishRequiredBatch(BufferBuilder batch) {
+      return finishBatch(batch, batch.buffer, true);
+   }
+
+   private static MeshData finishBatch(BufferBuilder batch, ByteBufferBuilder storage, boolean required) {
       try {
-         return batch.build();
+         return required ? batch.buildOrThrow() : batch.build();
       } catch (RuntimeException | Error failure) {
-         discardUnpublishedBytes(storage);
+         RenderFailureCleanup.suppress(failure, () -> discardUnpublishedBytes(storage));
          throw failure;
       }
    }
