@@ -71,6 +71,9 @@ final class HudLayoutHistory<T> {
 
    private T move(Deque<T> source, Deque<T> destination, T currentState, Consumer<T> restore) {
       this.requireNotRestoring();
+      if (this.hasPendingEdit()) {
+         throw new IllegalStateException("Finish or cancel the pending HUD edit before restoring history");
+      }
       T target = source.peekLast();
       if (target == null) return null;
       Objects.requireNonNull(currentState, "currentState");

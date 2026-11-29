@@ -164,7 +164,9 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
 
    /** Exports only widget placement and scale; module settings remain in the normal client config. */
    public JsonObject exportLayoutPreset() {
-      this.finishLayoutEdit();
+      // Export committed geometry rather than ending history while a pointer
+      // still owns a mutable drag or resize.
+      this.cancelPendingLayoutGesture();
       LayoutSnapshot snapshot = this.captureLayout();
       JsonObject layout = new JsonObject();
       layout.addProperty("version", HudLayoutStore.CURRENT_SCHEMA_VERSION);
@@ -246,6 +248,9 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          ));
       }
 
+      // The replacement has been prepared. Retire any previous gesture before
+      // capturing its rollback baseline or recording a new history entry.
+      this.cancelPendingLayoutGesture();
       // Retain widgets introduced after a layout was saved instead of silently removing them.
       LayoutSnapshot current = this.captureLayout();
       for (WidgetLayoutState currentState : current.widgets()) {
@@ -365,9 +370,8 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
 
    private boolean cancelPendingLayoutGesture() {
       peerGuideX=peerGuideY=null;
-      if (!this.layoutHistory.hasPendingEdit()) {
-         return false;
-      }
+      boolean hadGesture = this.layoutHistory.hasPendingEdit() || this.draggedWidget != null
+         || this.resizedWidget != null || this.groupDrag != null;
 
       if (this.draggedWidget != null) {
          this.draggedWidget.setSelected(false);
@@ -378,7 +382,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       this.groupDrag = null;
       this.groupDragMoved = false;
       this.cancelLayoutEdit();
-      return true;
+      return hadGesture;
    }
 
    private void undoLayoutEdit() {
@@ -858,9 +862,9 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
 
    public void removeWidget(HudWidgetRenderer widget) {
       this.selection.remove(widget);
-      if (this.draggedWidget == widget || this.resizedWidget == widget || this.groupDrag != null && this.groupDrag.targets().contains(widget)) {
-         this.cancelPendingLayoutGesture();
-      }
+      // A pending snapshot contains every widget, not just the gesture targets.
+      // Retire it before removal so later cancellation cannot reinsert this widget.
+      this.cancelPendingLayoutGesture();
       for (HudAnchorGroup group : this.getAnchorGroups()) {
          if (group.getWidgets()
             .remove(widget)) {
@@ -885,6 +889,11 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    public boolean keyPressed(KeyEvent event) {
       if (this.pressedToolbarAction != null) {
          if (event.key() == GLFW.GLFW_KEY_ESCAPE) this.pressedToolbarAction = HudToolbar.Action.BACKGROUND;
+         return true;
+      }
+      if (event.key() == GLFW.GLFW_KEY_ESCAPE
+         && (this.draggedWidget != null || this.resizedWidget != null || this.groupDrag != null)) {
+         this.cancelPendingLayoutGesture();
          return true;
       }
       if (this.focusedSetting() != null) {
@@ -912,10 +921,6 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
             return true;
          }
 
-         if (this.groupDrag != null && event.key() == GLFW.GLFW_KEY_ESCAPE) {
-            this.cancelPendingLayoutGesture();
-            return true;
-         }
          if (this.draggedWidget != null || this.resizedWidget != null || this.groupDrag != null) {
             return super.keyPressed(event);
          }

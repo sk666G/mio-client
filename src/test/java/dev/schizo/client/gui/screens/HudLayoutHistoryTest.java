@@ -72,6 +72,24 @@ class HudLayoutHistoryTest {
    }
 
    @Test
+   void historyRestorationCannotConsumeAnUnfinishedGesture() {
+      var history = new HudLayoutHistory<String>(10);
+      history.record("original");
+      history.undo("edited", ignored -> {});
+      history.beginEdit("original");
+      var live = new java.util.concurrent.atomic.AtomicReference<>("drag-preview");
+      assertThrows(IllegalStateException.class, () -> history.undo(live.get(), live::set));
+      assertThrows(IllegalStateException.class, () -> history.redo(live.get(), live::set));
+      assertEquals("drag-preview", live.get());
+      assertTrue(history.hasPendingEdit());
+      assertTrue(history.canRedo());
+      live.set(history.cancelEdit());
+      assertEquals("original", live.get());
+      assertEquals("edited", history.redo(live.get(), live::set));
+      assertEquals("edited", live.get());
+   }
+
+   @Test
    void failedUndoRollsBackLiveStateAndPreservesBothHistoryBranches() {
       var history = new HudLayoutHistory<String>(10);
       history.record("original");
