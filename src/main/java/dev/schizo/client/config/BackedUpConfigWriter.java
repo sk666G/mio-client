@@ -2,6 +2,7 @@ package dev.schizo.client.config;
 
 import dev.schizo.client.utils.FileUtils;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Objects;
 
@@ -23,6 +24,11 @@ public final class BackedUpConfigWriter {
       Objects.requireNonNull(target, "target");
       Objects.requireNonNull(serializedJson, "serializedJson");
       Objects.requireNonNull(backup, "backup");
+
+      long maxBytes = ConfigurationBackupManager.MAX_CONFIG_BYTES;
+      if (serializedJson.length() > maxBytes || serializedJson.getBytes(StandardCharsets.UTF_8).length > maxBytes) {
+         throw new IOException("Configuration exceeds the " + maxBytes + "-byte read limit");
+      }
 
       try {
          backup.run();

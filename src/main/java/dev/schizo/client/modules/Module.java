@@ -107,6 +107,9 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
       } catch (RuntimeException | Error notificationFailure) {
          lifecycleFailure = notificationFailure;
       }
+      if (lifecycleFailure == null && !this.enabled) {
+         return;
+      }
       boolean toggleHookStarted = false;
       try {
          toggleHookStarted = true;
@@ -120,7 +123,7 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
       }
 
       boolean enableHookStarted = false;
-      if (lifecycleFailure == null) {
+      if (lifecycleFailure == null && this.enabled) {
          try {
             enableHookStarted = true;
             this.onEnable();

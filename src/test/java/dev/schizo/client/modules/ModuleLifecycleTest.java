@@ -15,6 +15,20 @@ import org.junit.jupiter.api.Test;
 
 class ModuleLifecycleTest {
    @Test
+   void selfDisableDuringToggleDoesNotRunEnableHookAfterCleanup() {
+      TestModule module = new TestModule();
+      module.disableOnToggle = true;
+
+      module.enable();
+
+      assertFalse(module.isToggled());
+      assertEquals(0, module.enableCalls.get());
+      assertEquals(1, module.disableCalls.get());
+      ClientAccess.eventBus.post(new ProbeEvent());
+      assertEquals(0, module.eventCalls.get());
+   }
+
+   @Test
    void failedEnableRollsBackSubscriptionAndRunsCleanup() {
       TestModule module = new TestModule();
       module.failEnable = true;
@@ -194,6 +208,7 @@ class ModuleLifecycleTest {
       private boolean failToggle;
       private boolean failEnable;
       private boolean failDisable;
+      private boolean disableOnToggle;
       private boolean requestInputOnEnable;
       private boolean lastToggleState;
       private boolean toggledDuringDisable;
@@ -206,6 +221,9 @@ class ModuleLifecycleTest {
       public void onToggle() {
          this.toggleCalls.incrementAndGet();
          this.lastToggleState = this.isToggled();
+         if (this.disableOnToggle && this.isToggled()) {
+            this.disable();
+         }
          if (this.failToggle) {
             throw new IllegalStateException("toggle failure");
          }

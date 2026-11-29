@@ -14,6 +14,19 @@ class BackedUpConfigWriterTest {
    Path directory;
 
    @Test
+   void oversizedUtf8OutputPreservesConfigurationWithoutStartingBackup() throws Exception {
+      Path target = Files.writeString(this.directory.resolve("modules.json"), "{}");
+      String oversized = "{\"text\":\"" + "é".repeat((int)ConfigurationBackupManager.MAX_CONFIG_BYTES / 2) + "\"}";
+      AtomicInteger backups = new AtomicInteger();
+
+      assertThrows(IOException.class, () ->
+         BackedUpConfigWriter.writeAfterBackup(target, oversized, backups::incrementAndGet));
+
+      assertEquals(0, backups.get());
+      assertEquals("{}", Files.readString(target));
+   }
+
+   @Test
    void failedBackupPreservesExistingConfiguration() throws Exception {
       Path target = Files.writeString(this.directory.resolve("modules.json"), "{\"original\":true}");
 
