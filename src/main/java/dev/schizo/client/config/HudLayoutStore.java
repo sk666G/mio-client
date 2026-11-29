@@ -183,7 +183,8 @@ public final class HudLayoutStore {
          throw new IOException("HUD layout widget is missing a valid " + key + " value");
       }
       String text = value.getAsString();
-      if (text.isBlank() || text.length() > 128) {
+      if (text.isBlank() || text.length() > 128
+         || !java.nio.charset.StandardCharsets.UTF_8.newEncoder().canEncode(text)) {
          throw new IOException("HUD layout widget contains an invalid " + key + " value");
       }
       return text;

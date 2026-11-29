@@ -162,8 +162,39 @@ class HudLayoutStoreTest {
       layout.getAsJsonArray("widgets").get(0).getAsJsonObject()
          .addProperty("module", "Métriques / 測定 / \uD83D\uDE80");
       store.save("unicode", layout);
-      assertEquals(layout, store.load("unicode"));
+      JsonObject loaded = store.load("unicode");
+      assertEquals("Métriques / 測定 / \uD83D\uDE80",
+         loaded.getAsJsonArray("widgets").get(0).getAsJsonObject().get("module").getAsString());
+      // Compare persisted JSON rather than Float versus parsed-number representations.
+      assertEquals(new Gson().toJson(layout), new Gson().toJson(loaded));
    }
+
+   @Test
+   void rejectsUnpairedSurrogatesInEscapedJsonWithoutChangingSource() throws IOException {
+      HudLayoutStore store = new HudLayoutStore(this.temporaryDirectory.resolve("hud-layouts"));
+      store.save("escaped", this.layoutWithWidget());
+      Path path = store.getDirectory().resolve("escaped.json");
+      String invalid = Files.readString(path).replace("Metrics", "\\uD800");
+      Files.writeString(path, invalid);
+
+      assertThrows(IOException.class, () -> store.load("escaped"));
+      assertEquals(invalid, Files.readString(path));
+   }
+
+   @Test
+   void rejectsUnpairedSurrogateOnSaveWithoutReplacingValidLayout() throws IOException {
+      HudLayoutStore store = new HudLayoutStore(this.temporaryDirectory.resolve("hud-layouts"));
+      JsonObject layout = this.layoutWithWidget();
+      store.save("valid", layout);
+      Path path = store.getDirectory().resolve("valid.json");
+      byte[] previous = Files.readAllBytes(path);
+      layout.getAsJsonArray("widgets").get(0).getAsJsonObject()
+         .addProperty("module", String.valueOf((char) 0xDC00));
+
+      assertThrows(IOException.class, () -> store.save("valid", layout));
+      assertArrayEquals(previous, Files.readAllBytes(path));
+   }
+
    @Test
    void repeatedExtensionCannotCreateAnUnlistedLayout() throws IOException {
       HudLayoutStore store = new HudLayoutStore(this.temporaryDirectory.resolve("hud-layouts"));
