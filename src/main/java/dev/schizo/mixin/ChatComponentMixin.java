@@ -21,6 +21,7 @@ import dev.schizo.client.access.ChatLineAccess;
 import dev.schizo.client.access.VisibleChatLinesAccess;
 import dev.schizo.client.utils.chat.ChatUtils;
 import dev.schizo.client.render.FontActiveTextCollector;
+import dev.schizo.client.render.FontRenderer;
 import dev.schizo.client.managers.CommandRegistry;
 import dev.schizo.client.modules.client.FontsModule;
 import dev.schizo.client.commands.PanicCommand;
@@ -122,7 +123,7 @@ public abstract class ChatComponentMixin implements ClientAccess, VisibleChatLin
    private static boolean queueCustomChatBackground(
       ChatGraphicsAccess graphicsAccess, int left, int top, int right, int bottom, int color
    ) {
-      if (MixinModuleRegistry.clientFonts.isToggled()
+      if (FontRenderer.INSTANCE.isCustomRendererAvailable()
          && MixinModuleRegistry.clientFonts.chatSetting.getValue()) {
          Matrix3x2fStack poses = switch (graphicsAccess) {
             case DrawingFocusedGraphicsAccess focusedGraphics -> focusedGraphics.graphics.pose();
@@ -239,7 +240,7 @@ public abstract class ChatComponentMixin implements ClientAccess, VisibleChatLin
    private void enableCustomChatText(
       GuiGraphics graphics, Font font, int ignoredRenderInt1, int ignoredRenderInt2, int ignoredRenderInt3, boolean ignoredRenderFlag1, boolean ignoredRenderFlag2, CallbackInfo callback
    ) {
-      FontActiveTextCollector.customChatTextEnabled = MixinModuleRegistry.clientFonts.isToggled()
+      FontActiveTextCollector.customChatTextEnabled = FontRenderer.INSTANCE.isCustomRendererAvailable()
          && MixinModuleRegistry.clientFonts.chatSetting.getValue();
    }
 

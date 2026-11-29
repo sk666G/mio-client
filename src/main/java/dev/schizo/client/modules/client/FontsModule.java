@@ -22,7 +22,7 @@ import dev.schizo.client.events.EventHandler;
 import dev.schizo.client.render.GuiDrawUtils;
 import dev.schizo.client.render.GuiProjectionUtils;
 import dev.schizo.client.render.FontRenderer;
-import dev.schizo.client.render.AtlasTextRenderer;
+import dev.schizo.client.render.FontReloadAttempts;
 import dev.schizo.client.render.FontLanguage;
 import dev.schizo.client.modules.Module;
 import dev.schizo.client.modules.ModuleCategory;
@@ -154,12 +154,13 @@ public class FontsModule extends Module {
       Window window = minecraft.getWindow();
       long windowHandle = (long)(window.handle());
       if (INSTANCE.isToggled() && GLFW.glfwGetMouseButton(windowHandle, 0) != 1) {
-         if (reloadRequested.getAndSet(false)) {
-            if (FontRenderer.INSTANCE.reloadIfNeeded()) {
+         boolean explicitRequest = reloadRequested.getAndSet(false);
+         if (explicitRequest || !FontRenderer.INSTANCE.isCustomRendererAvailable()) {
+            FontReloadAttempts.Result result = FontRenderer.INSTANCE.processReload(explicitRequest);
+            if (result == FontReloadAttempts.Result.READY) {
                reloadCooldownTicks = 3;
-            } else {
-               // Never submit pending geometry from the tick's render state.
-               // A later tick may replace the atlas after the frame drains it.
+            } else if (result == FontReloadAttempts.Result.DEFERRED && explicitRequest) {
+               // Preserve the request; never submit pending geometry from a tick.
                reloadRequested.set(true);
             }
          }
@@ -265,8 +266,7 @@ public class FontsModule extends Module {
 
          try {
             poseStack.scale(chatScale, chatScale, 1.0F);
-            AtlasTextRenderer renderer=FontRenderer.INSTANCE.getRenderer();
-            renderer.draw(poseStack,this.text,this.x/chatScale,this.y/chatScale,this.color,this.shadow);
+            FontRenderer.INSTANCE.drawQueuedChat(poseStack,this.text,this.x/chatScale,this.y/chatScale,this.color,this.shadow);
          } finally {
             poseStack.popPose();
          }
