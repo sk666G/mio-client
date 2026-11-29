@@ -17,13 +17,6 @@ import com.mojang.blaze3d.opengl.GlTexture;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormat.Mode;
-import net.minecraft.client.renderer.rendertype.RenderType;
 import org.joml.Matrix4fStack;
 import org.lwjgl.glfw.GLFW;
 
@@ -56,23 +49,7 @@ public class RenderTargetShaderStage implements ClientAccess, ShaderStage {
    }
 
    protected void drawFullscreenQuad() {
-      Tesselator capturedTesselator = Tesselator.getInstance();
-      VertexFormat vertexFormat = DefaultVertexFormat.POSITION;
-      Mode quadMode = Mode.QUADS;
-
-      BufferBuilder vertices = capturedTesselator.begin(quadMode, vertexFormat);
-
-      vertices.addVertex(-1.0F, -1.0F, 0.0F);
-
-      vertices.addVertex(-1.0F, 1.0F, 0.0F);
-
-      vertices.addVertex(1.0F, 1.0F, 0.0F);
-
-      vertices.addVertex(1.0F, -1.0F, 0.0F);
-      RenderType renderType = ClientRenderTypes.entityShader();
-      MeshData mesh = vertices.buildOrThrow();
-
-      MeshDrawContext.draw(renderType, mesh);
+      MeshDrawContext.drawFullscreenQuad(ClientRenderTypes.entityShader());
    }
 
    public RenderTargetShaderStage(String vertexResource, String fragmentResource, RenderTarget outputTarget) {
