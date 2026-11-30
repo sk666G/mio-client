@@ -7,17 +7,7 @@ final class ModuleRowText {
    private ModuleRowText() {}
 
    static String fit(String text, float width, ToDoubleFunction<String> measure) {
-      if (width <= 0) return "";
-      if (measure.applyAsDouble(text) <= width) return text;
-      String suffix = "...";
-      if (measure.applyAsDouble(suffix) > width) return "";
-      int end = text.length();
-      while (end > 0) {
-         end = text.offsetByCodePoints(end, -1);
-         String candidate = text.substring(0, end) + suffix;
-         if (measure.applyAsDouble(candidate) <= width) return candidate;
-      }
-      return suffix;
+      return MeasuredControlText.fit(text, width, measure);
    }
 
    static float labelWidth(float rowWidth, boolean favorite, boolean expand) {
