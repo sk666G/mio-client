@@ -64,9 +64,9 @@ public class ClientScreen extends Screen implements ClientAccess {
    }
    private static final long TRANSITION_DURATION_NANOS = 180_000_000L;
    private static final int MAX_SEASONAL_PARTICLES = 12;
-   private static final int PANEL_START_X = 10;
-   private static final int PANEL_START_Y = 5;
-   private static final int PANEL_GAP = 3;
+   protected static final int PANEL_START_X = 10;
+   protected static final int PANEL_START_Y = 5;
+   protected static final int PANEL_GAP = 3;
    private static final float TOOLTIP_BACKGROUND_DEPTH = 500.0F;
    private static final float TOOLTIP_PAD = 5.0F;
    private static final Color TOOLTIP_SURFACE = new Color(18, 18, 21, 248);
