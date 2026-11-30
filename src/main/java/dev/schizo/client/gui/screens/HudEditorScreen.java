@@ -588,7 +588,8 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
             this.cancelPendingLayoutGesture();
             return true;
          }
-         if (!this.updateSingleDrag(event.x(), event.y()) || !this.singleDragMoved) {
+         if (!HudWidgetDrag.hasMoved(this.dragStartX, this.dragStartY, event.x(), event.y())
+            || !this.updateSingleDrag(event.x(), event.y()) || !this.singleDragMoved) {
             this.cancelPendingLayoutGesture();
             return true;
          }
@@ -1108,8 +1109,9 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
                sy=peerGuideY==null?y:peerGuideY.match().position();
             }
             var snapped=new HudGroupMove.Delta(sx-envelope.x(),sy-envelope.y());
-            if(HudGroupMove.fits(currentExtents,width,height,snapped)) delta=snapped;
-            else peerGuideX=peerGuideY=null;
+            delta=dev.schizo.client.render.HudGroupDrag.acceptSnap(currentExtents,width,height,delta,snapped);
+            if(delta.x()!=snapped.x()) peerGuideX=null;
+            if(delta.y()!=snapped.y()) peerGuideY=null;
          }
       }
       if(!HudGroupMove.fits(currentExtents,width,height,delta)) {
