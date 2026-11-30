@@ -813,11 +813,9 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       GamePanel gamePanel = new GamePanel();
       this.panels.add(gamePanel);
       if (this.positionsInitialized) {
-         int x = 10;
-         for (Panel panel : this.panels) if (panel != gamePanel) x += panel.getWidth() + 3;
-         gamePanel.setX(Math.min(x, (int)this.positionSpanX(gamePanel)));
-         gamePanel.setY(5);
-         this.restoreFloatingPosition(gamePanel);
+         int x = PANEL_START_X;
+         for (Panel panel : this.panels) if (panel != gamePanel) x += panel.getWidth() + PANEL_GAP;
+         this.restoreFloatingPosition(gamePanel, x, this.defaultRowWidth());
       }
    }
 
