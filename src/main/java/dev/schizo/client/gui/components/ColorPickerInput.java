@@ -1,0 +1,36 @@
+package dev.schizo.client.gui.components;
+
+import java.awt.Color;
+import java.util.Locale;
+
+/** Exact stored-color editing; eight-digit strings use the existing ARGB convention. */
+final class ColorPickerInput {
+   private ColorPickerInput() {}
+
+   static float fraction(double pointer, int start, int size) {
+      if (!Double.isFinite(pointer) || size <= 0) return Float.NaN;
+      return (float)Math.max(0, Math.min(1, (pointer - start) / Math.max(1, size - 1)));
+   }
+
+   static Color parse(String text, int currentAlpha, boolean opaque) {
+      if (text == null) return null;
+      String hex = text.strip();
+      if (hex.startsWith("#")) hex = hex.substring(1);
+      if (hex.length() == 3) {
+         hex = "" + hex.charAt(0) + hex.charAt(0) + hex.charAt(1) + hex.charAt(1) + hex.charAt(2) + hex.charAt(2);
+      }
+      if (hex.length() != 6 && hex.length() != 8) return null;
+      for (int i = 0; i < hex.length(); i++) {
+         char c = hex.charAt(i);
+         if (!(c >= '0' && c <= '9' || c >= 'A' && c <= 'F' || c >= 'a' && c <= 'f')) return null;
+      }
+      long bits = Long.parseLong(hex, 16);
+      int alpha = opaque ? 255 : hex.length() == 8 ? (int)(bits >>> 24) : Math.clamp(currentAlpha, 0, 255);
+      return new Color((int)(bits >> 16) & 255, (int)(bits >> 8) & 255, (int)bits & 255, alpha);
+   }
+
+   static String format(Color color, boolean opaque) {
+      return String.format(Locale.ROOT, opaque ? "#%06X" : "#%08X",
+         opaque ? color.getRGB() & 0xFFFFFF : color.getRGB());
+   }
+}
