@@ -47,8 +47,40 @@ class FloatingBarCacheTest {
 
    @Test void smallestFallbackKeepsCompleteUnicodeCodePoint() {
       var cache = new FloatingBarCache();
-      var labels = cache.labels(2, null, new String[]{"Long"}, new String[]{"😀A"}, String::length);
+      var labels = cache.labels(4, null, new String[]{"Long"}, new String[]{"😀A"}, String::length);
       assertEquals("😀", labels[0].text());
       assertEquals(2F, labels[0].width());
+   }
+
+   @Test void finalGlyphCannotOverflowEvenAtExtremeFontWidths() {
+      var cache = new FloatingBarCache();
+      var labels = cache.labels(10, null, new String[]{"Performance"}, new String[]{"P"}, text -> text.length() * 20);
+      assertEquals(new FloatingBarCache.Label("", 0), labels[0]);
+      assertEquals(new FloatingBarCache.Label("", 0),
+         cache.labels(10, null, new String[]{"HUD"}, new String[]{"H"}, text -> Double.NaN)[0]);
+   }
+
+   @Test void searchHintSelectsOnlyCompleteFittingText() {
+      assertEquals("Search [Ctrl+F]  |  Navigate [Tab]", FloatingBarCache.searchHint(40, String::length));
+      assertEquals("Search  [Ctrl+F]", FloatingBarCache.searchHint(16, String::length));
+      assertEquals("Search", FloatingBarCache.searchHint(6, String::length));
+      assertEquals("", FloatingBarCache.searchHint(5, String::length));
+      assertEquals("", FloatingBarCache.searchHint(Float.NaN, String::length));
+   }
+
+   @Test void labelsNeverExceedButtonWidthAcrossViewportAndFontMatrix() {
+      var cache = new FloatingBarCache();
+      String[] full = {"HUD", "Performance", "Profiles", "Health", "Themes", "Quick access"};
+      String[] abbreviated = {"HUD", "Perf", "Prof", "Health", "Theme", "Quick"};
+      for (int viewport : new int[]{80, 120, 240, 320, 480, 854, 1920, 3840}) {
+         var bar = cache.geometry(viewport, 250);
+         for (int glyphWidth : new int[]{3, 5, 8, 12, 24, 48}) {
+            var labels = cache.labels(bar.toolWidth(), null, full, abbreviated,
+               value -> value.codePointCount(0, value.length()) * glyphWidth);
+            for (var label : labels) {
+               assertTrue(label.width() <= Math.max(0, bar.toolWidth() - 2));
+            }
+         }
+      }
    }
 }
