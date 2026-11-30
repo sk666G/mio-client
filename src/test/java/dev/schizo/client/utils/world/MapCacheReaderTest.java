@@ -58,4 +58,24 @@ class MapCacheReaderTest {
       assertTrue(failure.getMessage().contains("Duplicate map name"));
       assertArrayEquals(original, Files.readAllBytes(path));
    }
+
+   @Test
+   void validatesMapScaleBeforeDecodingAndPreservesTheInput() throws IOException {
+      Path path = directory.resolve("scale.data");
+      for (int scale : new int[]{-1, 0, 4, 5}) {
+         try (var output = new DataOutputStream(new DeflaterOutputStream(Files.newOutputStream(path)))) {
+            output.writeInt(1);
+            output.writeUTF("map");
+            output.writeByte(scale);
+            output.write(new byte[16384]);
+         }
+         byte[] original = Files.readAllBytes(path);
+         if (scale < 0 || scale > 4) {
+            assertThrows(IOException.class, () -> MapCacheReader.read(path, (value, colors) -> fail("Unexpected decode")));
+         } else {
+            assertEquals(scale, MapCacheReader.read(path, (value, colors) -> value).get("map").intValue());
+         }
+         assertArrayEquals(original, Files.readAllBytes(path));
+      }
+   }
 }

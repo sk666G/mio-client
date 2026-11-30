@@ -37,6 +37,9 @@ final class MapCacheReader {
                throw new IOException("Duplicate map name in cache at record " + i);
             }
             byte scale = input.readByte();
+            if (scale < 0 || scale > net.minecraft.world.level.saveddata.maps.MapItemSavedData.MAX_SCALE) {
+               throw new IOException("Invalid map scale at record " + i + ": " + scale);
+            }
             byte[] colors = new byte[COLOR_BYTES];
             input.readFully(colors);
             entries.put(name, decoder.decode(scale, colors));
