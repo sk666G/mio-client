@@ -47,6 +47,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    private final FloatAnimation topScrollFadeAnimation = new FloatAnimation();
    private final FloatAnimation bottomScrollFadeAnimation = new FloatAnimation();
    private final FloatAnimation headerAlphaAnimation = new FloatAnimation();
+   private final FloatAnimation headerHoverAnimation = new FloatAnimation();
    private final String name;
    protected final int baseWidth;
    public int dragOffsetX;
@@ -385,6 +386,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          );
       UIModule.StyleChoice style = this.getUiModule().styleSetting.getValue();
       boolean schizoStyle = this.isDocked() || style == UIModule.StyleChoice.SCHIZO;
+      boolean refined = !this.isDocked() && this instanceof ModuleCategoryPanel && schizoStyle;
       Color headerSurface = schizoStyle
          ? this.getUiModule().buttonSetting.getValue()
          : uiColor;
@@ -399,7 +401,22 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          this.y + this.getHeaderHeight() + headerVerticalOffset,
          this.applyHeaderAlpha(headerSurface)
       );
-      if (schizoStyle) {
+      if (refined) {
+         this.headerHoverAnimation.setTarget(this.isMouseOverHeader(mouseX, mouseY) || this.dragging,
+            Math.max(1L, Math.round(120.0F / this.getUiModule().getAnimationSpeed())));
+         float hover = this.headerHoverAnimation.getValue();
+         if (hover > 0) GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + this.getWidth(),
+            this.y + this.getHeaderHeight(), ColorUtils.withAlpha(uiColor, Math.round(24 * hover)));
+         GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + this.getWidth(), this.y + 1,
+            this.applyHeaderAlpha(uiColor));
+         GuiDrawUtils.fillRect(poseStack, this.x + 5, this.y + this.getHeaderHeight() - 1,
+            this.x + this.getWidth() - 5, this.y + this.getHeaderHeight(), ColorUtils.withAlpha(uiColor, 90));
+         float cx = this.x + this.getWidth() - 9, cy = this.y + this.getHeaderHeight() / 2.0F;
+         GuiDrawUtils.fillRect(poseStack, cx - 3, cy - 0.5F, cx + 3, cy + 0.5F, this.applyHeaderAlpha(Color.WHITE));
+         float vertical = 3.0F * (1.0F - expansionValue);
+         if (vertical > 0.01F) GuiDrawUtils.fillRect(poseStack, cx - 0.5F, cy - vertical,
+            cx + 0.5F, cy + vertical, this.applyHeaderAlpha(Color.WHITE));
+      } else if (schizoStyle) {
          Color railColor = this.applyHeaderAlpha(uiColor);
          GuiDrawUtils.fillRect(
             poseStack,
@@ -427,7 +444,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
             + this.getHeaderHeight() / 2.0F
             - FontRenderer.INSTANCE.getHeight() / 2.0F
             + headerVerticalOffset,
-         this.applyHeaderAlpha(this.isDocked() ? Color.WHITE : schizoStyle ? uiColor : Color.white)
+         this.applyHeaderAlpha(this.isDocked() || refined ? Color.WHITE : schizoStyle ? uiColor : Color.white)
       );
       if (expansionValue != 0.0F) {
          GuiDrawUtils.flush();
