@@ -25,7 +25,7 @@ public final class BooleanSetting extends Setting<Boolean> {
 
    @Override
    public void fromJson(JsonElement json) {
-      this.setValue(json.getAsBoolean());
+      this.setValue(JsonBoolean.read(json));
    }
 
    @Override

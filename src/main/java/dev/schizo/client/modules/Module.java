@@ -23,6 +23,7 @@ import dev.schizo.client.managers.AliasRegistry;
 import dev.schizo.client.utils.inventory.RegistryContainer;
 import dev.schizo.client.events.ModuleToggleEvent;
 import dev.schizo.client.settings.JsonConfigurable;
+import dev.schizo.client.settings.JsonBoolean;
 import dev.schizo.client.settings.Setting;
 
 import com.google.gson.JsonElement;
@@ -309,7 +310,7 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
       }
       if (moduleJson.has("drawn")) {
          try {
-            this.setDrawn(moduleJson.get("drawn").getAsBoolean());
+            this.setDrawn(JsonBoolean.read(moduleJson.get("drawn")));
          } catch (RuntimeException invalidDrawn) {
             this.recordConfigIssue("drawn", invalidDrawn);
          }
@@ -332,7 +333,7 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
       if (moduleJson.has("mouse")) {
          try {
             Function<Keybind, Keybind> mouseModifier =
-               keybind -> keybind.withMouse(moduleJson.get("mouse").getAsBoolean());
+               keybind -> keybind.withMouse(JsonBoolean.read(moduleJson.get("mouse")));
             this.modifyKeybind(mouseModifier);
          } catch (RuntimeException invalidMouseBinding) {
             this.recordConfigIssue("mouse", invalidMouseBinding);
@@ -340,7 +341,7 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
       }
       if (moduleJson.has("enabled") && !this.ignoreEnabledState) {
          try {
-            this.setToggled(moduleJson.get("enabled").getAsBoolean());
+            this.setToggled(JsonBoolean.read(moduleJson.get("enabled")));
          } catch (RuntimeException invalidEnabledState) {
             this.recordConfigIssue("enabled", invalidEnabledState);
          }
