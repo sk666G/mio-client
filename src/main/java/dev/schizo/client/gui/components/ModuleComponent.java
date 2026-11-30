@@ -90,7 +90,14 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
 
    @Override
    public int getHeight() {
-      return (int)this.animatedHeight;
+      return Math.max(this.getBaseHeight(), (int)this.animatedHeight);
+   }
+
+   /** Commit row geometry before a density/style reflow, without replaying stale heights. */
+   public void synchronizeLayoutHeight() {
+      int target = this.calculateTargetHeight();
+      this.heightAnimation.setValue(target);
+      this.animatedHeight = target;
    }
 
    public void setOpen(boolean open) {
