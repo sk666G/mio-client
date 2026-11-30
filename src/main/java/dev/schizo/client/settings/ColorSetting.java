@@ -150,6 +150,11 @@ public final class ColorSetting extends Setting<Color> {
       );
    }
 
+   /** Configured color before sync or rainbow presentation is applied. */
+   public Color getStoredColor() {
+      return super.getValue();
+   }
+
    public Color getColor() {
       Color color = super.getValue();
       if (this.synced) {
