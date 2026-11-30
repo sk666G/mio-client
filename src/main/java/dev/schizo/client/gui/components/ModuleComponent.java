@@ -80,6 +80,15 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
    }
 
    @Override
+   public int getBaseHeight() {
+      var ui = this.getUiModule();
+      boolean compact = this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel
+         && !this.panel.isDocked() && ui.compactSetting.getValue();
+      return dev.schizo.client.gui.FloatingPanelDensity.rowHeight(
+         ui.styleSetting.getValue().getHeightPadding(), FontRenderer.INSTANCE.getHeight(), compact);
+   }
+
+   @Override
    public int getHeight() {
       return (int)this.animatedHeight;
    }
