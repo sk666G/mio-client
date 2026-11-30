@@ -191,6 +191,33 @@ class HudLayoutHistoryTest {
    }
 
    @Test
+   void cannotOpenDetachedDraftUntilGestureHasEnded() {
+      var history = new HudLayoutHistory<String>(10);
+      Object previous = history.beginDraft();
+      history.beginEdit("original");
+      assertThrows(IllegalStateException.class, history::beginDraft);
+      assertThrows(IllegalStateException.class, () -> new HudLayoutPreview<>("original", "preview", history));
+      assertTrue(history.hasPendingEdit());
+      assertEquals("original", history.cancelEdit());
+      assertFalse(history.ownsDraft(previous));
+      assertFalse(history.canUndo());
+      assertTrue(history.ownsDraft(history.beginDraft()));
+   }
+
+   @Test
+   void rejectedDraftDuringNoOpGestureDoesNotConsumeRedo() {
+      var history = new HudLayoutHistory<String>(10);
+      history.record("original");
+      history.undo("edited", ignored -> {});
+      history.beginEdit("original");
+      assertThrows(IllegalStateException.class, history::beginDraft);
+      history.finishEdit("original");
+      assertTrue(history.canRedo());
+      assertEquals("edited", history.redo("original", ignored -> {}));
+      assertTrue(history.ownsDraft(history.beginDraft()));
+   }
+
+   @Test
    void rejectsAnInvalidCapacity() {
       assertThrows(IllegalArgumentException.class, () -> new HudLayoutHistory<>(0));
    }
