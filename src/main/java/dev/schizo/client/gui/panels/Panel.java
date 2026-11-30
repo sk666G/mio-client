@@ -98,12 +98,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       }
 
       int heightLimit = this.getHeightLimit();
-      this.contentHeight = this.expansionAnimation
-               .getValue()
-            == 0.0F
-         ? this.getHeaderHeight()
-            + 1
-         : nextYOffset - animatedScrollOffset;
+      this.contentHeight = nextYOffset - animatedScrollOffset;
       if (this.heightLimitDisabled && !this.isDocked()) {
          this.height = this.contentHeight;
       } else {
@@ -302,7 +297,8 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          endColor = ColorUtils.toArgb(uiColor, 0);
       }
 
-      if (fadeAmount != 0.0F) {
+      float fadeHeight = Math.min(10.0F, Math.max(0, this.getVisibleHeight() - this.getHeaderHeight()));
+      if (fadeAmount != 0.0F && fadeHeight > 0) {
          GuiDrawUtils.fillVerticalGradient(
             poseStack,
             this.x,
@@ -311,9 +307,9 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
                   + this.getHeaderHeight()
                : this.y
                   + this.getVisibleHeight()
-                  - 10.0F,
+                  - fadeHeight,
             this.getWidth(),
-            10.5F,
+            fadeHeight,
             startColor,
             endColor
          );
@@ -442,8 +438,8 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
                      if (this.isChildVisible(child)) {
                         child.update(mouseX, mouseY);
                         int childYOffset = child.getYOffset();
-                        if (childYOffset <= this.height
-                           && childYOffset + child.getHeight() >= 0) {
+                        if (childYOffset < this.getHeaderHeight() + visibleContent
+                           && childYOffset + child.getHeight() > this.getHeaderHeight()) {
                            child.render(poseStack, mouseX, mouseY);
                         }
                      }
