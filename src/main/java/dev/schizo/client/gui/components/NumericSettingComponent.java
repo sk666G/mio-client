@@ -24,7 +24,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 import java.text.NumberFormat;
 import net.minecraft.util.Mth;
-public class NumericSettingComponent<N extends Number> extends SettingComponent<N> {
+public class NumericSettingComponent<N extends Number> extends SettingComponent<N> implements KeyboardSettingControl {
    private static final NumberFormat NUMBER_FORMAT;
    private final InterpolatedFloat sliderFillAnimation = new InterpolatedFloat(
       6.0F,
@@ -376,4 +376,25 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       this.inputText += (char)characterCode;
    }
 
+
+   @Override
+   public boolean keyboardAction(KeyboardSettingControl.Action action) {
+      if (this.isUnavailable() || !this.parentCloseState.isOpen()) return false;
+      if (action == KeyboardSettingControl.Action.ACTIVATE) {
+         this.getClickGui().setEditingSetting(this);
+         this.editing = true;
+         this.dragging = false;
+         this.inputError = "";
+         this.inputText = this.setting.getValue().toString();
+         return true;
+      }
+      if (action == KeyboardSettingControl.Action.SECONDARY) return false;
+      double min = this.setting.getMinimumValue().doubleValue(), max = this.setting.getMaximumValue().doubleValue();
+      double value = this.setting.getValue().doubleValue();
+      double step = this.setting.getValue() instanceof Integer ? 1 : (max - min) / 100;
+      if (!Double.isFinite(step) || step <= 0 || !Double.isFinite(value)) return false;
+      double next = Math.max(min, Math.min(max, value + (action == KeyboardSettingControl.Action.INCREASE ? step : -step)));
+      if (NumericControlInput.changesValue(next, this.setting.getValue())) this.numberSetting.setNumber(next);
+      return true;
+   }
 }
