@@ -80,12 +80,10 @@ public class ClientScreen extends Screen implements ClientAccess {
    protected final List<SnowflakeParticle> seasonalParticles = new ArrayList<>();
    private final boolean winterSeason;
    protected final InterpolatedFloat hoverMouseX = new InterpolatedFloat(
-      2.5F,
-      true
+      () -> this.getUiModule().getAnimationSpeed(), true, 80L
    );
    protected final InterpolatedFloat hoverMouseY = new InterpolatedFloat(
-      2.5F,
-      true
+      () -> this.getUiModule().getAnimationSpeed(), true, 80L
    );
    protected boolean panelDragging = false;
    private Panel pointerOwner;
@@ -677,7 +675,8 @@ public class ClientScreen extends Screen implements ClientAccess {
 
       this.prepareTooltip(mouseX,mouseY);
       float tooltipAlpha = this.tooltipPresentation.opacity(this.tooltipText, System.nanoTime(),
-         this.closing || this.panelDragging || this.hasPanelPointerCapture(), UiMotionPolicy.isReducedMotion());
+         this.closing || this.panelDragging || this.hasPanelPointerCapture(), UiMotionPolicy.isReducedMotion(),
+          uiModule.getAnimationSpeed());
       float lineHeight = Math.max(1F, FontRenderer.INSTANCE.getHeight() + 2F);
       var tooltip = tooltipAlpha > 0 ? this.resolveTooltip(lineHeight) : null;
       if (tooltip != null && !tooltip.lines().isEmpty()) {

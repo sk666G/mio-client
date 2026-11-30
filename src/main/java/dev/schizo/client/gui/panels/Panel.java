@@ -426,7 +426,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
             expansionValue
                   > 0.25F
                || this.isMouseOverHeader(mouseX, mouseY),
-            200L
+            dev.schizo.client.gui.UiMotionPolicy.durationMillis(200L, this.getUiModule().getAnimationSpeed())
          );
       UIModule.StyleChoice style = this.getUiModule().styleSetting.getValue();
       boolean schizoStyle = this.isDocked() || style == UIModule.StyleChoice.SCHIZO;
@@ -565,11 +565,12 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
                         + this.height,
                      0
                   ),
-               200L
+               dev.schizo.client.gui.UiMotionPolicy.durationMillis(200L, this.getUiModule().getAnimationSpeed())
             );
          this.topScrollFadeAnimation
             .setTarget(
-               this.displayedScrollOffset < 0, 200L
+               this.displayedScrollOffset < 0,
+               dev.schizo.client.gui.UiMotionPolicy.durationMillis(200L, this.getUiModule().getAnimationSpeed())
             );
          this.renderScrollFade(
             poseStack,

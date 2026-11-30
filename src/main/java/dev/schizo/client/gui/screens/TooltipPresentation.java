@@ -14,6 +14,10 @@ final class TooltipPresentation {
    }
 
    float opacity(String text, long now, boolean blocked, boolean reducedMotion) {
+      return this.opacity(text, now, blocked, reducedMotion, 1F);
+   }
+
+   float opacity(String text, long now, boolean blocked, boolean reducedMotion, float speed) {
       if (blocked || text == null || text.isBlank()) {
          reset();
          return 0;
@@ -29,7 +33,8 @@ final class TooltipPresentation {
       long elapsed = now - this.started;
       if (elapsed < DELAY_NANOS) return 0;
       if (reducedMotion) return 1;
-      float t = Math.clamp((elapsed - DELAY_NANOS) / (float)FADE_NANOS, 0.0F, 1.0F);
+      long fadeMillis = dev.schizo.client.gui.UiMotionPolicy.durationMillis(FADE_NANOS / 1_000_000L, speed);
+      float t = Math.clamp((elapsed - DELAY_NANOS) / (fadeMillis * 1_000_000F), 0.0F, 1.0F);
       return MIN_VISIBLE_OPACITY + (1F - MIN_VISIBLE_OPACITY) * t * t * (3 - 2 * t);
    }
 }
