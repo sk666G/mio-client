@@ -28,12 +28,23 @@ public final class GlowyShaderPipeline extends ShaderPipeline {
 
    public GlowyShaderPipeline() {
       super(MaskShaderRenderer.maskTarget());
+      // Resolve registry-owned targets before compiling so allocation failures cannot leak a program.
+      RenderTarget vertical = verticalTarget();
+      RenderTarget horizontal = horizontalTarget();
       CompiledShaderProgram program = CompiledShaderProgram.fromResources("base.vert", "multi/glowy.frag");
-      this.addStage(new GlowStage(program, verticalTarget(), 0, true));
-      this.addStage(new GlowStage(program, horizontalTarget(), 0, false));
-      this.addStage(new GlowStage(program, verticalTarget(), 1, false));
-      this.enableOutputBlending();
-      this.enableLinearOutputFiltering();
+      try {
+         this.addStage(new GlowStage(program, vertical, 0, true));
+         this.addStage(new GlowStage(program, horizontal, 0, false));
+         this.addStage(new GlowStage(program, vertical, 1, false));
+         this.enableOutputBlending();
+         this.enableLinearOutputFiltering();
+      } catch (RuntimeException | Error failure) {
+         try { program.delete(); }
+         catch (RuntimeException | Error cleanup) {
+            if (cleanup != failure) failure.addSuppressed(cleanup);
+         }
+         throw failure;
+      }
    }
 
    private static final class GlowStage extends RenderTargetShaderStage {
