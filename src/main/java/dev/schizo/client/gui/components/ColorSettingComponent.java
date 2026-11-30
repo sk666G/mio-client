@@ -45,6 +45,8 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    private boolean draggingAlpha;
    private final float[] hsb = new float[3];
    private Color lastStoredColor;
+   private String storedHex = "";
+   private static final Color HEX_SURFACE = new Color(32, 32, 35, 245);
    private Color hexOriginal;
    private String hexDraft = "";
    private String hexError = "";
@@ -62,7 +64,11 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
 
    private void commitColor(Color value) {
       if (!value.equals(this.storedColor())) this.setting.setValue(value);
-      this.lastStoredColor = this.storedColor();
+      Color stored = this.storedColor();
+      if (!stored.equals(this.lastStoredColor)) {
+         this.lastStoredColor = stored;
+         this.storedHex = ColorPickerInput.format(stored, this.setting.opaqueColor);
+      }
    }
 
    private void beginHexEdit() {
@@ -323,10 +329,10 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       int hexWidth = Math.max(0, this.panel.getWidth() - 10);
       int hexY = this.hexY();
       StudioControlStyle.softRect(poses, hexLeft, hexY, hexWidth, this.getBaseHeight(),
-         new Color(32, 32, 35, 245));
+         HEX_SURFACE);
       if (this.editing) GuiDrawUtils.drawRectOutline(poses, hexLeft, hexY,
          hexLeft + hexWidth - 1, hexY + this.getBaseHeight() - 1, this.hexError.isEmpty() ? this.getAccentColor() : Color.ORANGE);
-      String hex = this.editing ? this.hexDraft + "_" : ColorPickerInput.format(this.storedColor(), this.setting.opaqueColor);
+      String hex = this.editing ? this.hexDraft + "_" : this.storedHex;
       FontRenderer.INSTANCE.drawWithoutShadow(poses, StudioControlStyle.fitText(hex, hexWidth - 6),
          hexLeft + 3, hexY + this.getTextYOffset(), Color.WHITE);
       if (inside(mouseX, mouseY, hexLeft, hexY, hexWidth, this.getBaseHeight())) {
@@ -351,7 +357,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       } else if (this.draggingHue) this.hsb[0] = x;
       else if (this.draggingAlpha && !this.setting.opaqueColor) alpha = Math.round((1 - x) * 255);
       else return;
-      Color rgb = Color.getHSBColor(this.hsb[0], this.hsb[1], this.hsb[2]);
+      Color rgb = this.draggingAlpha ? this.storedColor() : Color.getHSBColor(this.hsb[0], this.hsb[1], this.hsb[2]);
       this.commitColor(ColorUtils.withAlpha(rgb, this.setting.opaqueColor ? 255 : alpha));
    }
 
@@ -467,11 +473,12 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    private void updateHsbFromColor(Color color) {
       Color.RGBtoHSB(color.getRed(), color.getGreen(), color.getBlue(), this.hsb);
       this.lastStoredColor = color;
+      this.storedHex = ColorPickerInput.format(color, this.setting.opaqueColor);
    }
 
    private static class SyncControl extends BooleanSettingComponent {
       SyncControl(ColorSettingComponent editor) {
-         super(editor.panel, editor, new BooleanSetting("", ((ColorSetting)editor.setting).isSynced()));
+         super(editor.panel, editor, new BooleanSetting("Sync", ((ColorSetting)editor.setting).isSynced()));
          this.setting.setChangeCallback(() -> ((ColorSetting)editor.setting).setSynced(this.setting.getValue()));
          this.addFlags(ComponentFlag.PADDING_SHIFT);
       }
@@ -482,12 +489,6 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          this.setting.setValue(((ColorSetting)editor.getSetting()).isSynced());
       }
 
-      @Override
-      public void render(PoseStack poses, double mouseX, double mouseY) {
-         super.render(poses, mouseX, mouseY);
-         drawCenteredLabel(poses, "Sync", this.panel, this.yOffset, this.getTextYOffset(), this.getHoverAnimationValue(),
-            this.getUiModule().textColorSetting.getValue());
-      }
    }
 
    private static class PasteControl extends ColorActionButton {
@@ -563,23 +564,11 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
 
    private static class RainbowControl extends BooleanSettingComponent {
       RainbowControl(ColorSettingComponent editor) {
-         super(editor.panel, editor, new BooleanSetting("", ((ColorSetting)editor.setting).isRainbow()));
+         super(editor.panel, editor, new BooleanSetting("Rainbow", ((ColorSetting)editor.setting).isRainbow()));
          this.setting.setChangeCallback(() -> ((ColorSetting)editor.setting).setRainbow(this.setting.getValue()));
          this.addFlags(ComponentFlag.PADDING_SHIFT);
       }
 
-      @Override
-      public void render(PoseStack poses, double mouseX, double mouseY) {
-         super.render(poses, mouseX, mouseY);
-         drawCenteredLabel(poses, "Rainbow", this.panel, this.yOffset, this.getTextYOffset(), this.getHoverAnimationValue(),
-            this.getUiModule().textColorSetting.getValue());
-      }
    }
 
-   private static void drawCenteredLabel(PoseStack poses, String text, Panel panel, int yOffset,
-      float textYOffset, float hoverOffset, Color color) {
-      FontRenderer.INSTANCE.drawWithShadow(poses, text,
-         panel.getX() + panel.getWidth() / 2.0F - FontRenderer.INSTANCE.getWidth(text) / 2.0F,
-         panel.getY() + textYOffset - hoverOffset + yOffset, color);
-   }
 }
