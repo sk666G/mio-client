@@ -13,7 +13,6 @@ import dev.schizo.client.gui.panels.Panel;
 import dev.schizo.client.render.GuiDrawUtils;
 import dev.schizo.client.gui.components.ComponentFlag;
 import dev.schizo.client.utils.FloatAnimation;
-import dev.schizo.client.utils.ClampedInterpolatedFloat;
 import dev.schizo.client.gui.components.ButtonComponent;
 import dev.schizo.client.render.FontRenderer;
 import dev.schizo.client.gui.ScissorStack;
@@ -31,11 +30,6 @@ import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
 
 class RegistryEntryComponent<E> extends ButtonComponent {
-   public final ClampedInterpolatedFloat visibilityAnimation = new ClampedInterpolatedFloat(
-      () -> this.getUiModule().animSpeedSetting.getValue()
-         * 2.0F,
-      true
-   );
    protected final FloatAnimation hoverScrollAnimation = new FloatAnimation();
    private final RegistrySetScreen<E> screen;
    private final E entry;
@@ -43,8 +37,9 @@ class RegistryEntryComponent<E> extends ButtonComponent {
    private final String normalizedLabel,normalizedId;
    private ItemStack iconStack;
    private final boolean availableEntry;
-   private boolean resetVisibilityAnimation = true;
    private boolean visible;
+   private Object measuredFont;
+   private float labelWidth;
 
    public RegistryEntryComponent(RegistrySetScreen<E> screen, Panel panel, Identifier identifier, E entry, boolean availableEntry) {
       super(
@@ -60,37 +55,27 @@ class RegistryEntryComponent<E> extends ButtonComponent {
       this.addFlags(new ComponentFlag[]{ComponentFlag.SILENT_HOVER});
    }
 
+   void refreshVisibility() {
+      this.visible = RegistryRowGeometry.visible(this.screen.registrySetting.containsEntry(this.entry),
+         this.availableEntry, !this.availableEntry || RegistrySearchText.matches(
+            this.normalizedLabel, this.normalizedId, this.screen.normalizedSearch()));
+   }
+
    @Override
    public void update(double mouseX, double mouseY) {
-      this.visible = this.screen
-            .registrySetting
-            .getValue()
-         .contains(this.entry);
-      if (this.availableEntry) {
-         this.visible = !this.visible;
-         if (!RegistrySearchText.matches(normalizedLabel,normalizedId,screen.normalizedSearch())) {
-            this.visible = false;
-            this.resetVisibilityAnimation = true;
-            this.visibilityAnimation
-               .setValue(false);
-            return;
-         }
-      }
+      // The list panel refreshes every row before layout, not during the draw traversal.
+   }
 
-      if (this.resetVisibilityAnimation) {
-         this.visibilityAnimation
-            .setValue(this.visible);
-         this.resetVisibilityAnimation = false;
-      } else {
-         this.visibilityAnimation
-            .setTarget(this.visible);
-         this.visibilityAnimation
-            .updateAndGet();
-      }
+   @Override
+   public boolean isMouseOver(double x, double y) {
+      return RegistryRowGeometry.hit(this.visible, x, y, this.panel.getX(), this.panel.getWidth(),
+         this.panel.getY() + this.yOffset, this.getHeight(),
+         this.panel.getY() + this.panel.getHeaderHeight(), this.panel.getY() + this.panel.getVisibleHeight());
    }
 
    @Override
    public void mouseClicked(double mouseX, double mouseY, int button) {
+      if (!this.isMouseOver(mouseX, mouseY) || button != 0) return;
       super.mouseClicked(mouseX, mouseY, button);
       if (this.visible && this.isMouseOver(mouseX, mouseY) && button == 0
          && this.screen.registrySetting.getValue().contains(entry)!=availableEntry
@@ -158,67 +143,29 @@ class RegistryEntryComponent<E> extends ButtonComponent {
 
    @Override
    public int getHeight() {
-      return Math.max(
-         (int)(
-            16.0F
-               * this.visibilityAnimation
-                  .getValue()
-         ),
-         this.visible ? 1 : 0
-      );
+      return RegistryRowGeometry.height(this.visible, FontRenderer.INSTANCE.getHeight());
    }
 
-   private void renderClippedLabel(
-      PoseStack poseStack, float textOffset, double mouseX, double mouseY
-   ) {
-      float textWidth = FontRenderer.INSTANCE
-            .getWidth(
-               this.getLabel()
-            )
-         + textOffset;
-      float scrollProgress = this.hoverScrollAnimation
-         .getValue();
-      int rightInset = scrollProgress > 0.0F ? 0 : 2;
-      if (textWidth
-            >= this.panel
-               .getWidth()
-         && scrollProgress > 0.0F) {
+   private void renderClippedLabel(PoseStack poseStack, float textOffset, double mouseX, double mouseY) {
+      FontRenderer font = FontRenderer.INSTANCE;
+      Object identity = font.measurementIdentity();
+      if (identity == null || identity != this.measuredFont) {
+         this.labelWidth = font.getWidth(this.getLabel());
+         this.measuredFont = identity;
+      }
+      float available = Math.max(0, this.panel.getWidth() - textOffset - 3);
+      if (available <= 0) return;
+      float overflow = Math.max(0, this.labelWidth - available);
+      if (overflow > 0) {
          GuiDrawUtils.flush();
-         ScissorStack.pushIntersection(
-            (int)(
-               this.panel
-                     .getX()
-                  + textOffset
-            ),
-            this.panel
-                  .getY()
-               + this.yOffset,
-            (int)(
-               this.panel
-                     .getWidth()
-                  - textOffset
-                  - rightInset
-            ),
-            this.getHeight()
-         );
+         ScissorStack.pushIntersection((int)(this.panel.getX() + textOffset), this.panel.getY() + this.yOffset,
+            (int)available, this.getHeight());
          try {
-            poseStack.translate(
-               -(
-                     textWidth
-                        - this.panel
-                           .getWidth()
-                  )
-                  * scrollProgress,
-               0.0F,
-               0.0F
-            );
+            poseStack.translate(-overflow * this.hoverScrollAnimation.getValue(), 0, 0);
             super.render(poseStack, mouseX, mouseY);
          } finally {
-            try {
-               GuiDrawUtils.flush();
-            } finally {
-               ScissorStack.pop();
-            }
+            try { GuiDrawUtils.flush(); }
+            finally { ScissorStack.pop(); }
          }
       } else {
          super.render(poseStack, mouseX, mouseY);

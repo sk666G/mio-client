@@ -27,10 +27,10 @@ import net.minecraft.resources.ResourceKey;
 
 public class RegistrySetScreen<E> extends ClientScreen {
    protected final RegistrySetSetting<E> registrySetting;
-   private final Panel availablePanel = new RegistryListPanel(
+   private final RegistryListPanel availablePanel = new RegistryListPanel(
       "Available"
    );
-   private final Panel addedPanel = new RegistryListPanel(
+   private final RegistryListPanel addedPanel = new RegistryListPanel(
       "Added"
    );
    private final Panel extraPanel = new RegistryListPanel(
@@ -44,6 +44,7 @@ public class RegistrySetScreen<E> extends ClientScreen {
    );
    private final Screen parentScreen;
    private final RegistrySearchText searchText=new RegistrySearchText();
+   private String lastLayoutQuery = "";
 
    public RegistrySetScreen(Screen parentScreen, RegistrySetSetting<E> registrySetting) {
       this.registrySetting = registrySetting;
@@ -87,6 +88,28 @@ public class RegistrySetScreen<E> extends ClientScreen {
       }
 
       return super.keyPressed(event);
+   }
+
+   @Override
+   protected boolean usesExclusivePanelPointer() { return true; }
+
+   @Override
+   public void render(net.minecraft.client.gui.GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+      String query = this.normalizedSearch();
+      if (!query.equals(this.lastLayoutQuery)) {
+         this.lastLayoutQuery = query;
+         this.availablePanel.refreshRows();
+         this.availablePanel.resetScroll();
+      }
+      super.render(graphics, mouseX, mouseY, partialTick);
+   }
+
+   @Override
+   public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+      boolean handled = super.mouseClicked(event, doubleClick);
+      this.availablePanel.refreshRows();
+      this.addedPanel.refreshRows();
+      return handled;
    }
 
    @Override
@@ -153,6 +176,8 @@ public class RegistrySetScreen<E> extends ClientScreen {
          .registerChild(
             this.searchComponent
          );
+      this.extraPanel.registerChild(new dev.schizo.client.gui.components.ButtonComponent(this.extraPanel,
+         () -> "Selected: " + this.registrySetting.getValue().size()));
       this.extraPanel
          .registerChild(
             new ActionButtonComponent(
