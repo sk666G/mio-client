@@ -29,10 +29,7 @@ public class ModuleListHudRow extends HudTextRow {
    float sortWidth() { return this.sortWidth; }
 
    public ModuleListHudRow(ModuleListModule owner, Module module) {
-      super(() -> {
-         String infoText = module.getInfoString();
-         return Component.literal(infoText);
-      }, () -> {
+      super(HudListWork.reuseLabel(module::getInfoString, Component::literal), () -> {
          return module.isToggled()
             && module.isDrawn()
             && (!module.getKeybind().isUnbound()

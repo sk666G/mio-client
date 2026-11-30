@@ -49,7 +49,7 @@ public class ModuleListModule extends HudWidgetModule {
       FontRenderer font = FontRenderer.INSTANCE;
       Object identity = byLength ? font.measurementIdentity() : null;
       for (ModuleListHudRow row : this.moduleRows) row.refreshSortKey(byLength, font, identity);
-      this.moduleRows.sort(byLength ? LENGTH_ORDER : ALPHABET_ORDER);
+      HudListWork.sortIfNeeded(this.moduleRows, byLength ? LENGTH_ORDER : ALPHABET_ORDER);
    }
 
    private static final Comparator<ModuleListHudRow> LENGTH_ORDER =
