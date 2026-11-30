@@ -11,7 +11,7 @@
     "discord": "https://discord.com/invite/W2cEqSf8eK",
     "sources": "https://github.com/sk666G/mio-client"
   },
-  "icon": "assets/schizo/textures/schizo.png",
+  "icon": "assets/schizo/textures/emblem_icon.png",
   "description": "Schizo: an independent client-side Fabric fork built on the Open Zio source architecture.",
   "environment": "client",
   "accessWidener": "schizo.accesswidener",
