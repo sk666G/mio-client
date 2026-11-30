@@ -166,9 +166,8 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          guiScale = clientScreen.getGuiScale();
       }
 
-      if (ClientAccess.schizoMinecraft.screen instanceof dev.schizo.client.gui.screens.ClickGuiScreen) {
-         double viewportHeight = GuiScaleUtils.getBaseScaledHeight() / (GuiScaleUtils.isAdvancedUiScaleLoaded() ? 1.0 : guiScale);
-         return PanelBounds.ensureHeaderVisible((int)viewportHeight - dev.schizo.client.gui.screens.ClickGuiScreen.FLOATING_BOTTOM_MARGIN - this.y, this.getHeaderHeight());
+      if (ClientAccess.schizoMinecraft.screen instanceof dev.schizo.client.gui.screens.ClickGuiScreen clickGui) {
+         return PanelBounds.ensureHeaderVisible((int)clickGui.panelBottom() - this.y, this.getHeaderHeight());
       }
       int computedLimit = (int)((GuiScaleUtils.getBaseScaledHeight() - 50) / guiScale);
       return PanelBounds.ensureHeaderVisible(computedLimit, this.getHeaderHeight());
@@ -238,9 +237,9 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          double guiScale = getDragScale();
          double width = ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth() / guiScale;
          double height = ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight() / guiScale;
-         if (ClientAccess.schizoMinecraft.screen instanceof dev.schizo.client.gui.screens.ClickGuiScreen) {
+         if (ClientAccess.schizoMinecraft.screen instanceof dev.schizo.client.gui.screens.ClickGuiScreen clickGui) {
             this.setX(PanelBounds.clampPosition(mouseX - this.dragOffsetX, width, this.getWidth()));
-            this.setY(PanelBounds.clampPosition(mouseY - this.dragOffsetY, Math.max(0, (int)height - dev.schizo.client.gui.screens.ClickGuiScreen.FLOATING_BOTTOM_MARGIN), this.getHeaderHeight()));
+            this.setY(PanelBounds.clampPosition(mouseY - this.dragOffsetY, clickGui.panelBottom(), this.getHeaderHeight()));
             this.updateLayout();
          } else {
             this.placeWithinViewport(mouseX - this.dragOffsetX, mouseY - this.dragOffsetY, width, height);
