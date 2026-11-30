@@ -300,7 +300,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    private FloatingGuiBar bar() {
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
       var window = ClientAccess.schizoMinecraft.getWindow();
-      return this.barCache.geometry((int)(window.getGuiScaledWidth() / scale), (int)(window.getGuiScaledHeight() / scale));
+      return this.barCache.searchGeometry((int)(window.getGuiScaledWidth() / scale), (int)(window.getGuiScaledHeight() / scale));
    }
 
    @Override
@@ -463,9 +463,9 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    @Override
    public void renderContents(GuiGraphics graphics, PoseStack poseStack, int mouseX, int mouseY, float partialTick) {
       this.reconcileDiscreteKeys();
-      FloatingGuiBar l = this.bar();
       this.openModuleComponents.removeIf((java.util.function.Predicate<ModuleComponent>)component -> !component.isOpen());
       if (!this.isSearchVisible()) return;
+      FloatingGuiBar l = this.bar();
       FontRenderer font = FontRenderer.INSTANCE;
       Color accent = UIModule.INSTANCE.colorSetting.getValue();
       long duration = dev.schizo.client.gui.UiMotionPolicy.durationMillis(140L, UIModule.INSTANCE.getAnimationSpeed());
@@ -751,6 +751,17 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          return true;
       }
 
+      if (this.editingSetting == null && !this.hasPanelPointerCapture() && isControlDown()) {
+         if (key == GLFW.GLFW_KEY_F) {
+            this.openSearch();
+            return true;
+         }
+         if (key >= GLFW.GLFW_KEY_1 && key <= GLFW.GLFW_KEY_6) {
+            this.discreteKeys.hold(key);
+            this.openUtility(key - GLFW.GLFW_KEY_1);
+            return true;
+         }
+      }
       if (super.keyPressed(event)) {
          return true;
       }
@@ -763,17 +774,6 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          this.closeWithTransition();
          return true;
       } else {
-         if (!this.closing && this.editingSetting == null
-            && event.key() == GLFW.GLFW_KEY_F && isControlDown()) {
-            this.openSearch();
-            return true;
-         }
-         if (!this.closing && this.editingSetting == null && isControlDown()
-            && key >= GLFW.GLFW_KEY_1 && key <= GLFW.GLFW_KEY_6) {
-            this.discreteKeys.hold(key);
-            this.openUtility(key - GLFW.GLFW_KEY_1);
-            return true;
-         }
          this.handleSecretSequence(event.key());
          this.handlePresetPaste(event.key());
          return true;
