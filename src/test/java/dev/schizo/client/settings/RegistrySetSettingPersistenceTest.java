@@ -57,4 +57,22 @@ class RegistrySetSettingPersistenceTest {
       setting.fromJson(new JsonArray());
       assertTrue(setting.toJson().getAsJsonArray().isEmpty());
    }
+
+   @Test
+   void nonDefaultNamespaceRoundTripsAsAnIdentifier() {
+      var registry = new net.minecraft.core.MappedRegistry<Object>(
+         net.minecraft.resources.ResourceKey.createRegistryKey(net.minecraft.resources.Identifier.parse("test:entries")),
+         com.mojang.serialization.Lifecycle.stable());
+      Object entry = new Object();
+      net.minecraft.core.Registry.register(registry, net.minecraft.resources.Identifier.parse("example_pack:widget"), entry);
+      registry.freeze();
+      var setting = new RegistrySetSetting<>("Entries", registry);
+      setting.addEntry(entry);
+      var saved = setting.toJson().getAsJsonArray();
+      assertEquals("example_pack:widget", saved.get(0).getAsString());
+      var restored = new RegistrySetSetting<>("Entries", registry);
+      restored.validateForLoad(saved);
+      restored.fromJson(saved);
+      assertEquals(Set.of(entry), restored.getValue());
+   }
 }

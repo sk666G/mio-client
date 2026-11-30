@@ -154,7 +154,7 @@ public final class RegistrySetSetting<E> extends SetSetting<E> {
          return null;
       }
 
-      return identifier.toShortLanguageKey();
+      return identifier.toShortString();
    }
 
    public Registry<E> getRegistry() {
