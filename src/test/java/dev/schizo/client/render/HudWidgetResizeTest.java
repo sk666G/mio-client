@@ -5,6 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 
 class HudWidgetResizeTest {
+   @Test void handleUsesConstantBoundedScreenSpaceGeometry() {
+      assertEquals(5F, HudWidgetResize.handleExtent(20F, 10F));
+      assertEquals(5F, HudWidgetResize.handleExtent(200F, 100F));
+      assertEquals(2F, HudWidgetResize.handleExtent(2F, 100F));
+      assertEquals(0F, HudWidgetResize.handleExtent(Float.NaN, 100F));
+      org.junit.jupiter.api.Assertions.assertTrue(HudWidgetResize.handleContains(25, 25, 10, 10, 20, 20));
+      org.junit.jupiter.api.Assertions.assertFalse(HudWidgetResize.handleContains(24.9, 25, 10, 10, 20, 20));
+      org.junit.jupiter.api.Assertions.assertFalse(HudWidgetResize.handleContains(30, 30, 10, 10, 0, 20));
+   }
+
    @Test void relativeGestureDoesNotJumpWhenGrabbedInsideTheHandle() {
       var gesture = new HudWidgetResize.Gesture(96, 97, 100, 100, 1, 1F);
       assertEquals(1F, gesture.scaleAt(96, 97, 1F));

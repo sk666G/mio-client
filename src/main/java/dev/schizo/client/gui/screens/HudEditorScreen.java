@@ -94,6 +94,8 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    private int dragGridStep;
    private double dragOffsetX;
    private double dragOffsetY;
+   private double dragStartX, dragStartY;
+   private boolean singleDragMoved;
    private float mouseX;
    private float mouseY;
    private static final int LAYOUT_HISTORY_CAPACITY = 100;
@@ -376,6 +378,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          this.draggedWidget = null;
       }
 
+      this.singleDragMoved = false;
       this.resizedWidget = null;
       this.resizeGesture = null;
       this.groupDrag = null;
@@ -518,17 +521,31 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
             this.cancelPendingLayoutGesture();
             return true;
          }
-         HudWidgetRenderer widget = this.draggedWidget;
-         float[] size = widget.getDimensions();
-         float screenWidth = ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth();
-         float screenHeight = ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight();
-         widget.setX(HudWidgetDrag.clampCoordinate(event.x(), this.dragOffsetX, screenWidth, size[0]), true);
-         widget.setY(HudWidgetDrag.clampCoordinate(event.y(), this.dragOffsetY, screenHeight, size[1]), true);
-         this.applyDragSnapping(widget, size, screenWidth, screenHeight);
-         widget.updateDirections();
+         this.updateSingleDrag(event.x(), event.y());
          return true;
       }
       return super.mouseDragged(event, dragX, dragY);
+   }
+
+   private boolean updateSingleDrag(double x, double y) {
+      if (!Double.isFinite(x) || !Double.isFinite(y)) return false;
+      if (!this.singleDragMoved && !HudWidgetDrag.hasMoved(this.dragStartX, this.dragStartY, x, y)) return true;
+      HudWidgetRenderer widget = this.draggedWidget;
+      if (!this.singleDragMoved) {
+         this.singleDragMoved = true;
+         this.getAnchorGroup(widget.getAnchor()).getWidgets().remove(widget);
+         this.appendWidget(HudAnchor.NONE, widget);
+         widget.setAnchor(HudAnchor.NONE);
+         widget.resetSnapping();
+      }
+      float[] size = widget.getDimensions();
+      float screenWidth = ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth();
+      float screenHeight = ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight();
+      widget.setX(HudWidgetDrag.clampCoordinate(x, this.dragOffsetX, screenWidth, size[0]), true);
+      widget.setY(HudWidgetDrag.clampCoordinate(y, this.dragOffsetY, screenHeight, size[1]), true);
+      this.applyDragSnapping(widget, size, screenWidth, screenHeight);
+      widget.updateDirections();
+      return true;
    }
 
    @Override
@@ -571,6 +588,10 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
             this.cancelPendingLayoutGesture();
             return true;
          }
+         if (!this.updateSingleDrag(event.x(), event.y()) || !this.singleDragMoved) {
+            this.cancelPendingLayoutGesture();
+            return true;
+         }
          HudWidgetRenderer widget = this.draggedWidget;
          int screenWidth = ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth();
          int screenHeight = ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight();
@@ -589,6 +610,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          widget.setAnchor(destination.getAnchor());
          widget.setSelected(false);
          this.draggedWidget = null;
+         this.singleDragMoved = false;
          peerGuideX=peerGuideY=null;
          this.finishLayoutEdit();
          return true;
@@ -684,13 +706,12 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          } else if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             this.beginLayoutEdit();
             this.dragGridStep = this.gridStep;
+            this.dragStartX = event.x();
+            this.dragStartY = event.y();
+            this.singleDragMoved = false;
             this.dragOffsetX = event.x() - widget.getX();
             this.dragOffsetY = event.y() - widget.getY();
-            this.getAnchorGroup(widget.getAnchor()).getWidgets().remove(widget);
-            this.appendWidget(HudAnchor.NONE, widget);
-            widget.setAnchor(HudAnchor.NONE);
             widget.setSelected(true);
-            widget.resetSnapping();
             peerGuideX=peerGuideY=null;
             this.draggedWidget = widget;
          } else {

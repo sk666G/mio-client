@@ -94,42 +94,47 @@ public class ResizableHudWidgetRenderer extends HudWidgetRenderer {
    public void render(PoseStack poses, double mouseX, double mouseY) {
       super.render(poses, mouseX, mouseY);
       float[] sourceDimensions = this.sourceDimensions;
+      float scale = this.getScale();
+      float handleExtent = HudWidgetResize.handleExtent(sourceDimensions[0] * scale, sourceDimensions[1] * scale);
       poses.pushPose();
       try {
          poses.scale(
-            this.getScale(),
-            this.getScale(),
+            scale,
+            scale,
             1.0F
          );
          poses.translate(
             this.getX()
-               / this.getScale(),
+               / scale,
             this.getY()
-               / this.getScale(),
+               / scale,
             0.0F
          );
          this.widget
             .renderContent(poses);
          if (!renderingHud
-            && this.resizingEnabled) {
+            && this.resizingEnabled && handleExtent > 0F && Float.isFinite(scale) && scale > 0F) {
+            float localExtent = handleExtent / scale;
             boolean handleHovered = this.isResizeHandleHovered(mouseX, mouseY);
+            var ui = dev.schizo.client.modules.client.UIModule.INSTANCE;
+            long duration = dev.schizo.client.gui.UiMotionPolicy.durationMillis(180L, ui == null ? 1F : ui.getAnimationSpeed());
             if (ClientContext.getHudEditor().isResizing(this)) {
                this.handleAnimation
                   .setTarget(
                      0.6F,
-                     250L
+                     duration
                   );
             } else if (handleHovered) {
                this.handleAnimation
                   .setTarget(
                      0.4F,
-                     250L
+                     duration
                   );
             } else {
                this.handleAnimation
                   .setTarget(
                      0.2F,
-                     250L
+                     duration
                   );
             }
 
@@ -145,7 +150,7 @@ public class ResizableHudWidgetRenderer extends HudWidgetRenderer {
             handleVertices.addVertex(
                   poses.last(),
                   sourceDimensions[0]
-                     - 5.0F,
+                     - localExtent,
                   sourceDimensions[1] + 0.0F,
                   0.0F
                )
@@ -155,7 +160,7 @@ public class ResizableHudWidgetRenderer extends HudWidgetRenderer {
                   poses.last(),
                   sourceDimensions[0] + 0.0F,
                   sourceDimensions[1]
-                     - 5.0F,
+                     - localExtent,
                   0.0F
                )
                .setColor(handleColor);
@@ -172,24 +177,8 @@ public class ResizableHudWidgetRenderer extends HudWidgetRenderer {
       }
 
       float[] dimensions = this.getDimensions();
-      float right = this.getX()
-         + Math.max(
-            dimensions[0],
-            4.0F
-         );
-      float bottom = this.getY()
-         + Math.max(
-            dimensions[1],
-            4.0F
-         );
-      return mouseX
-            >= right
-               - 5.0F
-         && mouseX <= right
-         && mouseY
-            >= bottom
-               - 5.0F
-         && mouseY <= bottom;
+      return HudWidgetResize.handleContains(mouseX, mouseY, this.getX(), this.getY(),
+         dimensions[0], dimensions[1]);
    }
 
    public boolean supportsResizing() {

@@ -5,6 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 
 class HudWidgetDragTest {
+   @Test void pointerJitterDoesNotStartLayoutMovement() {
+      org.junit.jupiter.api.Assertions.assertFalse(HudWidgetDrag.hasMoved(10, 20, 10, 20));
+      org.junit.jupiter.api.Assertions.assertFalse(HudWidgetDrag.hasMoved(10, 20, 10.9, 19.1));
+      org.junit.jupiter.api.Assertions.assertTrue(HudWidgetDrag.hasMoved(10, 20, 11, 20));
+      org.junit.jupiter.api.Assertions.assertTrue(HudWidgetDrag.hasMoved(10, 20, 10, 19));
+      org.junit.jupiter.api.Assertions.assertFalse(HudWidgetDrag.hasMoved(10, 20, Double.NaN, 20));
+   }
+
    @Test
    void preservesFractionalGrabOffsets() {
       assertEquals(100.25F, HudWidgetDrag.clampCoordinate(125.75, 25.5, 800.0F, 100.0F), 0.000001F);

@@ -85,6 +85,20 @@ public final class HudWidgetResize {
       return clamp((float)rounded);
    }
 
+   /** A constant GUI-space handle, bounded by the actual widget dimensions. */
+   public static float handleExtent(float width, float height) {
+      if (!Float.isFinite(width) || !Float.isFinite(height)) return 0F;
+      return Math.max(0F, Math.min(5F, Math.min(width, height)));
+   }
+
+   public static boolean handleContains(double x, double y, float left, float top, float width, float height) {
+      float extent = handleExtent(width, height);
+      double right = (double)left + width, bottom = (double)top + height;
+      return extent > 0F && Double.isFinite(x) && Double.isFinite(y)
+         && Float.isFinite(left) && Float.isFinite(top)
+         && x >= right - extent && x <= right && y >= bottom - extent && y <= bottom;
+   }
+
    /** Capture the pointer's actual grab position and the original content geometry. */
    public record Gesture(double pointerX, double pointerY, double contentWidth,
                          double contentHeight, double hudScale, float initialScale) {
