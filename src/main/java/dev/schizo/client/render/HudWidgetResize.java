@@ -85,6 +85,34 @@ public final class HudWidgetResize {
       return clamp((float)rounded);
    }
 
+   /** Capture the pointer's actual grab position and the original content geometry. */
+   public record Gesture(double pointerX, double pointerY, double contentWidth,
+                         double contentHeight, double hudScale, float initialScale) {
+      public boolean valid() {
+         return Double.isFinite(pointerX) && Double.isFinite(pointerY)
+            && Double.isFinite(contentWidth) && contentWidth > 0D
+            && Double.isFinite(contentHeight) && contentHeight > 0D
+            && Double.isFinite(hudScale) && hudScale > 0D
+            && Double.isFinite(contentWidth * hudScale) && contentWidth * hudScale > 0D
+            && Double.isFinite(contentHeight * hudScale) && contentHeight * hudScale > 0D
+            && Float.isFinite(initialScale) && initialScale >= MIN_SCALE && initialScale <= MAX_SCALE;
+      }
+
+      public float scaleAt(double x, double y, float currentScale) {
+         float fallback = Float.isFinite(currentScale) ? clamp(currentScale) : 1F;
+         if (!valid() || !Double.isFinite(x) || !Double.isFinite(y)) return fallback;
+         double dx = x - pointerX, dy = y - pointerY;
+         if (!Double.isFinite(dx) || !Double.isFinite(dy)) return fallback;
+         if (dx == 0D && dy == 0D) return initialScale;
+         double scale = initialScale + Math.min(dx / (contentWidth * hudScale),
+            dy / (contentHeight * hudScale));
+         if (!Double.isFinite(scale)) return fallback;
+         // Round relative gestures to the nearest percentage to avoid a
+         // downward bias and preserve exact whole-percent starting scales.
+         return (float)(Math.round(Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale)) * 100D) / 100D);
+      }
+   }
+
    /** Adjust the widget's own scale in whole percentage points, independent of global HUD scale. */
    public static float adjustPercent(float currentScale, int points) {
       if (!Float.isFinite(currentScale)) return 1.0F;

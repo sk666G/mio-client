@@ -56,6 +56,18 @@ public class ResizableHudWidgetRenderer extends HudWidgetRenderer {
       this.sizeSetting.setValue(scale);
    }
 
+   public HudWidgetResize.Gesture beginResize(double mouseX, double mouseY) {
+      return new HudWidgetResize.Gesture(mouseX, mouseY, this.sourceDimensions[0],
+         this.sourceDimensions[1], this.getHudScaleMultiplier(), this.getSizeScale());
+   }
+
+   public void resizeFrom(HudWidgetResize.Gesture gesture, double mouseX, double mouseY) {
+      if (gesture == null) return;
+      float current = this.getSizeScale();
+      float next = gesture.scaleAt(mouseX, mouseY, current);
+      if (next != current) this.setSizeScale(next);
+   }
+
    public void resizeTo(double mouseX, double mouseY) {
       this.setSizeScale(HudWidgetResize.calculateScale(
          mouseX, mouseY, this.getX(), this.getY(), this.sourceDimensions[0], this.sourceDimensions[1],

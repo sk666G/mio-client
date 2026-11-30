@@ -83,6 +83,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    private record GroupDrag(List<HudWidgetRenderer> targets, List<HudGroupMove.Bounds> start,
                             double pointerX, double pointerY, int gridStep) {}
    private ResizableHudWidgetRenderer resizedWidget;
+   private dev.schizo.client.render.HudWidgetResize.Gesture resizeGesture;
    private boolean centerPanelPending;
    private boolean directionsRefreshPending;
    private final List<HudWidgetRenderer> selection = new ArrayList<>();
@@ -376,6 +377,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       }
 
       this.resizedWidget = null;
+      this.resizeGesture = null;
       this.groupDrag = null;
       this.groupDragMoved = false;
       this.cancelLayoutEdit();
@@ -505,7 +507,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       }
       if (this.resizedWidget != null && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
          if (this.resizedWidget.isEnabled()) {
-            this.resizedWidget.resizeTo(event.x(), event.y());
+            this.resizedWidget.resizeFrom(this.resizeGesture, event.x(), event.y());
          } else {
             this.cancelPendingLayoutGesture();
          }
@@ -554,7 +556,9 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       }
       if (this.resizedWidget != null && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
          if (this.resizedWidget.isEnabled()) {
+            this.resizedWidget.resizeFrom(this.resizeGesture, event.x(), event.y());
             this.resizedWidget = null;
+            this.resizeGesture = null;
             this.finishLayoutEdit();
          } else {
             this.cancelPendingLayoutGesture();
@@ -671,7 +675,11 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
                resizable.setSizeScale(1.0F);
                this.finishLayoutEdit();
             } else {
-               this.resizedWidget = resizable;
+               var gesture = resizable.beginResize(event.x(), event.y());
+               if (gesture.valid()) {
+                  this.resizedWidget = resizable;
+                  this.resizeGesture = gesture;
+               } else this.cancelPendingLayoutGesture();
             }
          } else if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             this.beginLayoutEdit();

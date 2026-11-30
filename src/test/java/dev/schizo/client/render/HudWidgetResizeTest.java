@@ -5,6 +5,25 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 
 class HudWidgetResizeTest {
+   @Test void relativeGestureDoesNotJumpWhenGrabbedInsideTheHandle() {
+      var gesture = new HudWidgetResize.Gesture(96, 97, 100, 100, 1, 1F);
+      assertEquals(1F, gesture.scaleAt(96, 97, 1F));
+      assertEquals(1.01F, gesture.scaleAt(97, 98, 1F));
+      assertEquals(1.2F, gesture.scaleAt(116, 117, 1.01F));
+      assertEquals(1F, gesture.scaleAt(96, 97, 1.2F));
+   }
+
+   @Test void relativeGestureUsesStableOriginalGeometryAndGlobalScale() {
+      var gesture = new HudWidgetResize.Gesture(200, 80, 100, 40, 2, 1F);
+      assertEquals(1.25F, gesture.scaleAt(250, 100, 1F));
+      assertEquals(1.25F, gesture.scaleAt(250, 100, 1.5F));
+      assertEquals(0.5F, gesture.scaleAt(-100, -100, 1F));
+      assertEquals(2F, gesture.scaleAt(1000, 1000, 1F));
+      assertEquals(1.25F, gesture.scaleAt(Double.NaN, 100, 1.25F));
+      var invalid = new HudWidgetResize.Gesture(200, 80, 0, 40, 2, 1F);
+      assertEquals(1.25F, invalid.scaleAt(250, 100, 1.25F));
+   }
+
    @Test
    void calculatesScaleFromTheMoreRestrictiveAxis() {
       assertEquals(1.2F, HudWidgetResize.calculateScale(150.0, 120.0, 0.0, 0.0, 100.0, 100.0, 1.0F));
