@@ -147,6 +147,13 @@ jobs:
             echo 'Unexpected existing Safe Mode marker' >&2
             exit 1
           fi
+          python3 - "$modules" <<'PY'
+          import json, pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          config = json.loads(path.read_text(encoding="utf-8"))
+          config["Crosshair"]["enabled"] = True
+          path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+          PY
           before=$(sha256sum "$modules" | cut -d ' ' -f 1)
           : > "$marker"
           trap 'rm -f -- "$marker"' EXIT

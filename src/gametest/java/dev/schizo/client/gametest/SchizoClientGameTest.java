@@ -137,13 +137,9 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                throw new IllegalStateException("Safe Mode remained active after restarting without its marker");
             }
             var module = ClientContext.getModule(dev.schizo.client.modules.render.CrosshairModule.class);
-            boolean wasEnabled = module.isToggled();
-            try {
-               module.enable();
-               if (!module.isToggled()) throw new IllegalStateException("Module could not enable after Safe Mode restart");
-            } finally {
-               if (!wasEnabled && module.isToggled()) module.disable();
-            }
+            if (!module.isToggled()) throw new IllegalStateException("Enabled module preference was not restored after Safe Mode");
+            module.disable();
+            if (module.isToggled()) throw new IllegalStateException("Test module could not be disabled after Safe Mode");
          });
          return;
       }
@@ -160,6 +156,10 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             try {
                var path = dev.schizo.client.managers.ConfigurationManager.ROOT_DIRECTORY.resolve("modules.json");
                byte[] original = java.nio.file.Files.readAllBytes(path);
+               var config = com.google.gson.JsonParser.parseString(new String(original, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+               if (!config.getAsJsonObject("Crosshair").get("enabled").getAsBoolean()) {
+                  throw new IllegalStateException("Safe Mode fixture did not contain an enabled test module");
+               }
                ClientContext.configurationManager.save();
                if (!java.util.Arrays.equals(original, java.nio.file.Files.readAllBytes(path))) {
                   throw new IllegalStateException("Safe Mode changed the module configuration");
