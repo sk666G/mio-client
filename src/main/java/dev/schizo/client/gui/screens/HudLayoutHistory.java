@@ -71,6 +71,20 @@ final class HudLayoutHistory<T> {
       return before;
    }
 
+   /** Retire the pending snapshot only after its restoration succeeds. */
+   void cancelEdit(Consumer<T> restore) {
+      this.requireNotRestoring();
+      Objects.requireNonNull(restore, "restore");
+      if (this.pending == null) return;
+      this.restoring = true;
+      try {
+         restore.accept(this.pending);
+         this.pending = null;
+      } finally {
+         this.restoring = false;
+      }
+   }
+
    void record(T previousState) {
       this.requireNotRestoring();
       this.pushBounded(this.undoStates, Objects.requireNonNull(previousState, "previousState"));
