@@ -41,4 +41,21 @@ class MapCacheReaderTest {
          assertThrows(IOException.class, () -> MapCacheReader.read(path, (scale, colors) -> fail("Unexpected decode")));
       }
    }
+
+   @Test
+   void rejectsDuplicateNamesWithoutAlteringTheCacheFile() throws IOException {
+      Path path = directory.resolve("duplicate.data");
+      try (var output = new DataOutputStream(new DeflaterOutputStream(Files.newOutputStream(path)))) {
+         output.writeInt(2);
+         for (int i = 0; i < 2; i++) {
+            output.writeUTF("map");
+            output.writeByte(i);
+            output.write(new byte[16384]);
+         }
+      }
+      byte[] original = Files.readAllBytes(path);
+      IOException failure = assertThrows(IOException.class, () -> MapCacheReader.read(path, (scale, colors) -> null));
+      assertTrue(failure.getMessage().contains("Duplicate map name"));
+      assertArrayEquals(original, Files.readAllBytes(path));
+   }
 }

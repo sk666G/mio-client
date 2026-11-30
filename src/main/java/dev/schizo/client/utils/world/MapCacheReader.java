@@ -33,6 +33,9 @@ final class MapCacheReader {
          Map<String, T> entries = new HashMap<>();
          for (int i = 0; i < count; i++) {
             String name = input.readUTF();
+            if (entries.containsKey(name)) {
+               throw new IOException("Duplicate map name in cache at record " + i);
+            }
             byte scale = input.readByte();
             byte[] colors = new byte[COLOR_BYTES];
             input.readFully(colors);
