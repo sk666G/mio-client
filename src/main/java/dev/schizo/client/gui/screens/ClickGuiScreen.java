@@ -243,8 +243,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       if (GuiScaleUtils.isAdvancedUiScaleLoaded()) return preferredScale;
       var window = ClientAccess.schizoMinecraft.getWindow();
       double base = GuiScaleUtils.calculateScaleMultiplier(1.0F);
-      int requiredWidth = 20;
-      for (Panel panel : this.panels) requiredWidth += panel.getWidth() + 3;
+      int requiredWidth = this.defaultRowWidth();
       float scale = ClickGuiLayout.fitScale(preferredScale, window.getGuiScaledWidth(), base, Math.max(320, requiredWidth));
       return ClickGuiLayout.fitScale(scale, window.getGuiScaledHeight(), base, 250);
    }
@@ -252,11 +251,10 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    @Override
    public void resetPanelPositions() {
       dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.clear();
+      this.guiScale = this.resolveGuiScale(UIModule.INSTANCE.scaleSetting.getValue());
       super.resetPanelPositions();
-      for (Panel panel : this.panels) {
-         panel.restoreExpanded(true);
-         panel.resetScroll();
-      }
+      this.restoreFloatingPositions();
+      for (Panel panel : this.panels) panel.resetScroll();
       this.positionsInitialized = true;
    }
 
@@ -815,11 +813,9 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       GamePanel gamePanel = new GamePanel();
       this.panels.add(gamePanel);
       if (this.positionsInitialized) {
-         int x = 10;
-         for (Panel panel : this.panels) if (panel != gamePanel) x += panel.getWidth() + 3;
-         gamePanel.setX(Math.min(x, (int)this.positionSpanX(gamePanel)));
-         gamePanel.setY(5);
-         this.restoreFloatingPosition(gamePanel);
+         int x = PANEL_START_X;
+         for (Panel panel : this.panels) if (panel != gamePanel) x += panel.getWidth() + PANEL_GAP;
+         this.restoreFloatingPosition(gamePanel, x, this.defaultRowWidth());
       }
    }
 
@@ -836,11 +832,22 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       return Math.max(0, this.bar().searchY() - 3 - panel.getHeaderHeight());
    }
 
-   private void restoreFloatingPosition(Panel panel) {
+   private int defaultRowWidth() {
+      int width = 2 * PANEL_START_X;
+      for (Panel panel : this.panels) width += panel.getWidth() + PANEL_GAP;
+      return width;
+   }
+
+   private void restoreFloatingPosition(Panel panel, int nominalX, int rowWidth) {
       var saved = dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.get(floatingId(panel));
       if (saved != null) {
          panel.setX(saved.restoreX(this.positionSpanX(panel)));
          panel.setY(saved.restoreY(this.positionSpanY(panel)));
+      } else {
+         double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
+         double viewportWidth = ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth() / scale;
+         panel.setX(ClickGuiLayout.defaultX(nominalX, panel.getWidth(), rowWidth, viewportWidth));
+         panel.setY(ClickGuiLayout.clampCoordinate(PANEL_START_Y, this.positionSpanY(panel)));
       }
       panel.restoreExpanded(!dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.isCollapsed(floatingId(panel)));
       for (Object child : panel.getChildren()) {
@@ -850,9 +857,16 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    }
 
    private void restoreFloatingPositions() {
+      // Every caller has just reset the canonical category order. Restore geometry
+      // before applying saved z-order so unsaved defaults do not move on restart.
+      int rowWidth = this.defaultRowWidth();
+      int nominalX = PANEL_START_X;
+      for (Panel panel : this.panels) {
+         this.restoreFloatingPosition(panel, nominalX, rowWidth);
+         nominalX += panel.getWidth() + PANEL_GAP;
+      }
       var order = dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.order();
       this.panels.sort(java.util.Comparator.comparingInt(panel -> order.indexOf(floatingId(panel))));
-      for (Panel panel : this.panels) this.restoreFloatingPosition(panel);
    }
 
    @Override

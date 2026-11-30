@@ -12,6 +12,7 @@ package dev.schizo.client.bootstrap;
 import dev.schizo.client.managers.ModuleRegistry;
 import dev.schizo.client.modules.Module;
 import dev.schizo.client.modules.client.DiscordModule;
+import dev.schizo.client.modules.client.NotificationsModule;
 import dev.schizo.client.modules.client.FontsModule;
 import dev.schizo.client.modules.client.CapesModule;
 import dev.schizo.client.modules.client.UIModule;
@@ -163,6 +164,7 @@ public final class MixinModuleRegistry {
    public static volatile ESPModule renderEsp;
    public static volatile XrayModule renderXray;
    public static volatile BetterChatModule chatBetterChat;
+   public static volatile NotificationsModule chatNotifications;
    public static volatile FontsModule clientFonts;
    public static volatile FireworksModule entityFireworks;
    public static volatile AutoReconnectModule disconnectAutoReconnect;
@@ -248,6 +250,7 @@ public final class MixinModuleRegistry {
       clientFonts = (FontsModule)Objects.requireNonNull(registry.getModule(FontsModule.class), "Required module is not registered: FontsModule");
       entityFireworks = (FireworksModule)Objects.requireNonNull(registry.getModule(FireworksModule.class), "Required module is not registered: FireworksModule");
       disconnectAutoReconnect = (AutoReconnectModule)Objects.requireNonNull(registry.getModule(AutoReconnectModule.class), "Required module is not registered: AutoReconnectModule");
+      chatNotifications = (NotificationsModule)Objects.requireNonNull(registry.getModule(NotificationsModule.class), "Required module is not registered: NotificationsModule");
       moduleRegistry = registry;
    }
 }

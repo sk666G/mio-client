@@ -7,6 +7,20 @@ final class ClickGuiLayout {
    private ClickGuiLayout() {
    }
 
+   /** Retain the canonical row when it fits, otherwise compress its travel into the viewport. */
+   static int defaultX(int nominalX, int panelWidth, int rowWidth, double viewportWidth) {
+      if (!Double.isFinite(viewportWidth) || viewportWidth <= 0) return 0;
+      double span = Math.max(0, viewportWidth - panelWidth);
+      if (viewportWidth >= rowWidth) return clampCoordinate(nominalX, span);
+      int nominalSpan = Math.max(1, rowWidth - panelWidth);
+      return clampCoordinate(Math.round(nominalX * Math.min(1.0, span / nominalSpan)), span);
+   }
+
+   static int clampCoordinate(long coordinate, double span) {
+      if (!Double.isFinite(span) || span <= 0) return 0;
+      return (int)Math.clamp(coordinate, 0L, (long)Math.min(Integer.MAX_VALUE, Math.floor(span)));
+   }
+
    static float fitScale(
       float preferredScale,
       int viewportWidth,
