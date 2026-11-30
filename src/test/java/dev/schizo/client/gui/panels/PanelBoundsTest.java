@@ -50,4 +50,18 @@ class PanelBoundsTest {
       assertEquals(-100.0, PanelBounds.revealRow(0, 180, 20, 20, 200, 100), 0.001);
       assertEquals(0.0, PanelBounds.revealRow(0, 30, 20, 20, 90, 100), 0.001);
    }
+
+   @Test void contentShrinkClampsBothDisplayedSampleAndRequestedTarget() {
+      assertEquals(-20.0, PanelBounds.clampScroll(-75.5, 120, 100), 0.001);
+      assertEquals(-20.0, PanelBounds.clampScroll(-150, 120, 100), 0.001);
+      assertEquals(0.0, PanelBounds.clampScroll(-20, 90, 100), 0.001);
+      assertEquals(-10.25, PanelBounds.clampScroll(-10.25, 120, 100), 0.001);
+   }
+
+   @Test void keyboardRevealUsesDisplayedPositionDuringScroll() {
+      // The requested target may already be much farther down than the current sample.
+      assertEquals(-15.0, PanelBounds.revealRow(-15, 60, 16, 20, 300, 100), 0.001);
+      assertEquals(-56.0, PanelBounds.revealRow(-15, 140, 16, 20, 300, 100), 0.001);
+      assertEquals(-5.0, PanelBounds.revealRow(-15, 25, 16, 20, 300, 100), 0.001);
+   }
 }
