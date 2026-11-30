@@ -302,6 +302,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.takeScreenshot("schizo-clickgui");
          verifyFloatingScaleGeometry(context);
          verifyFloatingWindowResize(context);
+         verifyFloatingScrollReachability(context);
          verifyFontLifecycle(context);
 
          context.runOnClient(minecraft -> {
@@ -905,6 +906,89 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
       }
       throw new IllegalStateException("GameTest resize did not reach requested game-visible geometry: "
          + width + "x" + height + "; " + observed.get());
+   }
+
+   private record ScrollProbe(
+      dev.schizo.client.gui.panels.Panel panel,
+      dev.schizo.client.gui.components.ModuleComponent first,
+      dev.schizo.client.gui.components.ModuleComponent last) {}
+
+   /** Prove clipped rows remain reachable by wheel input and the keyboard reveal path. */
+   private static void verifyFloatingScrollReachability(ClientGameTestContext context) {
+      var probe = new AtomicReference<ScrollProbe>();
+      var originalLayout = new AtomicReference<com.google.gson.JsonElement>();
+      context.runOnClient(minecraft -> {
+         var gui = (ClickGuiScreen)minecraft.screen;
+         originalLayout.set(dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.toJson().deepCopy());
+         int largestOverflow = 0;
+         for (var panel : gui.getPanels()) {
+            if (!(panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel) || !panel.isExpanded()) continue;
+            panel.resetScroll();
+            dev.schizo.client.gui.components.ModuleComponent first = null, last = null;
+            for (var child : panel.getRegistry()) {
+               if (child instanceof dev.schizo.client.gui.components.ModuleComponent row && panel.canFocusModule(row)) {
+                  if (first == null) first = row;
+                  last = row;
+               }
+            }
+            if (first == null || last == null) continue;
+            int body = panel.getHeight() - panel.getHeaderHeight();
+            int overflow = last.getYOffset() + last.getBaseHeight() - panel.getHeight();
+            if (body >= Math.max(first.getBaseHeight(), last.getBaseHeight()) && overflow > largestOverflow) {
+               largestOverflow = overflow;
+               probe.set(new ScrollProbe(panel, first, last));
+            }
+         }
+         if (probe.get() == null) throw new IllegalStateException("Scroll test did not find an overflowing category");
+      });
+      try {
+         context.runOnClient(minecraft -> scrollProbe((ClickGuiScreen)minecraft.screen, probe.get(), -10000));
+         awaitScrollRow(context, probe, false);
+         context.takeScreenshot("schizo-clickgui-scroll-bottom");
+         context.runOnClient(minecraft -> scrollProbe((ClickGuiScreen)minecraft.screen, probe.get(), 10000));
+         awaitScrollRow(context, probe, true);
+         context.runOnClient(minecraft -> {
+            ScrollProbe p = probe.get();
+            p.panel().revealModuleHeader(p.last());
+            if (!scrollRowVisible(p, false)) throw new IllegalStateException("Keyboard reveal could not expose final row");
+            p.panel().revealModuleHeader(p.first());
+            if (!scrollRowVisible(p, true)) throw new IllegalStateException("Keyboard reveal could not expose first row");
+            if (!originalLayout.get().equals(dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.toJson())) {
+               throw new IllegalStateException("Scrolling or keyboard reveal rewrote saved floating layout");
+            }
+         });
+      } finally {
+         context.runOnClient(minecraft -> probe.get().panel().resetScroll());
+      }
+      context.waitTicks(2);
+   }
+
+   private static void scrollProbe(ClickGuiScreen gui, ScrollProbe p, double amount) {
+      var panel = p.panel();
+      double scale = dev.schizo.client.render.GuiScaleUtils.calculateScaleMultiplier(gui.getGuiScale());
+      double x = (panel.getX() + panel.getWidth() / 2.0) * scale;
+      double y = (panel.getY() + panel.getHeaderHeight() + 2.0) * scale;
+      if (!gui.mouseScrolled(x, y, 0, amount)) throw new IllegalStateException("Category did not consume wheel input");
+   }
+
+   private static boolean scrollRowVisible(ScrollProbe p, boolean first) {
+      var panel = p.panel();
+      var row = first ? p.first() : p.last();
+      int top = row.getYOffset();
+      if (top < panel.getHeaderHeight() || top + row.getBaseHeight() > panel.getVisibleHeight()) return false;
+      double x = panel.getX() + panel.getWidth() / 2.0;
+      double y = panel.getY() + top + row.getBaseHeight() / 2.0;
+      return panel.findVisibleModuleAt(x, y) == row;
+   }
+
+   private static void awaitScrollRow(ClientGameTestContext context, AtomicReference<ScrollProbe> probe, boolean first) {
+      var visible = new java.util.concurrent.atomic.AtomicBoolean();
+      for (int tick = 0; tick < 100; tick++) {
+         context.waitTicks(1);
+         context.runOnClient(minecraft -> visible.set(scrollRowVisible(probe.get(), first)));
+         if (visible.get()) return;
+      }
+      throw new IllegalStateException("Scroll did not reveal " + (first ? "first" : "last") + " module row");
    }
 
    private record FontState(boolean enabled, int size,
