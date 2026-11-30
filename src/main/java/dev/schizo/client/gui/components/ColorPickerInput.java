@@ -12,6 +12,12 @@ final class ColorPickerInput {
       return (float)Math.max(0, Math.min(1, (pointer - start) / Math.max(1, size - 1)));
    }
 
+   /** Inverse of fraction() for a normalized visual marker, including tiny tracks. */
+   static float markerOffset(float fraction, int size) {
+      if (!Float.isFinite(fraction) || size <= 1) return 0F;
+      return Math.max(0F, Math.min(1F, fraction)) * (size - 1);
+   }
+
    private static final java.util.regex.Pattern HEX_DRAFT =
       java.util.regex.Pattern.compile("#?[0-9A-Fa-f]{0,8}");
 

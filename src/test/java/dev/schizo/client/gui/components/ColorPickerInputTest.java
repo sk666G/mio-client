@@ -53,6 +53,22 @@ class ColorPickerInputTest {
       assertNull(ColorPickerInput.parse(null, 255, false));
    }
 
+   @Test void normalizedMarkerFollowsCurrentTrackGeometry() {
+      assertEquals(50F, ColorPickerInput.markerOffset(0.5F, 101));
+      assertEquals(100F, ColorPickerInput.markerOffset(0.5F, 201));
+      assertEquals(0F, ColorPickerInput.markerOffset(-1F, 101));
+      assertEquals(100F, ColorPickerInput.markerOffset(2F, 101));
+      assertEquals(0F, ColorPickerInput.markerOffset(Float.NaN, 101));
+      assertEquals(0F, ColorPickerInput.markerOffset(0.5F, 1));
+      assertEquals(0F, ColorPickerInput.markerOffset(1F, 0));
+      for (int size : new int[]{2, 15, 101, 240}) {
+         for (int pixel = 0; pixel < size; pixel++) {
+            float fraction = ColorPickerInput.fraction(10 + pixel, 10, size);
+            assertEquals(pixel, ColorPickerInput.markerOffset(fraction, size), 0.0001F);
+         }
+      }
+   }
+
    @Test void dragMappingIsClampedAndRejectsInvalidCoordinates() {
       assertEquals(0F, ColorPickerInput.fraction(4, 5, 101));
       assertEquals(0.5F, ColorPickerInput.fraction(55, 5, 101));

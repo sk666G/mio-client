@@ -117,12 +117,20 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       this.updateHsbFromColor(this.storedColor());
       this.cancelInput();
    }
-   protected final InterpolatedFloat saturationMarkerX = new InterpolatedFloat(0.35F, true);
-   protected final InterpolatedFloat brightnessMarkerY = new InterpolatedFloat(0.35F, true);
-   protected final InterpolatedFloat hueMarkerX = new InterpolatedFloat(0.35F, true);
-   protected final InterpolatedFloat alphaMarkerX = new InterpolatedFloat(0.35F, true);
-   private final ClampedInterpolatedFloat markerContrast = new ClampedInterpolatedFloat(0.35F, false);
-   private final ClampedInterpolatedFloat markerExpansion = new ClampedInterpolatedFloat(0.35F, true);
+   // Marker animations store fractions rather than pixels, keeping them aligned after resizing.
+   protected final InterpolatedFloat saturationMarkerX = new InterpolatedFloat(() -> this.getUiModule().getAnimationSpeed(), true, 110L);
+   protected final InterpolatedFloat brightnessMarkerY = new InterpolatedFloat(() -> this.getUiModule().getAnimationSpeed(), true, 110L);
+   protected final InterpolatedFloat hueMarkerX = new InterpolatedFloat(() -> this.getUiModule().getAnimationSpeed(), true, 110L);
+   protected final InterpolatedFloat alphaMarkerX = new InterpolatedFloat(() -> this.getUiModule().getAnimationSpeed(), true, 110L);
+   private final ClampedInterpolatedFloat markerExpansion = new ClampedInterpolatedFloat(() -> this.getUiModule().getAnimationSpeed(), true, 110L);
+   private boolean markersInitialized;
+
+   private float markerOffset(InterpolatedFloat animation, float fraction, int size, boolean dragging) {
+      float target = StudioControlGeometry.clampProgress(fraction);
+      if (!this.markersInitialized || dragging) animation.setValue(target);
+      else animation.setTarget(target);
+      return ColorPickerInput.markerOffset(animation.updateAndGet(), size);
+   }
 
    public ColorSettingComponent(Panel panel, CloseState parent, Setting<Color> setting) {
       super(panel, parent, (ColorSetting)setting);
@@ -138,6 +146,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    @Override
    public void init() {
       this.updateHsbFromColor(this.storedColor());
+      this.markersInitialized = false;
       this.controls.forEach(GuiElement::init);
    }
 
@@ -274,8 +283,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       }
       int rgb = color.getRGB() & 0x00FFFFFF;
       GuiDrawUtils.fillHorizontalGradient(poses, x, y, width, SLIDER_HEIGHT, rgb | 0xFF000000, rgb);
-      this.alphaMarkerX.setTarget((width - 1) * (1.0F - alpha));
-      float markerX = x + this.alphaMarkerX.updateAndGet();
+      float markerX = x + this.markerOffset(this.alphaMarkerX, 1.0F - alpha, width, this.draggingAlpha);
       Color outline = this.draggingAlpha ? Color.WHITE : this.getAccentColor();
       GuiDrawUtils.fillRect(poses, markerX - 1.0F, y - 1.0F, markerX + 2.0F, y + SLIDER_HEIGHT + 1.0F, outline);
       GuiDrawUtils.fillRect(poses, markerX, y, markerX + 1.0F, y + SLIDER_HEIGHT, Color.WHITE);
@@ -296,10 +304,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    public void render(PoseStack poses, double mouseX, double mouseY) {
       super.render(poses, mouseX, mouseY);
       if (this.isUnavailable() || !this.expanded) {
-         this.saturationMarkerX.setValue(0.0F);
-         this.brightnessMarkerY.setValue(0.0F);
-         this.hueMarkerX.setValue(0.0F);
-         this.alphaMarkerX.setValue(0.0F);
+         this.markersInitialized = false;
       }
       if (this.isUnavailable()) {
          return;
@@ -336,8 +341,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       int hueX = squareX;
       int hueY = this.hueY();
       GuiDrawUtils.fillHorizontalGradient(matrix, hueX, hueY, size, SLIDER_HEIGHT, HUE_COLORS);
-      this.hueMarkerX.setTarget(this.hsb[0] * Math.max(size - 1, 0));
-      float hueMarker = hueX + this.hueMarkerX.updateAndGet();
+      float hueMarker = hueX + this.markerOffset(this.hueMarkerX, this.hsb[0], size, this.draggingHue);
       Color hueOutline = this.draggingHue ? Color.WHITE : this.getAccentColor();
       GuiDrawUtils.fillRect(poses, hueMarker - 1.0F, hueY - 1.0F, hueMarker + 2.0F,
          hueY + SLIDER_HEIGHT + 1.0F, hueOutline);
@@ -348,16 +352,16 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          this.renderAlphaSlider(poses, hueX, this.alphaY(), size, selectedColor, alpha / 255.0F);
       }
 
-      this.saturationMarkerX.setTarget(this.hsb[1] * Math.max(size - 1, 0));
-      this.brightnessMarkerY.setTarget((1.0F - this.hsb[2]) * Math.max(size - 1, 0));
-      float markerX = squareX + this.saturationMarkerX.updateAndGet();
-      float markerY = squareY + this.brightnessMarkerY.updateAndGet();
-      this.markerExpansion.setTarget(this.draggingSaturationBrightness ? 1.0F : 0.0F);
+      float markerX = squareX + this.markerOffset(this.saturationMarkerX, this.hsb[1], size, this.draggingSaturationBrightness);
+      float markerY = squareY + this.markerOffset(this.brightnessMarkerY, 1.0F - this.hsb[2], size, this.draggingSaturationBrightness);
+      if (!this.markersInitialized) this.markerExpansion.setValue(this.draggingSaturationBrightness);
+      else this.markerExpansion.setTarget(this.draggingSaturationBrightness);
+      this.markersInitialized = true;
       float markerSize = 3.0F + this.markerExpansion.updateAndGet();
       float luminance = (0.2126F * selectedColor.getRed() + 0.7152F * selectedColor.getGreen()
          + 0.0722F * selectedColor.getBlue()) / 255.0F;
-      this.markerContrast.setTarget(luminance > 0.5F ? 1.0F : 0.0F);
-      int markerOutline = this.markerContrast.updateAndGet() > 0.5F ? Color.BLACK.getRGB() : Color.WHITE.getRGB();
+      // Contrast is a discrete legibility choice, not a transition.
+      int markerOutline = luminance > 0.5F ? Color.BLACK.getRGB() : Color.WHITE.getRGB();
       GuiDrawUtils.fillRect(poses, markerX - markerSize, markerY - markerSize,
          markerX + markerSize + 1.0F, markerY + markerSize + 1.0F, markerOutline);
       GuiDrawUtils.fillRect(poses, markerX - markerSize + 1.0F, markerY - markerSize + 1.0F,
@@ -413,7 +417,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       int size = this.pickerSize();
       float x = ColorPickerInput.fraction(mouseX, (int)this.getPickerX() + 5, size);
       float y = ColorPickerInput.fraction(mouseY, this.squareY(), size);
-      if (!Float.isFinite(x) || !Float.isFinite(y)) return;
+      if (!Float.isFinite(x) || !Float.isFinite(y) || (mouseX == -1 && mouseY == -1)) return;
       int alpha = this.storedColor().getAlpha();
       if (this.draggingSaturationBrightness) {
          this.hsb[1] = x;
@@ -511,6 +515,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       this.draggingSaturationBrightness=false;
       this.draggingHue=false;
       this.draggingAlpha=false;
+      this.markersInitialized = false;
       this.hexOriginal = null;
       this.hexDraft = null;
       this.hexScroll = 0;
