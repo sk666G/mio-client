@@ -9,287 +9,240 @@
 
 package dev.schizo.client.gui.components;
 
-import dev.schizo.client.gui.CursorType;
-import dev.schizo.client.gui.ScissorStack;
-import dev.schizo.client.render.FontRenderer;
-import dev.schizo.client.render.GuiDrawUtils;
-
-import dev.schizo.client.gui.CloseState;
-import dev.schizo.client.gui.components.SettingComponent;
-import dev.schizo.client.utils.ElapsedTimer;
+import com.mojang.blaze3d.vertex.PoseStack;
 import dev.schizo.client.ClientAccess;
 import dev.schizo.client.ClientContext;
+import dev.schizo.client.gui.CloseState;
+import dev.schizo.client.gui.CursorType;
+import dev.schizo.client.gui.ScissorStack;
 import dev.schizo.client.gui.panels.Panel;
 import dev.schizo.client.gui.screens.ClientScreen;
+import dev.schizo.client.render.ColorUtils;
+import dev.schizo.client.render.FontRenderer;
+import dev.schizo.client.render.GuiDrawUtils;
 import dev.schizo.client.settings.Setting;
 import dev.schizo.client.settings.StringSetting;
-
-import com.mojang.blaze3d.vertex.PoseStack;
+import java.awt.Color;
 import org.lwjgl.glfw.GLFW;
 
 public class StringSettingComponent extends SettingComponent<String> {
-   private final ElapsedTimer cursorBlinkTimer = new ElapsedTimer();
-   private boolean cursorVisible = false;
+   private static final Color SURFACE = new Color(24, 24, 27, 245);
+   private static final Color EDGE = new Color(66, 66, 70, 235);
    private LegacyTextDraft draft;
-   private String editError="";
-
-   public String getCursorMarker() {
-      if (this.cursorBlinkTimer
-         .hasElapsed(500L)) {
-         this.cursorVisible = !this.cursorVisible;
-         this.cursorBlinkTimer
-            .reset();
-      }
-
-      return this.cursorVisible ? "_" : "";
-   }
-
-   @Override
-   public void keyPressed(int key) {
-      if (this.isUnavailable() || !this.editing) {
-         return;
-      }
-      switch (key) {
-         case GLFW.GLFW_KEY_V -> {
-            long window = ClientAccess.schizoMinecraft.getWindow().handle();
-            if (GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_CONTROL) == GLFW.GLFW_PRESS
-               || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_CONTROL) == GLFW.GLFW_PRESS) {
-               String clipboard = ClientAccess.schizoMinecraft.keyboardHandler.getClipboard();
-               this.insertText(clipboard);
-            }
-         }
-         case GLFW.GLFW_KEY_ESCAPE -> {
-            ClientContext.getClickGui().suppressEscapeClose();
-            this.cancelInput();
-         }
-         case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
-            if(!draft.matchesLive(setting.getValue())) {
-               editError="Value changed externally. Escape and reopen to edit the current value.";
-               return;
-            }
-            try {
-               if(draft.changed()) setting.setValue(draft.text());
-               this.cancelInput();
-            } catch(IllegalArgumentException rejected) {
-               editError="Setting rejected this value.";
-            }
-         }
-         case GLFW.GLFW_KEY_BACKSPACE -> {draft.backspace();editError="";}
-         case GLFW.GLFW_KEY_DELETE -> {draft.delete();editError="";}
-         case GLFW.GLFW_KEY_HOME -> draft.home();
-         case GLFW.GLFW_KEY_END -> draft.end();
-         case GLFW.GLFW_KEY_RIGHT -> draft.right();
-         case GLFW.GLFW_KEY_LEFT -> draft.left();
-      }
-   }
-
-   public String getText() {
-      return this.editing
-         ? this.draft.text()
-         : this.setting.getValue();
-   }
+   private String editError = "";
+   private float scroll;
+   private long blinkStarted;
+   private boolean selecting;
+   private String measuredText;
+   private Object measuredFont;
+   private int measuredCaret = -1, measuredStart = -1, measuredEnd = -1;
+   private float totalWidth, caretWidth, startWidth, endWidth;
 
    public StringSettingComponent(Panel panel, CloseState closeState, Setting<String> setting) {
       super(panel, closeState, (StringSetting)setting);
    }
 
-   public void beginEditing() {
-      if (!this.editing) {
-         this.getClickGui().setEditingSetting(this);
-         this.editing = true;
-         this.draft=new LegacyTextDraft(this.setting.getValue());
-         this.editError="";
-      }
+   public String getCursorMarker() {
+      return (System.nanoTime() - this.blinkStarted) / 500_000_000L % 2 == 0 ? "_" : "";
+   }
+
+   private void resetBlink() { this.blinkStarted = System.nanoTime(); }
+
+   private static boolean modifier(int left, int right) {
+      long window = ClientAccess.schizoMinecraft.getWindow().handle();
+      return GLFW.glfwGetKey(window, left) == GLFW.GLFW_PRESS || GLFW.glfwGetKey(window, right) == GLFW.GLFW_PRESS;
    }
 
    @Override
-   public void render(PoseStack poseStack, double mouseX, double mouseY) {
-      if (this.isUnavailable()) {
-         if (this.editing
-            && this.getClickGui()
-                  .getEditingSetting()
-               == this) {
-            this.getClickGui()
-               .setEditingSetting(null);
+   public void keyPressed(int key) {
+      if (this.isUnavailable() || !this.editing || this.draft == null) return;
+      boolean ctrl = modifier(GLFW.GLFW_KEY_LEFT_CONTROL, GLFW.GLFW_KEY_RIGHT_CONTROL);
+      boolean shift = modifier(GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_KEY_RIGHT_SHIFT);
+      switch (key) {
+         case GLFW.GLFW_KEY_A -> { if (ctrl) this.draft.selectAll(); }
+         case GLFW.GLFW_KEY_C -> {
+            if (ctrl && this.draft.hasSelection()) ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(this.draft.selectedText());
          }
+         case GLFW.GLFW_KEY_X -> {
+            if (ctrl && this.draft.hasSelection()) {
+               ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(this.draft.selectedText());
+               this.draft.delete();
+               this.editError = "";
+            }
+         }
+         case GLFW.GLFW_KEY_V -> {
+            if (ctrl) this.insertText(ClientAccess.schizoMinecraft.keyboardHandler.getClipboard());
+         }
+         case GLFW.GLFW_KEY_ESCAPE -> {
+            ClientContext.getClickGui().suppressEscapeClose();
+            this.cancelInput();
+         }
+         case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> this.commitDraft();
+         case GLFW.GLFW_KEY_BACKSPACE -> { this.draft.backspace(); this.editError = ""; }
+         case GLFW.GLFW_KEY_DELETE -> { this.draft.delete(); this.editError = ""; }
+         case GLFW.GLFW_KEY_HOME -> this.draft.home(shift);
+         case GLFW.GLFW_KEY_END -> this.draft.end(shift);
+         case GLFW.GLFW_KEY_RIGHT -> this.draft.right(shift);
+         case GLFW.GLFW_KEY_LEFT -> this.draft.left(shift);
+         default -> { return; }
+      }
+      this.resetBlink();
+   }
 
-         this.editing = false;
+   private void commitDraft() {
+      if (!this.draft.matchesLive(this.setting.getValue())) {
+         this.editError = "Value changed externally. Escape and reopen to edit the current value.";
          return;
       }
-
-      super.render(poseStack, mouseX, mouseY);
-      if (this.hovered) {
-         ClientScreen.cursor = CursorType.INPUT;
-      }
-
-      GuiDrawUtils.fillRect(
-         poseStack,
-         this.panel
-               .getX()
-            + this.getHorizontalPadding(),
-         this.panel
-                  .getY()
-               + this.yOffset
-            + 0.5F,
-         this.panel
-               .getX()
-            + this.panel
-               .getWidth()
-            - 1,
-         this.panel
-                  .getY()
-               + this.yOffset
-               + this.getHeight()
-            - 0.5F,
-         this.getUiModule().colorSetting.getValue()
-      );
-
-      if (this.editing) {
-         if(!editError.isEmpty()) getClickGui().setTooltipText(editError);
-         GuiDrawUtils.flush();
-         ScissorStack.pushIntersection(panel.getX()+3,panel.getY()+yOffset,Math.max(0,panel.getWidth()-6),getHeight());
-         poseStack.pushPose();
-         try {
-            String cursorMarker = this.getCursorMarker();
-            String prefix = draft.text().substring(0,draft.caret());
-            float caretWidth = FontRenderer.INSTANCE
-               .getWidth(
-                  prefix + "_"
-               );
-            if (caretWidth
-               > this.getPanel()
-                     .getWidth()
-                  - this.getHorizontalPadding()
-                     * (
-                        2
-                     )) {
-               poseStack.translate(
-                  this.getPanel()
-                           .getWidth()
-                        - this.getHorizontalPadding()
-                           * (
-                              2
-                           )
-                     - caretWidth,
-                  0.0F,
-                  0.0F
-               );
-            }
-
-            if (!draft.text().isEmpty()) {
-               FontRenderer.INSTANCE
-                  .drawWithShadow(
-                     poseStack,
-                     draft.text(),
-                     this.panel
-                           .getX()
-                        + (
-                           4
-                        ),
-                     this.panel
-                           .getY()
-                        + this.getTextYOffset()
-                        - this.getHoverAnimationValue()
-                        + this.yOffset,
-                     this.getUiModule()
-                        .textColorSetting
-                        .getValue()
-                  );
-            }
-
-            if (!cursorMarker.isBlank()) {
-               FontRenderer.INSTANCE
-                  .drawWithShadow(
-                     poseStack,
-                     cursorMarker,
-                     this.panel
-                              .getX()
-                           + (
-                              4
-                           )
-                        + FontRenderer.INSTANCE
-                           .getWidth(
-                              prefix
-                           ),
-                     this.panel
-                           .getY()
-                        + this.getTextYOffset()
-                        - this.getHoverAnimationValue()
-                        + this.yOffset,
-                     this.getUiModule()
-                        .textColorSetting
-                        .getValue()
-                  );
-            }
-         } finally {
-            try { GuiDrawUtils.flush(); }
-            finally {
-               poseStack.popPose();
-               ScissorStack.pop();
-            }
-         }
-      } else {
-         String labelText = this.getDisplayText();
-         this.renderWithTextScroll(
-            poseStack,
-            labelText,
-            () -> FontRenderer.INSTANCE
-               .drawWithShadow(
-                  poseStack,
-                  labelText,
-                  this.panel
-                        .getX()
-                     + (
-                        4
-                     ),
-                  this.panel
-                        .getY()
-                     + this.getTextYOffset()
-                     - this.getHoverAnimationValue()
-                     + this.yOffset,
-                  this.getUiModule()
-                     .textColorSetting
-                     .getValue()
-               )
-         );
+      try {
+         if (this.draft.changed()) this.setting.setValue(this.draft.text());
+         this.cancelInput();
+      } catch (IllegalArgumentException rejected) {
+         this.editError = "Setting rejected this value.";
       }
    }
 
-   private String getDisplayText() {
-      return this.setting.getName() + ": " + this.setting.getValue();
+   public String getText() {
+      return this.editing && this.draft != null ? this.draft.text() : this.setting.getValue();
+   }
+
+   public void beginEditing() {
+      if (!this.editing && !this.isUnavailable()) {
+         this.getClickGui().setEditingSetting(this);
+         this.draft = new LegacyTextDraft(this.setting.getValue());
+         this.editing = true;
+         this.editError = "";
+         this.scroll = 0;
+         this.resetBlink();
+      }
+   }
+
+   private float textLeft() { return this.panel.getX() + 6; }
+   private float availableWidth() { return Math.max(0, this.panel.getWidth() - 13); }
+
+   private void measureDraft() {
+      FontRenderer font = FontRenderer.INSTANCE;
+      String text = this.draft.text();
+      Object identity = font.measurementIdentity();
+      boolean stale = identity == null || identity != this.measuredFont || !text.equals(this.measuredText);
+      if (stale) {
+         this.totalWidth = TextEditorGeometry.width(text, text.length(), font::getWidth);
+         this.measuredText = text;
+         this.measuredFont = identity;
+      }
+      int caret = this.draft.caret(), start = this.draft.selectionStart(), end = this.draft.selectionEnd();
+      if (stale || caret != this.measuredCaret) this.caretWidth = TextEditorGeometry.width(text, caret, font::getWidth);
+      if (stale || start != this.measuredStart) this.startWidth = TextEditorGeometry.width(text, start, font::getWidth);
+      if (stale || end != this.measuredEnd) this.endWidth = TextEditorGeometry.width(text, end, font::getWidth);
+      this.measuredCaret = caret;
+      this.measuredStart = start;
+      this.measuredEnd = end;
+      this.scroll = TextEditorGeometry.scroll(this.scroll, this.caretWidth, this.totalWidth, this.availableWidth());
+   }
+
+   private void moveCaret(double mouseX, boolean extend) {
+      this.measureDraft();
+      this.draft.moveTo(TextEditorGeometry.caretAt(this.draft.text(), mouseX - this.textLeft() + this.scroll,
+         FontRenderer.INSTANCE::getWidth), extend);
+      this.resetBlink();
+   }
+
+   @Override
+   public void render(PoseStack pose, double mouseX, double mouseY) {
+      if (this.isUnavailable()) return;
+      super.render(pose, mouseX, mouseY);
+      if (this.hovered || this.selecting) ClientScreen.cursor = CursorType.INPUT;
+      float left = this.panel.getX() + 3, top = this.panel.getY() + this.yOffset;
+      float right = this.panel.getX() + this.panel.getWidth() - 3;
+      float height = this.getHeight();
+      Color accent = this.getUiModule().colorSetting.getValue();
+      StudioControlStyle.softRect(pose, left, top + 1, right - left, height - 2, SURFACE);
+      GuiDrawUtils.drawRectOutline(pose, left, top + 1, right - 1, top + height - 2,
+         this.editing ? this.editError.isEmpty() ? accent : Color.ORANGE : EDGE);
+      FontRenderer font = FontRenderer.INSTANCE;
+      Color textColor = this.getUiModule().textColorSetting.getValue();
+      if (!this.editing || this.draft == null) {
+         String label = this.setting.getName() + ": " + this.setting.getValue();
+         font.drawWithoutShadow(pose, StudioControlStyle.fitText(label, this.availableWidth()),
+            this.textLeft(), top + this.getTextYOffset(), textColor);
+         return;
+      }
+
+      if (!this.editError.isEmpty()) this.getClickGui().setTooltipText(this.editError);
+      this.measureDraft();
+      GuiDrawUtils.flush();
+      ScissorStack.pushIntersection((int)this.textLeft(), (int)top, Math.max(0, (int)this.availableWidth() + 1), (int)height);
+      try {
+         float textX = this.textLeft() - this.scroll;
+         if (this.draft.hasSelection()) {
+            GuiDrawUtils.fillRect(pose, textX + Math.min(this.startWidth, this.endWidth), top + 2,
+               textX + Math.max(this.startWidth, this.endWidth), top + height - 2,
+               ColorUtils.withAlpha(accent, 115));
+            GuiDrawUtils.flush();
+         }
+         font.drawWithoutShadow(pose, this.draft.text(), textX, top + this.getTextYOffset(), textColor);
+         if (!this.getCursorMarker().isEmpty()) {
+            GuiDrawUtils.flush();
+            GuiDrawUtils.fillRect(pose, textX + this.caretWidth, top + 2,
+               textX + this.caretWidth + 1, top + height - 2, textColor);
+         }
+      } finally {
+         try { GuiDrawUtils.flush(); }
+         finally { ScissorStack.pop(); }
+      }
    }
 
    @Override
    public void mouseClicked(double mouseX, double mouseY, int button) {
-      if (this.isUnavailable()) {
-         this.editing = false;
-         return;
-      }
-
+      if (this.isUnavailable() || !this.parentCloseState.isOpen()) return;
+      if (!this.isMouseOver(mouseX, mouseY) || button != 0) return;
       super.mouseClicked(mouseX, mouseY, button);
-      if (this.isMouseOver(mouseX, mouseY) && button == 0) {
-         if(this.editing) this.cancelInput();
-         else this.beginEditing();
+      boolean wasEditing = this.editing;
+      this.beginEditing();
+      if (this.draft == null) return;
+      if (wasEditing) this.moveCaret(mouseX, modifier(GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_KEY_RIGHT_SHIFT));
+      else {
+         // The collapsed row includes a label, so do not interpret its coordinates as editable text.
+         this.measureDraft();
       }
+      this.selecting = true;
    }
 
-   @Override public void cancelInput() {
+   @Override
+   public void update(double mouseX, double mouseY) {
+      if (this.isUnavailable() || !this.selecting || !this.editing || this.draft == null) return;
+      if (!Double.isFinite(mouseX) || (mouseX == -1 && mouseY == -1)) return;
+      this.moveCaret(mouseX, true);
+   }
+
+   @Override
+   public void mouseReleased(double mouseX, double mouseY, int button) {
+      if (button != 0) return;
+      boolean wasSelecting = this.selecting;
+      this.selecting = false;
+      if (wasSelecting && this.editing && this.draft != null && !this.isUnavailable()) this.moveCaret(mouseX, true);
+   }
+
+   @Override
+   public void cancelInput() {
       super.cancelInput();
-      draft=null;
-      editError="";
+      this.draft = null;
+      this.editError = "";
+      this.selecting = false;
+      this.measuredText = null;
+      this.measuredFont = null;
+      this.scroll = 0;
    }
 
    private void insertText(String text) {
-      if(text==null || text.isEmpty()) return;
-      draft.insert(text);
-      editError="";
+      if (text == null || text.isEmpty() || this.draft == null) return;
+      this.draft.insert(text);
+      this.editError = "";
+      this.resetBlink();
    }
 
    @Override public void textTyped(String text) {
-      if(!isUnavailable() && editing) insertText(text);
+      if (!this.isUnavailable() && this.editing) this.insertText(text);
    }
-
-   @Override public void charTyped(char character) {
-      textTyped(String.valueOf(character));
-   }
+   @Override public void charTyped(char character) { this.textTyped(String.valueOf(character)); }
 }
