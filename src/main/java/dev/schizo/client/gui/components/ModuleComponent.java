@@ -93,7 +93,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
    @Override public void cancelInput() { this.children.forEach(child -> child.cancelInput()); }
 
    private boolean isFavoriteHandleHovered(double mouseX, double mouseY) {
-      if (ClientContext.modulePreferencesRegistry == null) return false;
+      if (ClientContext.modulePreferencesRegistry == null || !this.isMouseOver(mouseX, mouseY)) return false;
       float left = ModuleRowText.favoriteLeft(this.panel.getX() + this.panel.getWidth(), this.hasExpandIndicator());
       float right = left + 14.0F;
       float top = this.panel.getY() + this.yOffset;
