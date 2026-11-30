@@ -18,6 +18,8 @@ public class WatermarkModule extends HudWidgetModule {
    private static final int EMBLEM_HEIGHT = 28;
    public final Setting<Boolean> versionColorSetting;
    private final Setting<String> textSetting;
+   private final HudTextWidthCache customWidth = new HudTextWidthCache();
+   private final HudTextWidthCache versionWidth = new HudTextWidthCache();
 
    public String getVersionText() {
       return "v" + ClientAccess.getVersion();
@@ -33,8 +35,11 @@ public class WatermarkModule extends HudWidgetModule {
    public float[] calculateDimensions() {
       FontRenderer font = FontRenderer.INSTANCE;
       String custom = this.customText();
-      float width = ClientEmblem.widthForHeight(EMBLEM_HEIGHT) + 4 + font.getWidth(this.getVersionText());
-      if (!custom.isEmpty()) width += font.getWidth(custom) + 3;
+      Object identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
+      float width = ClientEmblem.widthForHeight(EMBLEM_HEIGHT) + 4
+         + this.versionWidth.measure(this.getVersionText(), identity, font::getWidth);
+      if (!custom.isEmpty()) width += this.customWidth.measure(custom, identity, font::getWidth) + 3;
+      else this.customWidth.clear();
       return this.dimensions(width, Math.max(EMBLEM_HEIGHT, font.getHeight()));
    }
 
@@ -49,7 +54,8 @@ public class WatermarkModule extends HudWidgetModule {
       Color theme = this.getHudColor(this.getRenderer().getY());
       if (!custom.isEmpty()) {
          font.drawWithShadow(poses, custom, x, y, theme);
-         x += font.getWidth(custom) + 3;
+         Object identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
+         x += this.customWidth.measure(custom, identity, font::getWidth) + 3;
       }
       font.drawWithShadow(poses, this.getVersionText(), x, y,
          this.versionColorSetting.getValue() ? Color.WHITE : theme);

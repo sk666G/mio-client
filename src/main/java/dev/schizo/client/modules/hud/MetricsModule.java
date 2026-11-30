@@ -41,7 +41,7 @@ import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 
 public class MetricsModule extends HudWidgetModule {
    private static final Comparator<HudTextRow> METRIC_WIDTH_COMPARATOR =
-      Comparator.comparingDouble(row -> measureMetricWidth(FontRenderer.INSTANCE, row));
+      Comparator.comparingDouble(row -> -row.sortWidth());
 
    private final Setting<Boolean> speedSetting;
    private final Setting<Boolean> bpsSetting;
@@ -231,7 +231,10 @@ public class MetricsModule extends HudWidgetModule {
 
    @EventHandler
    private void onLocalPlayerTickEvent(LocalPlayerTickEvent ignoredEvent) {
-      this.metricRows.sort(METRIC_WIDTH_COMPARATOR);
+      FontRenderer font = FontRenderer.INSTANCE;
+      Object identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
+      for (HudTextRow row : this.metricRows) row.refreshSortWidth(font, identity);
+      HudListWork.sortIfNeeded(this.metricRows, METRIC_WIDTH_COMPARATOR);
       this.shulkerCount = this.chestAndBarrelCount = 0;
       boolean countChests = this.chestSetting.getValue();
       boolean countShulkers = this.shulkersSetting.getValue();
@@ -275,11 +278,6 @@ public class MetricsModule extends HudWidgetModule {
 
       Component durabilityText = owner.getHeldItemDurability();
       return labelComponent.append(durabilityText);
-   }
-
-   private static float measureMetricWidth(FontRenderer textRenderer, HudTextRow row) {
-      Component rowText = row.getText();
-      return -textRenderer.getWidth(rowText.getString());
    }
 
    private static void countContainers(

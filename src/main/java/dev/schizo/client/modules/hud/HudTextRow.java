@@ -32,6 +32,8 @@ public class HudTextRow {
    private float easedVisibility;
    private Component cachedText;
    private float measuredTextWidth;
+   private float sortWidth;
+   private final HudTextWidthCache sortWidthCache = new HudTextWidthCache();
    public final InterpolatedFloat widthAnimation;
 
    public void updateVisibility() {
@@ -96,6 +98,12 @@ public class HudTextRow {
       this.measuredTextWidth = this.widthCache.measure(this.cachedText.getString(), font.measurementIdentity(), font::getWidth);
       return this.measuredTextWidth;
    }
+
+   void refreshSortWidth(FontRenderer font, Object identity) {
+      this.sortWidth = this.sortWidthCache.measure(this.cachedText.getString(), identity, font::getWidth);
+   }
+
+   float sortWidth() { return this.sortWidth; }
 
    public float getVisibility() {
       return this.visibility;
