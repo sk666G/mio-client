@@ -6,14 +6,20 @@ import static org.junit.jupiter.api.Assertions.*;
 class HudLayoutPreviewTest {
    private record Layout(String anchor, float size, float derivedX) {}
 
+   private static <T> T cancelTarget(HudLayoutPreview<T> preview, T current) {
+      var restored = new java.util.concurrent.atomic.AtomicReference<T>();
+      preview.cancel(current, restored::set);
+      return restored.get();
+   }
+
    @Test
    void renderDerivedGeometryDoesNotRevokePreviewOwnershipOrCreateNoOpHistory() {
       var before = new Layout("right", 1, 100);
       var previewed = new Layout("right", 2, 100);
       java.util.function.BiPredicate<Layout, Layout> editableFields = (a, b) -> a.anchor().equals(b.anchor()) && a.size() == b.size();
       var history = new HudLayoutHistory<Layout>(100);
-      assertEquals(before, new HudLayoutPreview<>(before, previewed, history, editableFields).cancel(new Layout("right", 2, 80)));
-      assertNull(new HudLayoutPreview<>(before, previewed, history, editableFields).cancel(new Layout("left", 2, 80)));
+      assertEquals(before, cancelTarget(new HudLayoutPreview<>(before, previewed, history, editableFields), new Layout("right", 2, 80)));
+      assertNull(cancelTarget(new HudLayoutPreview<>(before, previewed, history, editableFields), new Layout("left", 2, 80)));
       assertTrue(new HudLayoutPreview<>(before, before, history, editableFields).commit(new Layout("right", 1, 90)));
       assertFalse(history.canUndo());
    }
@@ -39,10 +45,10 @@ class HudLayoutPreviewTest {
       var history = new HudLayoutHistory<String>(100);
       var preview = new HudLayoutPreview<>("original", "preview", history);
       history.beginEdit("preview");
-      assertNull(preview.cancel("preview"));
+      assertNull(cancelTarget(preview, "preview"));
       assertTrue(history.hasPendingEdit());
       assertEquals("preview", history.cancelEdit());
-      assertNull(preview.cancel("preview"));
+      assertNull(cancelTarget(preview, "preview"));
       assertFalse(history.canUndo());
    }
 
@@ -56,7 +62,7 @@ class HudLayoutPreviewTest {
       assertFalse(history.canUndo());
       assertFalse(history.canRedo());
       assertFalse(confirm.commit("preview"));
-      assertNull(discard.cancel("preview"));
+      assertNull(cancelTarget(discard, "preview"));
       assertFalse(history.canUndo());
       assertTrue(new HudLayoutPreview<>("before", "preview", history).commit("preview"));
       assertEquals("before", history.undo("preview", ignored -> {}));
@@ -67,7 +73,7 @@ class HudLayoutPreviewTest {
       var history = new HudLayoutHistory<String>(100);
       var older = new HudLayoutPreview<>("original", "preview", history);
       var newer = new HudLayoutPreview<>("preview", "preview", history);
-      assertNull(older.cancel("preview"));
+      assertNull(cancelTarget(older, "preview"));
       assertTrue(newer.commit("preview"));
       assertFalse(history.canUndo());
    }
@@ -91,7 +97,7 @@ class HudLayoutPreviewTest {
       history.finishEdit("other");
       history.beginEdit("other");
       history.finishEdit("preview");
-      assertNull(older.cancel("preview"));
+      assertNull(cancelTarget(older, "preview"));
       var newer = new HudLayoutPreview<>("other", "preview", history);
       history.beginEdit("preview");
       assertEquals("preview", history.cancelEdit());
@@ -106,8 +112,35 @@ class HudLayoutPreviewTest {
       var preview = new HudLayoutPreview<>("original", "preview", history);
       assertEquals("original", history.undo("preview", ignored -> {}));
       assertEquals("preview", history.redo("original", ignored -> {}));
-      assertNull(preview.cancel("preview"));
+      assertNull(cancelTarget(preview, "preview"));
       assertTrue(history.canUndo());
+   }
+
+   @Test
+   void failedCancellationRecoversCurrentGeometryAndRetiresHandle() {
+      var history = new HudLayoutHistory<String>(100);
+      history.record("older");
+      var preview = new HudLayoutPreview<>("original", "preview", history);
+      var live = new java.util.concurrent.atomic.AtomicReference<>("preview");
+      var failure = new IllegalStateException("partial restoration");
+      assertSame(failure, assertThrows(IllegalStateException.class, () ->
+         preview.cancel(live.get(), target -> {
+            live.set(target);
+            if (target.equals("original")) throw failure;
+         })));
+      assertEquals("preview", live.get());
+      assertFalse(preview.cancel(live.get(), ignored -> fail("retired preview restored")));
+      assertTrue(history.canUndo());
+      assertEquals("older", history.undo(live.get(), live::set));
+   }
+
+   @Test
+   void staleCancellationNeverInvokesRestoreCallback() {
+      var history = new HudLayoutHistory<String>(100);
+      var older = new HudLayoutPreview<>("original", "preview", history);
+      var newer = new HudLayoutPreview<>("intermediate", "preview", history);
+      assertFalse(older.cancel("preview", ignored -> fail("stale restore")));
+      assertTrue(newer.cancel("preview", target -> assertEquals("intermediate", target)));
    }
 
    @Test
@@ -116,9 +149,9 @@ class HudLayoutPreviewTest {
       var preview = new HudLayoutPreview<>("before", "preview", history);
       assertTrue(preview.commit("preview"));
       assertEquals("before", history.undo("preview", ignored -> {}));
-      assertNull(preview.cancel("preview"));
+      assertNull(cancelTarget(preview, "preview"));
       var replaced = new HudLayoutPreview<>("before", "preview", history);
-      assertNull(replaced.cancel("external"));
-      assertEquals("before", new HudLayoutPreview<>("before", "preview", history).cancel("preview"));
+      assertNull(cancelTarget(replaced, "external"));
+      assertEquals("before", cancelTarget(new HudLayoutPreview<>("before", "preview", history), "preview"));
    }
 }

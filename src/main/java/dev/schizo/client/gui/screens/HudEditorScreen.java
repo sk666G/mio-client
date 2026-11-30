@@ -265,7 +265,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          this.restoreLayout(new LayoutSnapshot(List.copyOf(restoredStates)));
       } catch (RuntimeException failure) {
          try { this.restoreLayout(current); }
-         catch (RuntimeException rollback) { failure.addSuppressed(rollback); }
+         catch (RuntimeException rollback) { if (failure != rollback) failure.addSuppressed(rollback); }
          if (recordHistory) this.layoutHistory.cancelEdit();
          throw failure;
       }
@@ -300,8 +300,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       private LayoutPreview(HudLayoutPreview<LayoutSnapshot> preview) { this.preview = preview; }
       public boolean commit() { return this.preview.commit(captureLayout()); }
       public void cancel() {
-         LayoutSnapshot previous = this.preview.cancel(captureLayout());
-         if (previous != null) restoreLayout(previous);
+         this.preview.cancel(captureLayout(), HudEditorScreen.this::restoreLayout);
       }
    }
 
@@ -362,10 +361,10 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
 
    /** Cancels the in-progress gesture and restores its starting layout. */
    public void cancelLayoutEdit() {
+      if (!this.layoutHistory.hasPendingEdit()) return;
+      LayoutSnapshot current = this.captureLayout();
       LayoutSnapshot previous = this.layoutHistory.cancelEdit();
-      if (previous != null) {
-         this.restoreLayout(previous);
-      }
+      this.layoutHistory.restoreCancellation(previous, current, this::restoreLayout);
    }
 
    private boolean cancelPendingLayoutGesture() {
