@@ -1,0 +1,35 @@
+package dev.schizo.client.gui.screens;
+
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class TooltipPresentationTest {
+   @Test void revealIsTimeBasedAndHeadingChangesRestartIt() {
+      var presentation = new TooltipPresentation();
+      long start = 1_000_000_000L;
+      assertEquals(0F, presentation.opacity("Module\nReady", start, false, false));
+      assertEquals(0F, presentation.opacity("Module\nReady", start + 179_000_000L, false, false));
+      assertEquals(0.5F, presentation.opacity("Module\nUpdated", start + 235_000_000L, false, false), 0.0001F);
+      assertEquals(1F, presentation.opacity("Module\nUpdated again", start + 290_000_000L, false, false));
+      assertEquals(0F, presentation.opacity("Other", start + 300_000_000L, false, false));
+   }
+
+   @Test void captureAndLeavingImmediatelyCancelPendingAndVisibleTooltips() {
+      var presentation = new TooltipPresentation();
+      presentation.opacity("Module", 0L, false, true);
+      assertEquals(1F, presentation.opacity("Module", 180_000_000L, false, true));
+      assertEquals(0F, presentation.opacity("Module", 200_000_000L, true, true));
+      assertEquals(0F, presentation.opacity("Module", 300_000_000L, false, true));
+      assertEquals(0F, presentation.opacity("", 490_000_000L, false, true));
+      assertEquals(0F, presentation.opacity("Module", 500_000_000L, false, true));
+   }
+
+   @Test void reducedMotionSkipsFadeButPreservesHoverDelay() {
+      var presentation = new TooltipPresentation();
+      assertEquals(0F, presentation.opacity("Help", 10L, false, true));
+      assertEquals(0F, presentation.opacity("Help", 179_000_010L, false, true));
+      assertEquals(1F, presentation.opacity("Help", 180_000_010L, false, true));
+      presentation.reset();
+      assertEquals(0F, presentation.opacity("Help", 200_000_010L, false, true));
+   }
+}
