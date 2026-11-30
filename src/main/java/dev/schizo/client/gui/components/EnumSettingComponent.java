@@ -42,6 +42,7 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
    );
    private boolean expanded = false;
    private int componentYOffset;
+   private int optionRowHeight = -1;
    private final ArrayList<E> selectableValues = new ArrayList<>();
    private int selectedIndex;
    private final int selectableValueCount;
@@ -261,12 +262,7 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
                   .getValue()
             )
       );
-      int rowYOffset = this.getBaseHeight();
-
-      for (EnumOptionRow<E> row : this.optionRows) {
-         row.setYOffset(rowYOffset);
-         rowYOffset += this.getBaseHeight();
-      }
+      // Option offsets were synchronized before drawing.
    }
 
    boolean refinedRow() {
@@ -279,8 +275,11 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
    }
 
    private void refreshOptionOffsets() {
+      int rowHeight = this.getBaseHeight();
+      if (rowHeight == this.optionRowHeight) return;
+      this.optionRowHeight = rowHeight;
       for (int i = 0; i < this.optionRows.size(); i++) {
-         this.optionRows.get(i).setYOffset(EnumDropdownGeometry.offset(i, this.getBaseHeight()));
+         this.optionRows.get(i).setYOffset(EnumDropdownGeometry.offset(i, rowHeight));
       }
    }
 
@@ -305,12 +304,7 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
                dev.schizo.client.render.ColorUtils.withAlpha(accent, 60));
             GuiDrawUtils.fillRect(pose, x + 7, y + h + offset + 3, x + 9, y + 2 * h + offset - 3, accent);
          }
-         int rowY = this.getBaseHeight();
-         for (EnumOptionRow<E> row : this.optionRows) {
-            row.setYOffset(rowY);
-            row.render(pose, mouseX, mouseY);
-            rowY += this.getBaseHeight();
-         }
+         for (EnumOptionRow<E> row : this.optionRows) row.render(pose, mouseX, mouseY);
       } else {
          this.selectionOffsetAnimation.setValue(this.selectedIndex * h);
       }
