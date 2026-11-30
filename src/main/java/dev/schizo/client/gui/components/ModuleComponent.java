@@ -513,7 +513,8 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          float available = labelWidth - labelPixels - 3;
          String fitted = StudioControlStyle.fitText(status, available / statusScale);
          if (!fitted.isEmpty()) {
-            font.drawWithShadow(poseStack, fitted, textX + labelPixels + 3, textY + 1,
+            float statusY = textY + (1.0F - statusScale) * font.getHeight() / 2.0F;
+            font.drawWithShadow(poseStack, fitted, textX + labelPixels + 3, statusY,
                statusScale, this.getUiModule().textColorSetting.getValue());
          }
       }
