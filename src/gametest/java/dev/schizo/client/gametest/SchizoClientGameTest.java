@@ -300,6 +300,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.waitTicks(3);
          awaitClientScreenEntry(context);
          context.takeScreenshot("schizo-clickgui");
+         verifyFloatingScaleGeometry(context);
          verifyFontLifecycle(context);
 
          context.runOnClient(minecraft -> {
@@ -768,6 +769,53 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
       dev.schizo.client.ClientAccess.logger.info(
          "Stability smoke completed {} HUD Editor cycles and {} Crosshair toggle pairs in {} ms",
          cycles, cycles, (System.nanoTime() - started) / 1_000_000L);
+   }
+
+   /** Exercise actual initialized-screen geometry without rewriting saved floating layout data. */
+   private static void verifyFloatingScaleGeometry(ClientGameTestContext context) {
+      context.runOnClient(minecraft -> {
+         var ui = UIModule.INSTANCE;
+         var gui = (ClickGuiScreen)minecraft.screen;
+         var preferences = dev.schizo.client.config.FloatingPanelPreferences.GLOBAL;
+         var saved = preferences.toJson().deepCopy();
+         float original = ui.scaleSetting.getValue();
+         try {
+            for (float requested : new float[]{0.1F, 0.5F, 1F, 2F}) {
+               ui.scaleSetting.setValue(requested);
+               gui.reflowPanelPositions();
+               double scale = dev.schizo.client.render.GuiScaleUtils.calculateScaleMultiplier(gui.getGuiScale());
+               double viewportWidth = minecraft.getWindow().getGuiScaledWidth() / scale;
+               double viewportHeight = minecraft.getWindow().getGuiScaledHeight() / scale;
+               if (!Double.isFinite(scale) || scale <= 0) {
+                  throw new IllegalStateException("Invalid effective GUI scale for " + requested);
+               }
+               double searchTop = gui.searchBarY() - 10;
+               for (var panel : gui.getPanels()) {
+                  if (panel.getX() < 0 || panel.getY() < 0
+                     || panel.getX() + panel.getWidth() > viewportWidth + 1
+                     || panel.getY() + panel.getHeaderHeight() > searchTop + 1) {
+                     throw new IllegalStateException("Floating header escaped viewport at scale " + requested
+                        + ": " + panel.getName());
+                  }
+               }
+               double previous = -1;
+               for (int tool = 0; tool < 6; tool++) {
+                  double x = gui.studioToolX(tool), y = gui.studioToolY();
+                  if (x <= previous || x < 0 || x >= viewportWidth || y < 0 || y >= viewportHeight) {
+                     throw new IllegalStateException("Toolbar target escaped viewport at scale " + requested);
+                  }
+                  previous = x;
+               }
+               if (!saved.equals(preferences.toJson())) {
+                  throw new IllegalStateException("GUI scale reflow rewrote saved floating layout");
+               }
+            }
+         } finally {
+            ui.scaleSetting.setValue(original);
+            gui.reflowPanelPositions();
+         }
+      });
+      context.waitTicks(2);
    }
 
    private record FontState(boolean enabled, int size,
