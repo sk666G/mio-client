@@ -123,9 +123,9 @@ public final class ColorSetting extends Setting<Color> {
    public JsonElement toJson() {
       JsonObject json = new JsonObject();
       ColorJsonConverter codec = this.colorCodec;
-      Color color = this.getColor();
-      json.add("rgba", codec.toJson(color));
-      json.addProperty("rainbow", this.isRainbow());
+      // Persist the configured value and mode, not a time-dependent rendered sample.
+      json.add("rgba", codec.toJson(this.getStoredColor()));
+      json.addProperty("rainbow", this.rainbow);
       json.addProperty("sync", this.isSynced());
       return json;
    }
