@@ -1,3 +1,7 @@
+import java.awt.image.BufferedImage
+import java.util.Base64
+import javax.imageio.ImageIO
+
 plugins {
     id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
     id 'idea'
@@ -127,13 +131,13 @@ def generateEmblemIcon = tasks.register('generateEmblemIcon') {
         }
         int width = widthMatch.group(1).toInteger()
         int height = heightMatch.group(1).toInteger()
-        byte[] mask = java.util.Base64.decoder.decode(maskMatch.group(1))
+        byte[] mask = Base64.getDecoder().decode(maskMatch.group(1))
         int canvas = 128
         if (width <= 0 || height <= 0 || width > canvas || height > canvas ||
                 width % 8 != 0 || mask.length != width.intdiv(8) * height) {
             throw new GradleException('Invalid ClientEmblem mask for packaged icon')
         }
-        def image = new java.awt.image.BufferedImage(canvas, canvas, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        def image = new BufferedImage(canvas, canvas, BufferedImage.TYPE_INT_ARGB)
         try {
             int left = (canvas - width).intdiv(2)
             int top = (canvas - height).intdiv(2)
@@ -146,7 +150,7 @@ def generateEmblemIcon = tasks.register('generateEmblemIcon') {
             }
             File icon = emblemResources.get().file('assets/schizo/textures/emblem_icon.png').asFile
             icon.parentFile.mkdirs()
-            if (!javax.imageio.ImageIO.write(image, 'png', icon)) {
+            if (!ImageIO.write(image, 'png', icon)) {
                 throw new GradleException('PNG writer unavailable')
             }
         } finally {
