@@ -142,19 +142,27 @@ jobs:
           safe_root="build/run/clientGameTest/schizo"
           marker="$safe_root/.safe-mode"
           modules="$safe_root/modules.json"
+          hud="$safe_root/hud.json"
           test -f "$modules"
+          test -f "$hud"
           if [ -e "$marker" ] || [ -L "$marker" ]; then
             echo 'Unexpected existing Safe Mode marker' >&2
             exit 1
           fi
-          python3 - "$modules" <<'PY'
+          python3 - "$modules" "$hud" <<'PY'
           import json, pathlib, sys
-          path = pathlib.Path(sys.argv[1])
-          config = json.loads(path.read_text(encoding="utf-8"))
+          modules, hud = map(pathlib.Path, sys.argv[1:])
+          config = json.loads(modules.read_text(encoding="utf-8"))
           config["Crosshair"]["enabled"] = True
-          path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+          modules.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+          widgets = json.loads(hud.read_text(encoding="utf-8"))
+          # Exercise saved states opposite to both constructors' defaults.
+          widgets["Armor"]["enabled"] = True
+          widgets["Watermark"]["enabled"] = False
+          hud.write_text(json.dumps(widgets, indent=2) + "\n", encoding="utf-8")
           PY
           before=$(sha256sum "$modules" | cut -d ' ' -f 1)
+          hud_before=$(sha256sum "$hud" | cut -d ' ' -f 1)
           : > "$marker"
           trap 'rm -f -- "$marker"' EXIT
           for mode in 1 verify-disarmed; do
@@ -176,10 +184,11 @@ jobs:
               test ! -e "$marker"
               after=$(sha256sum "$modules" | cut -d ' ' -f 1)
               test "$before" = "$after"
+              test "$hud_before" = "$(sha256sum "$hud" | cut -d ' ' -f 1)"
             fi
           done
           trap - EXIT
-          printf '%s\n' 'Safe Mode activation, module preservation, and next-process disarming passed.'
+          printf '%s\n' 'Safe Mode activation, module and HUD preservation, and next-process disarming passed.'
 
       - name: Upload restart evidence
         if: always()

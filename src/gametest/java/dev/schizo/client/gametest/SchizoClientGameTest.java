@@ -140,6 +140,22 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             if (!module.isToggled()) throw new IllegalStateException("Enabled module preference was not restored after Safe Mode");
             module.disable();
             if (module.isToggled()) throw new IllegalStateException("Test module could not be disabled after Safe Mode");
+            var armor = ClientContext.getModule(dev.schizo.client.modules.hud.ArmorModule.class);
+            var watermark = ClientContext.getModule(dev.schizo.client.modules.hud.WatermarkModule.class);
+            if (!armor.isToggled() || watermark.isToggled()) {
+               throw new IllegalStateException("Saved HUD preferences were not restored after Safe Mode");
+            }
+            armor.disable();
+            ClientContext.configurationManager.save();
+            try {
+               var hudPath = dev.schizo.client.managers.ConfigurationManager.ROOT_DIRECTORY.resolve("hud.json");
+               var hud = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(hudPath)).getAsJsonObject();
+               if (hud.getAsJsonObject("Armor").get("enabled").getAsBoolean()) {
+                  throw new IllegalStateException("Normal HUD saving did not resume after Safe Mode");
+               }
+            } catch (java.io.IOException failure) {
+               throw new IllegalStateException("Could not verify normal HUD saving", failure);
+            }
          });
          return;
       }
@@ -153,6 +169,13 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             if (module.isToggled()) throw new IllegalStateException("Module was enabled in Safe Mode");
             module.enable();
             if (module.isToggled()) throw new IllegalStateException("Safe Mode allowed module enablement");
+            var armor = ClientContext.getModule(dev.schizo.client.modules.hud.ArmorModule.class);
+            var watermark = ClientContext.getModule(dev.schizo.client.modules.hud.WatermarkModule.class);
+            if (armor.isToggled() || watermark.isToggled()) {
+               throw new IllegalStateException("HUD widget was enabled in Safe Mode");
+            }
+            armor.enable();
+            if (armor.isToggled()) throw new IllegalStateException("Safe Mode allowed HUD enablement");
             try {
                var path = dev.schizo.client.managers.ConfigurationManager.ROOT_DIRECTORY.resolve("modules.json");
                byte[] original = java.nio.file.Files.readAllBytes(path);
@@ -160,7 +183,18 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                if (!config.getAsJsonObject("Crosshair").get("enabled").getAsBoolean()) {
                   throw new IllegalStateException("Safe Mode fixture did not contain an enabled test module");
                }
+               var hudPath = dev.schizo.client.managers.ConfigurationManager.ROOT_DIRECTORY.resolve("hud.json");
+               byte[] originalHud = java.nio.file.Files.readAllBytes(hudPath);
+               var hud = com.google.gson.JsonParser.parseString(new String(originalHud, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+               if (!hud.getAsJsonObject("Armor").get("enabled").getAsBoolean()
+                  || hud.getAsJsonObject("Watermark").get("enabled").getAsBoolean()) {
+                  throw new IllegalStateException("Safe Mode fixture did not contain the intended HUD preferences");
+               }
+               ClientContext.configurationManager.saveAsyncSnapshot();
                ClientContext.configurationManager.save();
+               if (!java.util.Arrays.equals(originalHud, java.nio.file.Files.readAllBytes(hudPath))) {
+                  throw new IllegalStateException("Safe Mode changed the HUD configuration");
+               }
                if (!java.util.Arrays.equals(original, java.nio.file.Files.readAllBytes(path))) {
                   throw new IllegalStateException("Safe Mode changed the module configuration");
                }
