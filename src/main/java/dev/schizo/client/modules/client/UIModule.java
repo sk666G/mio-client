@@ -56,6 +56,8 @@ import org.lwjgl.glfw.GLFW;
 
 public final class UIModule extends Module {
    public static UIModule INSTANCE;
+   static final Color MIO_TEXT = new Color(159, 0, 0, 255);
+   static final Color MIO_ENABLED_TEXT = new Color(126, 0, 0, 255);
    private final AtomicBoolean panelResetPending = new AtomicBoolean(false);
    private final Setting<Boolean> resetSetting;
    public final Setting<StyleChoice> styleSetting;
@@ -228,8 +230,12 @@ public final class UIModule extends Module {
 
       this.applyingPalette = true;
       try {
-         var steps = new ArrayList<PaletteTransaction.Step>(8);
+         var steps = new ArrayList<PaletteTransaction.Step>(10);
          this.appendPaletteSteps(steps, palette);
+         if (this.paletteSetting.getValue() == PaletteChoice.MIO) {
+            steps.add(colorStep(this.textColorSetting, MIO_TEXT));
+            steps.add(colorStep(this.enabledColorSetting, MIO_ENABLED_TEXT));
+         }
 
          NotificationsModule notifications = ClientContext.getModule(NotificationsModule.class);
          if (notifications != null) {
@@ -379,9 +385,9 @@ public final class UIModule extends Module {
       textOption.markVisibilityDependency();
       this.textSetting = this.add(textOption);
       String textColorKey = "TextColor";
-      this.textColorSetting = this.add(new ColorSetting(textColorKey, new Color(159, 0, 0, 255))
+      this.textColorSetting = this.add(new ColorSetting(textColorKey, MIO_TEXT)
          .dependsOn(this.textSetting));
-      this.enabledColorSetting = this.add(new ColorSetting("EnabledColor", new Color(126, 0, 0, 255))
+      this.enabledColorSetting = this.add(new ColorSetting("EnabledColor", MIO_ENABLED_TEXT)
          .dependsOn(this.textSetting));
       this.paletteSetting = this.add(new EnumSetting<>("Palette", PaletteChoice.MIO));
       BooleanSetting colorsOption = new BooleanSetting("Colors", false);
