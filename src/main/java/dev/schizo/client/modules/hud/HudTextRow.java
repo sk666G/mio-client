@@ -9,7 +9,7 @@
 
 package dev.schizo.client.modules.hud;
 
-import dev.schizo.client.ClientContext;
+import dev.schizo.client.utils.FloatAnimation;
 import dev.schizo.client.bootstrap.MixinModuleRegistry;
 import dev.schizo.client.utils.InterpolatedFloat;
 import dev.schizo.client.render.ColorUtils;
@@ -27,24 +27,23 @@ import net.minecraft.util.Mth;
 public class HudTextRow {
    private final Supplier<? extends Component> textSupplier;
    private final Supplier<?> visibilitySupplier;
+   private final FloatAnimation visibilityAnimation = new FloatAnimation();
+   private final HudTextWidthCache widthCache = new HudTextWidthCache();
    private float visibility;
    private Component cachedText;
    private float measuredTextWidth;
    public final InterpolatedFloat widthAnimation;
 
    public void updateVisibility() {
-      int frameRate = ClientContext.frameTiming.getFramesPerSecond();
-      float visibilityStep = 1.0F / (frameRate >> 2);
-      if (this.isDrawn()) {
-         this.visibility += visibilityStep;
-      } else {
-         this.visibility -= visibilityStep;
-      }
-      float visibilityForClamp = this.visibility;
-      float maximumVisibility = 1.0F;
-      this.visibility = Mth.clamp(visibilityForClamp, 0.0F, maximumVisibility);
+      boolean drawn = this.isDrawn();
+      this.visibilityAnimation.setTarget(drawn, 250L);
+      this.visibility = this.visibilityAnimation.getValue();
       if (this.visibility > 0.0F) {
          this.cachedText = this.textSupplier.get();
+      } else {
+         this.widthAnimation.setValue(0.0F);
+         this.measuredTextWidth = 0.0F;
+         this.widthCache.clear();
       }
    }
 
@@ -103,7 +102,7 @@ public class HudTextRow {
    }
 
    public float measureTextWidth(FontRenderer font) {
-      this.measuredTextWidth = font.getWidth(this.cachedText.getString());
+      this.measuredTextWidth = this.widthCache.measure(this.cachedText.getString(), font.measurementIdentity(), font::getWidth);
       return this.measuredTextWidth;
    }
 
