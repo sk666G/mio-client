@@ -1,75 +1,68 @@
-/*
- * ─────────────────────────────────────────────
- * Licensed under the MIT License.
- *
- * Zio is not affiliated with or endorsed by Mio.
- * Provided "as is", without warranty of any kind.
- * ─────────────────────────────────────────────
- */
-
 package dev.schizo.client.modules.hud;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import dev.schizo.client.ClientAccess;
 import dev.schizo.client.modules.HudWidgetModule;
+import dev.schizo.client.render.ClientEmblem;
+import dev.schizo.client.render.FontRenderer;
+import dev.schizo.client.render.GuiDrawUtils;
+import dev.schizo.client.render.ResizableHudWidgetRenderer;
 import dev.schizo.client.settings.BooleanSetting;
 import dev.schizo.client.settings.Setting;
 import dev.schizo.client.settings.StringSetting;
 import dev.schizo.client.settings.options.HudAnchor;
-import dev.schizo.client.SchizoClient;
+import java.awt.Color;
 
-import java.time.LocalDate;
-import java.time.Month;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-
+/** Visual identity uses the client emblem, not a hardcoded name. */
 public class WatermarkModule extends HudWidgetModule {
-   private static boolean aprilFoolsDay;
+   private static final int EMBLEM_HEIGHT = 28;
    public final Setting<Boolean> versionColorSetting;
    private final Setting<String> textSetting;
 
-   private String getVersionSuffix() {
-      return " v" + ClientAccess.getVersion();
-   }
-
-   static {
-      aprilFoolsDay = false;
-      LocalDate today = LocalDate.now();
-      aprilFoolsDay = today.getMonth() == Month.APRIL && today.getDayOfMonth() == 1;
-   }
-
    public String getVersionText() {
-      String version = ClientAccess.getVersion();
-      return "v" + version;
+      return "v" + ClientAccess.getVersion();
    }
 
-   private Component buildWatermarkText() {
-      if (aprilFoolsDay) {
-         String aprilFoolsText = SchizoClient.NAME + " v" + SchizoClient.VERSION;
-         return Component.literal(aprilFoolsText);
-      }
+   private String customText() {
+      String configured = this.textSetting.getValue().strip();
+      // Existing default text is migrated visually without overwriting user settings.
+      return configured.equalsIgnoreCase("Schizo") ? "" : configured;
+   }
 
-      String versionSuffix = this.getVersionSuffix();
-      MutableComponent versionComponent = Component.literal(versionSuffix);
-      Setting<Boolean> versionColorOption = this.versionColorSetting;
-      Boolean useWhiteVersion = versionColorOption.getValue();
-      if (useWhiteVersion) {
-         ChatFormatting versionColor = ChatFormatting.WHITE;
-         versionComponent.withStyle(versionColor);
-      }
+   @Override
+   public float[] calculateDimensions() {
+      FontRenderer font = FontRenderer.INSTANCE;
+      String custom = this.customText();
+      float width = ClientEmblem.widthForHeight(EMBLEM_HEIGHT) + 4 + font.getWidth(this.getVersionText());
+      if (!custom.isEmpty()) width += font.getWidth(custom) + 3;
+      return this.dimensions(width, Math.max(EMBLEM_HEIGHT, font.getHeight()));
+   }
 
-      String configuredText = this.textSetting.getValue();
-      String trimmedText = configuredText.trim();
-      MutableComponent watermark = Component.literal(trimmedText);
-      return watermark.append(versionComponent);
+   @Override
+   public void renderContent(PoseStack poses) {
+      ClientEmblem.draw(poses, 0, 0, EMBLEM_HEIGHT, ClientEmblem.RED);
+      GuiDrawUtils.flush();
+      FontRenderer font = FontRenderer.INSTANCE;
+      float x = ClientEmblem.widthForHeight(EMBLEM_HEIGHT) + 4;
+      float y = (EMBLEM_HEIGHT - font.getHeight()) / 2.0F;
+      String custom = this.customText();
+      Color theme = this.getHudColor(this.getRenderer().getY());
+      if (!custom.isEmpty()) {
+         font.drawWithShadow(poses, custom, x, y, theme);
+         x += font.getWidth(custom) + 3;
+      }
+      font.drawWithShadow(poses, this.getVersionText(), x, y,
+         this.versionColorSetting.getValue() ? Color.WHITE : theme);
    }
 
    public WatermarkModule() {
       super("Watermark", new String[0]);
       this.versionColorSetting = this.add(new BooleanSetting("VersionColor", true));
-      this.textSetting = this.add(new StringSetting("Text", "Schizo"));
-      HudTextRow textRow = new HudTextRow(this::buildWatermarkText, () -> true);
-      this.setRenderer(new HudTextListRenderer(this, textRow));
+      this.textSetting = this.add(new StringSetting("Text", ""));
+      ResizableHudWidgetRenderer renderer = new ResizableHudWidgetRenderer(this);
+      renderer.enableHudScale();
+      renderer.enableResizing(this);
+      this.setRenderer(renderer);
       this.getRenderer().setAnchor(HudAnchor.TOP_LEFT);
       this.setToggled(true);
    }
