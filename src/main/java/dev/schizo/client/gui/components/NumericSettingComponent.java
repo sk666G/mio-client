@@ -70,6 +70,8 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       this.getClickGui().setEditingSetting(this);
       this.editing = true;
       this.dragging = false;
+      this.selecting = false;
+      this.lastSelectionX = Double.NaN;
       this.inputError = "";
       this.draft = new LegacyTextDraft(this.setting.getValue().toString());
       this.draft.selectAll();
@@ -341,12 +343,8 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          return;
       }
       if (button == 0) {
-         if (this.editing) {
-            this.commitEditedValue();
-         } else {
-            this.dragging = true;
-            this.applyPointer(mouseX);
-         }
+         this.dragging = true;
+         this.applyPointer(mouseX);
       }
 
       if (button == 1) this.beginEditing();
@@ -417,7 +415,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
    public void mouseReleased(double mouseX, double mouseY, int button) {
       if (button != 0) return;
       if (this.selecting) {
-         this.moveCaret(mouseX, true);
+         if (Double.isFinite(mouseX) && !(mouseX == -1 && mouseY == -1)) this.moveCaret(mouseX, true);
          this.selecting = false;
          this.lastSelectionX = Double.NaN;
          return;

@@ -60,6 +60,17 @@ class NumericControlInputTest {
       assertEquals("3", draft.text());
    }
 
+   @Test void numericEditorPointerSelectionCanReplaceAValidSubrange() {
+      var draft = new LegacyTextDraft("12.34");
+      int start = TextEditorGeometry.caretAt(draft.text(), 25, text -> text.codePointCount(0, text.length()) * 10);
+      int end = TextEditorGeometry.caretAt(draft.text(), 45, text -> text.codePointCount(0, text.length()) * 10);
+      draft.moveTo(start, false);
+      draft.moveTo(end, true);
+      assertEquals("34", draft.selectedText());
+      assertTrue(NumericControlInput.insertDraft(draft, "7"));
+      assertEquals(12.7, NumericControlInput.parse(draft.text(), 0, 100, false), 1e-12);
+   }
+
    @Test void narrowSliderIsMonotonicAndBounded() {
       double previous = -0.025;
       for (int i = 0; i <= 100; i++) {
