@@ -92,6 +92,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    private SettingComponent<?> editingSetting = null;
    private KeybindComponent keybindCapture;
+   private ModuleComponent keyboardFocus;
    private int secretSequenceIndex = 0;
    private boolean gamePanelUnlocked;
    private boolean searchCursorVisible;
@@ -323,6 +324,68 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       PresetImportScreen.openForDroppedFiles(this, paths);
    }
 
+   public boolean isKeyboardFocused(ModuleComponent component) {
+      return this.keyboardFocus == component && !this.closing
+         && ClientAccess.schizoMinecraft.screen == this
+         && component.getPanel().canFocusModule(component)
+         && this.editingSetting == null && this.keybindCapture == null
+         && this.searchBox != null && !this.searchBox.isFocused();
+   }
+
+   private java.util.List<ModuleComponent> keyboardRows() {
+      var rows = new java.util.ArrayList<ModuleComponent>();
+      var categories = new java.util.ArrayList<ModuleCategoryPanel>();
+      for (Panel panel : this.panels) {
+         if (panel instanceof ModuleCategoryPanel category && panel.isExpanded() && this.isPanelVisible(panel)) categories.add(category);
+      }
+      categories.sort(java.util.Comparator.comparingInt(category -> category.category.ordinal()));
+      for (ModuleCategoryPanel category : categories) {
+         for (var child : category.getRegistry()) {
+            if (child instanceof ModuleComponent row && category.canFocusModule(row)) rows.add(row);
+         }
+      }
+      return rows;
+   }
+
+   private boolean handleModuleNavigation(int key) {
+      if (this.hasPanelPointerCapture()) return false;
+      if (key == GLFW.GLFW_KEY_ESCAPE && this.keyboardFocus != null) {
+         this.keyboardFocus = null;
+         return true;
+      }
+      if (key == GLFW.GLFW_KEY_TAB && !isControlDown()) {
+         long window = ClientAccess.schizoMinecraft.getWindow().handle();
+         boolean shift = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
+            || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+         this.moveKeyboardFocus(shift ? -1 : 1);
+         return true;
+      }
+      if (this.keyboardFocus == null || !this.isKeyboardFocused(this.keyboardFocus)) {
+         this.keyboardFocus = null;
+         return false;
+      }
+      if (isControlDown()) return false;
+      switch (key) {
+         case GLFW.GLFW_KEY_UP -> this.moveKeyboardFocus(-1);
+         case GLFW.GLFW_KEY_DOWN -> this.moveKeyboardFocus(1);
+         case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> this.keyboardFocus.toggleOpen();
+         case GLFW.GLFW_KEY_SPACE -> this.keyboardFocus.activateKeyboard();
+         default -> { return false; }
+      }
+      return true;
+   }
+
+   private void moveKeyboardFocus(int direction) {
+      this.keyboardFocus = ModuleKeyboardNavigation.move(this.keyboardRows(), this.keyboardFocus, direction);
+      if (this.keyboardFocus == null) return;
+      Panel panel = this.keyboardFocus.getPanel();
+      this.selectedPanel = panel;
+      // Raise the focused category in memory; no persistent position or order write.
+      this.panels.remove(panel);
+      this.panels.add(panel);
+      panel.revealModuleHeader(this.keyboardFocus);
+   }
+
    public KeybindComponent getKeybindCapture() { return keybindCapture; }
 
    public void clearKeybindCapture(KeybindComponent owner) {
@@ -333,9 +396,11 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       if(keybindCapture==owner) return;
       setEditingSetting(null);
       keybindCapture=owner;
+      this.keyboardFocus = null;
    }
 
    public void setEditingSetting(SettingComponent<?> component) {
+      if (component != null) this.keyboardFocus = null;
       if(keybindCapture!=null) {
          var previous=keybindCapture;
          keybindCapture=null;
@@ -373,7 +438,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       var visible = this.searchWindow(query, caret, available - 5, font);
       int start = visible.start(), end = visible.end();
       if (query.isEmpty() && !this.searchBox.isFocused()) {
-         String hint = "Search modules & settings  [Ctrl+F]";
+         String hint = "Search [Ctrl+F]  |  Navigate [Tab]";
          if (font.getWidth(hint) > available) hint = "Search  [Ctrl+F]";
          font.drawWithoutShadow(poseStack, hint, x, y, BAR_MUTED);
       } else {
@@ -457,6 +522,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       if (this.closing) return false;
       if (this.hasPanelPointerCapture()) return true;
       if (this.routeKeybindMouseCapture(event.button())) return true;
+      this.keyboardFocus = null;
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
       double x = event.x() / scale, y = event.y() / scale;
       FloatingGuiBar l = this.bar();
@@ -541,6 +607,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public void init() {
+      this.keyboardFocus = null;
       super.resetPanelPositions();
       this.positionsInitialized = true;
       super.init();
@@ -568,6 +635,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
             searchText -> {
                String normalizedQuery = TextUtils.normalizeKeyboardLayout(searchText);
                this.normalizedSearchQuery = normalizedQuery;
+               this.keyboardFocus = null;
                for (Panel panel : this.panels) panel.resetScroll();
                if (!normalizedQuery.isEmpty()) {
                   Panel exactMatch = null;
@@ -620,6 +688,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          this.handleFocusedSearchKey(event);
          return true;
       }
+      if (this.editingSetting == null && this.handleModuleNavigation(event.key())) return true;
       if (!this.searchBox.getValue().isEmpty() && event.key() == GLFW.GLFW_KEY_ESCAPE && this.editingSetting == null) {
          this.clearSearch();
          return true;
@@ -730,6 +799,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public void closeWithTransition() {
+      this.keyboardFocus = null;
       super.closeWithTransition();
       ClientContext.configurationManager.saveAsyncSnapshot();
    }

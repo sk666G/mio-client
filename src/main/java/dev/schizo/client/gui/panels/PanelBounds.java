@@ -27,6 +27,15 @@ final class PanelBounds {
       return clampScroll(clampScroll(offset, contentHeight, viewportHeight) + delta, contentHeight, viewportHeight);
    }
 
+   static double revealRow(double current, int rowTop, int rowHeight, int headerHeight, int contentHeight, int viewportHeight) {
+      int body = Math.max(0, viewportHeight - headerHeight);
+      if (body == 0 || rowHeight <= 0) return clampScroll(current, contentHeight, viewportHeight);
+      double offset = clampScroll(current, contentHeight, viewportHeight);
+      if (rowTop + offset < headerHeight || rowHeight > body) offset = headerHeight - (double)rowTop;
+      else if (rowTop + rowHeight + offset > viewportHeight) offset = viewportHeight - (double)rowTop - rowHeight;
+      return clampScroll(offset, contentHeight, viewportHeight);
+   }
+
    static int ensureHeaderVisible(int computedLimit, int headerHeight) {
       return Math.max(computedLimit, Math.max(1, headerHeight + 1));
    }
