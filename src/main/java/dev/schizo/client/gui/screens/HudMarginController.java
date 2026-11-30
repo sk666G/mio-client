@@ -20,10 +20,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 
 public final class HudMarginController implements ClientAccess {
-   private boolean draggingFromRight;
-   private boolean draggingFromBottom;
-   private boolean draggingHorizontalMargin;
-   private boolean draggingVerticalMargin;
+   private final HudMarginDrag drag = new HudMarginDrag();
    private final FloatAnimation horizontalOverlayOpacity = new FloatAnimation();
    private final FloatAnimation verticalOverlayOpacity = new FloatAnimation();
 
@@ -44,10 +41,16 @@ public final class HudMarginController implements ClientAccess {
       HUDModule hud = MixinModuleRegistry.gameHud;
       int screenWidth = ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth();
       int screenHeight = ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight();
+      // Input must not depend on the opacity or ordering of visual overlays.
+      if (this.drag.horizontal()) {
+         hud.setSafeX((float)this.drag.distance(mouseX, screenWidth));
+      } else if (this.drag.vertical()) {
+         hud.setSafeY((float)this.drag.distance(mouseY, screenHeight));
+      }
       boolean showHorizontalMargin = this.isOverHorizontalMargin(mouseX)
-         || this.draggingHorizontalMargin;
+         || this.drag.horizontal();
       boolean showVerticalMargin = this.isOverVerticalMargin(mouseY)
-         || this.draggingVerticalMargin;
+         || this.drag.vertical();
       this.horizontalOverlayOpacity
          .setTarget(
             showHorizontalMargin
@@ -68,10 +71,6 @@ public final class HudMarginController implements ClientAccess {
       if (this.horizontalOverlayOpacity
             .getValue()
          > 0.0F) {
-         if (this.draggingHorizontalMargin) {
-            hud.setSafeX(this.draggingFromRight ? Math.abs(mouseX - screenWidth) : mouseX);
-         }
-
          int horizontalOverlayColor = ColorUtils.toArgb(
             Color.black,
             (int)this.horizontalOverlayOpacity
@@ -97,12 +96,6 @@ public final class HudMarginController implements ClientAccess {
       } else if (this.verticalOverlayOpacity
             .getValue()
          > 0.0F) {
-         if (this.draggingVerticalMargin) {
-            hud.setSafeY(
-               this.draggingFromBottom ? Math.abs(mouseY - screenHeight) : mouseY
-            );
-         }
-
          int verticalOverlayColor = ColorUtils.toArgb(
             Color.black,
             (int)this.verticalOverlayOpacity
@@ -130,26 +123,15 @@ public final class HudMarginController implements ClientAccess {
 
    public void mouseClicked(double mouseX, double mouseY, int button) {
       if (button == 0) {
-         this.draggingHorizontalMargin = this.isOverHorizontalMargin(mouseX);
-         if (!this.draggingHorizontalMargin) {
-            this.draggingVerticalMargin = this.isOverVerticalMargin(
-               mouseY
-            );
-         }
-
-         this.draggingFromRight = mouseX
-            > ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth()
-               / 2.0F;
-         this.draggingFromBottom = mouseY
-            > ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight()
-               / 2.0F;
+         this.drag.press(this.isOverHorizontalMargin(mouseX), this.isOverVerticalMargin(mouseY),
+            mouseX > ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth() / 2.0F,
+            mouseY > ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight() / 2.0F);
       }
    }
 
    public void mouseReleased(int button) {
       if (button == 0) {
-         this.draggingHorizontalMargin = false;
-         this.draggingVerticalMargin = false;
+         this.drag.release();
       }
    }
 
