@@ -89,6 +89,7 @@ public class ClientScreen extends Screen implements ClientAccess {
    );
    protected boolean panelDragging = false;
    private Panel pointerOwner;
+   private boolean windowWasFocused = true;
    protected float guiScale;
    protected boolean closing;
    protected String tooltipText = "";
@@ -253,6 +254,12 @@ public class ClientScreen extends Screen implements ClientAccess {
 
    @Override
    public void tick() {
+      if (!this.closing && ClientAccess.schizoMinecraft.screen == this) {
+         boolean focused = GLFW.glfwGetWindowAttrib(ClientAccess.schizoMinecraft.getWindow().handle(),
+            GLFW.GLFW_FOCUSED) == GLFW.GLFW_TRUE;
+         if (this.windowWasFocused && !focused) this.cancelTransientInput();
+         this.windowWasFocused = focused;
+      }
       if (this.closing
          && (UiMotionPolicy.isReducedMotion()
             || System.nanoTime() - this.transitionStartedNanos >= TRANSITION_DURATION_NANOS)) {
@@ -274,6 +281,7 @@ public class ClientScreen extends Screen implements ClientAccess {
 
    @Override
    public boolean mouseReleased(MouseButtonEvent event) {
+      if (this.closing) return true;
       if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) this.pointerOwner = null;
       event = new MouseButtonEvent(
          event.x()
@@ -302,7 +310,8 @@ public class ClientScreen extends Screen implements ClientAccess {
 
    @Override
    public boolean charTyped(CharacterEvent event) {
-      if (ClientContext.getClickGui().getKeybindCapture() != null) return true;
+      if (this.closing) return true;
+      if (this.activeKeybindCapture() != null) return true;
       SettingComponent<?> editor = this.focusedSetting();
       if (editor != null) {
          editor.textTyped(event.codepointAsString());
@@ -320,12 +329,19 @@ public class ClientScreen extends Screen implements ClientAccess {
       return super.charTyped(event);
    }
 
+   private dev.schizo.client.gui.components.KeybindComponent activeKeybindCapture() {
+      var gui = ClientContext.getClickGui();
+      if (gui == null) return null;
+      var capture = gui.getKeybindCapture();
+      return capture != null && this.panels.contains(capture.getPanel()) ? capture : null;
+   }
+
    protected boolean routeKeybindMouseCapture(int button) {
-      var capture = ClientContext.getClickGui().getKeybindCapture();
+      var capture = this.activeKeybindCapture();
       if (capture == null) return false;
-      if (!this.panels.contains(capture.getPanel()) || !this.isPanelVisible(capture.getPanel()) || !capture.captureAvailable()) {
+      if (!this.isPanelVisible(capture.getPanel()) || !capture.captureAvailable()) {
          capture.cancelInput();
-         return false;
+         return true; // An invalidated capture must not reinterpret this press.
       }
       capture.captureMouse(button);
       return true;
@@ -392,6 +408,7 @@ public class ClientScreen extends Screen implements ClientAccess {
 
    @Override
    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+      if (this.closing) return true;
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
       mouseX /= scale;
       mouseY /= scale;
@@ -449,14 +466,12 @@ public class ClientScreen extends Screen implements ClientAccess {
             );
       }
 
-      this.pointerOwner = null;
-      this.panelDragging = false;
-      this.getPanels()
-         .forEach(panel -> panel.setDragging(false));
+      this.cancelTransientInput();
       this.guiScale = this.resolveGuiScale(
          UIModule.INSTANCE.scaleSetting.getValue()
       );
       this.closing = false;
+      this.windowWasFocused = true;
 
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
       for (Panel panel : this.panels) {
@@ -474,14 +489,11 @@ public class ClientScreen extends Screen implements ClientAccess {
 
    protected SettingComponent<?> focusedSetting() {
       ClickGuiScreen clickGui = ClientContext.getClickGui();
+      if (clickGui == null) return null;
       SettingComponent<?> editor = clickGui.getEditingSetting();
-      if (editor == null) {
-         return null;
-      }
-      if (!this.panels.contains(editor.getPanel()) || !this.isPanelVisible(editor.getPanel())) {
-         if (ClientAccess.schizoMinecraft.screen == this) {
-            clickGui.setEditingSetting(null);
-         }
+      if (editor == null || !this.panels.contains(editor.getPanel())) return null;
+      if (!this.isPanelVisible(editor.getPanel())) {
+         clickGui.setEditingSetting(null);
          return null;
       }
       if (editor.editing && editor.getPanel().acceptsSettingInput(editor) && !editor.isUnavailable()) {
@@ -492,31 +504,42 @@ public class ClientScreen extends Screen implements ClientAccess {
       return null;
    }
 
+   /** Cancel owned drafts and pointer state without synthesizing a commit or release. */
+   protected void cancelTransientInput() {
+      this.pointerOwner = null;
+      this.panelDragging = false;
+      var gui = ClientContext.getClickGui();
+      if (gui != null) {
+         var capture = this.activeKeybindCapture();
+         if (capture != null) capture.cancelInput();
+         var editor = gui.getEditingSetting();
+         if (editor != null && this.panels.contains(editor.getPanel())) {
+            gui.setEditingSetting(null);
+         }
+      }
+      for (Panel panel : this.panels) panel.cancelInput();
+      this.tooltipPresentation.reset();
+   }
+
    @Override
    public void removed() {
-      this.pointerOwner = null;
+      this.cancelTransientInput();
       this.clearTooltipCache();
-      SettingComponent<?> editor = this.focusedSetting();
-      if (editor != null) {
-         editor.editing = false;
-         ClientContext.getClickGui().setEditingSetting(null);
-      }
-      for (Panel panel : this.panels) {
-         panel.cancelInput();
-      }
       super.removed();
    }
 
    @Override
    public boolean keyPressed(KeyEvent event) {
+      if (this.closing) return true;
       this.escapeCloseAllowed = true;
-      var capture=ClientContext.getClickGui().getKeybindCapture();
-      if(capture!=null) {
-         if(this.panels.contains(capture.getPanel()) && this.isPanelVisible(capture.getPanel()) && capture.captureAvailable()) {
+      var capture = this.activeKeybindCapture();
+      if (capture != null) {
+         if (this.isPanelVisible(capture.getPanel()) && capture.captureAvailable()) {
             capture.keyPressed(event.key());
-            return true;
+         } else {
+            capture.cancelInput();
          }
-         capture.cancelInput();
+         return true;
       }
       SettingComponent<?> editor = this.focusedSetting();
       if (editor != null) {
@@ -534,6 +557,7 @@ public class ClientScreen extends Screen implements ClientAccess {
 
       if (event.key() == GLFW.GLFW_KEY_ESCAPE && this.escapeCloseAllowed) {
          this.closeWithTransition();
+         return true;
       }
 
       return false;
@@ -744,7 +768,7 @@ public class ClientScreen extends Screen implements ClientAccess {
 
    public void closeWithTransition() {
       if (!this.closing) {
-         this.panelDragging = false;
+         this.cancelTransientInput();
          this.transitionStartedNanos = System.nanoTime();
          if (!(this.parentScreen instanceof ClickGuiScreen) && UIModule.INSTANCE.isToggled()) {
             UIModule.INSTANCE
