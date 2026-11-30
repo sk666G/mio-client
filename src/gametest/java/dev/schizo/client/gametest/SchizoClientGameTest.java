@@ -241,6 +241,14 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                   throw new IllegalStateException("Reduced motion was not restored and applied after restart");
                }
                module.reducedMotionSetting.setValue(false);
+               var layout = dev.schizo.client.config.FloatingPanelPreferences.GLOBAL;
+               if (!new dev.schizo.client.config.FloatingPanelPreferences.Position(0.25, 0.75).equals(layout.get("CLIENT"))
+                  || !layout.isCollapsed("CLIENT")
+                  || !layout.order().equals(java.util.List.of("RENDER", "CLIENT"))) {
+                  throw new IllegalStateException("Floating category layout was not restored after restart");
+               }
+               // Restore default layout before the existing GUI interaction checks.
+               layout.clear();
                ClientContext.configurationManager.save();
             }
          });
@@ -712,6 +720,9 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                throw new IllegalStateException("Restart smoke must start with reduced motion disabled");
             }
             module.reducedMotionSetting.setValue(true);
+            var layout = dev.schizo.client.config.FloatingPanelPreferences.GLOBAL;
+            layout.commitDrag("CLIENT", 25, 75, 100, 100, java.util.List.of("RENDER", "CLIENT"));
+            layout.setCollapsed("CLIENT", true);
             ClientContext.configurationManager.save();
          });
       }
