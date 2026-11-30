@@ -4,6 +4,20 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HudTextWidthCacheTest {
+   @Test void cachedVisibilityEasingMatchesOriginalCurveAndBounds() {
+      assertEquals(0F, HudTextRow.easeVisibility(Float.NaN));
+      assertEquals(0F, HudTextRow.easeVisibility(-1F));
+      assertEquals(1F, HudTextRow.easeVisibility(2F));
+      float previous = 0F;
+      for (int i = 0; i <= 1000; i++) {
+         float visibility = i / 1000F;
+         float eased = HudTextRow.easeVisibility(visibility);
+         assertEquals((float)(1D - Math.pow(1F - visibility, 4D)), eased, 0.000001F);
+         assertTrue(eased >= previous);
+         previous = eased;
+      }
+   }
+
    @Test void reusesOnlyMatchingTextAndFontIdentity() {
       var cache = new HudTextWidthCache();
       var calls = new java.util.concurrent.atomic.AtomicInteger();
