@@ -9,7 +9,7 @@
 
 package dev.schizo.mixin;
 
-import dev.schizo.client.ClientContext;
+import dev.schizo.client.bootstrap.MixinModuleRegistry;
 import dev.schizo.client.modules.client.NotificationsModule;
 import dev.schizo.client.utils.chat.ChatUtils;
 import net.minecraft.client.GuiMessageTag;
@@ -24,7 +24,7 @@ public class GuiMessageTagMixin {
    @Inject(method = "indicatorColor", at = @At("HEAD"), cancellable = true)
    private void overrideClientMessageIndicatorColor(CallbackInfoReturnable<Integer> callback) {
       if ((Object)this == ChatUtils.MESSAGE_TAG) {
-         NotificationsModule notifications = ClientContext.getModule(NotificationsModule.class);
+         NotificationsModule notifications = MixinModuleRegistry.chatNotifications;
          callback.setReturnValue(notifications == null ? 0xFFFF0000 : notifications.getBracketColor());
          callback.cancel();
       }
