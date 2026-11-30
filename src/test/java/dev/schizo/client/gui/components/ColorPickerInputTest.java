@@ -28,6 +28,7 @@ class ColorPickerInputTest {
       draft.home();
       draft.right();
       draft.right(true);
+      draft.right(true);
       assertEquals("12", draft.selectedText());
       assertTrue(ColorPickerInput.insertDraft(draft, "34"));
       assertEquals("#34ABEF", draft.text());
