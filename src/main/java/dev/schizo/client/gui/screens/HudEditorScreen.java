@@ -1381,6 +1381,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       int viewportWidth=window.getGuiScaledWidth(),viewportHeight=window.getGuiScaledHeight();
       float[] dimensions=widget.getDimensions();
       LayoutSnapshot expected=this.captureLayout();
+      Object draftToken=this.layoutHistory.beginDraft();
       var resizable=widget instanceof ResizableHudWidgetRenderer candidate && candidate.supportsResizing()?candidate:null;
       List<String> metadata=List.of(
          "Enabled | Anchor: "+widget.getAnchor().name(),
@@ -1389,18 +1390,18 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       ClientAccess.schizoMinecraft.setScreen(new HudPositionScreen(this,widget.getWidgetModule().getName(),
          widget.getX(),widget.getY(),Math.max(0,viewportWidth-dimensions[0]),Math.max(0,viewportHeight-dimensions[1]),
          metadata,resizable==null?null:resizable.getSizeScale(),
-         position->this.applyExactPosition(widget,expected,viewportWidth,viewportHeight,position),
-         resizable==null?null:scale->this.applyExactScale(resizable,expected,viewportWidth,viewportHeight,scale),
+         position->this.applyExactPosition(widget,expected,draftToken,viewportWidth,viewportHeight,position),
+         resizable==null?null:scale->this.applyExactScale(resizable,expected,draftToken,viewportWidth,viewportHeight,scale),
          ()->{
             if(widget.isEnabled() && this.getAnchorGroups().stream().anyMatch(group->group.getWidgets().contains(widget)))
                this.selection.add(widget);
          }));
    }
 
-   private String applyExactPosition(HudWidgetRenderer widget,LayoutSnapshot expected,
+   private String applyExactPosition(HudWidgetRenderer widget,LayoutSnapshot expected,Object draftToken,
                                      int viewportWidth,int viewportHeight,HudPositionInput position) {
       var window=ClientAccess.schizoMinecraft.getWindow();
-      if(this.layoutHistory.hasPendingEdit() || !widget.isEnabled()
+      if(!this.layoutHistory.ownsDraft(draftToken) || !widget.isEnabled()
          || window.getGuiScaledWidth()!=viewportWidth || window.getGuiScaledHeight()!=viewportHeight
          || !expected.equals(this.captureLayout())) return "Layout or viewport changed. Close and reopen Position.";
       var group=this.getAnchorGroup(widget.getAnchor());
@@ -1439,10 +1440,10 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       }
    }
 
-   private String applyExactScale(ResizableHudWidgetRenderer widget,LayoutSnapshot expected,
+   private String applyExactScale(ResizableHudWidgetRenderer widget,LayoutSnapshot expected,Object draftToken,
                                   int viewportWidth,int viewportHeight,float proposed) {
       var window=ClientAccess.schizoMinecraft.getWindow();
-      if(this.layoutHistory.hasPendingEdit() || !widget.isEnabled() || !widget.supportsResizing()
+      if(!this.layoutHistory.ownsDraft(draftToken) || !widget.isEnabled() || !widget.supportsResizing()
          || window.getGuiScaledWidth()!=viewportWidth || window.getGuiScaledHeight()!=viewportHeight
          || !expected.equals(this.captureLayout())) return "Layout or viewport changed. Close and reopen Properties.";
       float current=widget.getSizeScale();

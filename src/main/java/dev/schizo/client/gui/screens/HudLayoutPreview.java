@@ -20,13 +20,13 @@ final class HudLayoutPreview<T> {
       this.expected = Objects.requireNonNull(expected);
       this.history = Objects.requireNonNull(history);
       this.equivalent = Objects.requireNonNull(equivalent);
-      this.scope = history.beginPreview();
+      this.scope = history.beginDraft();
    }
 
    private boolean claim(T current) {
       if (this.finished) return false;
       this.finished = true;
-      return this.scope == this.history.scope() && !this.history.hasPendingEdit()
+      return this.history.ownsDraft(this.scope)
          && this.equivalent.test(this.expected, current);
    }
 
