@@ -67,6 +67,7 @@ public final class MaskShaderRenderer implements ClientAccess {
    }
 
    public static void renderBlur(Runnable drawMask, float width) {
+      if (!BlurWorkPolicy.hasEffectiveRadius(width)) return;
       blurWidth = width;
       captureMask(drawMask);
       renderEffect("blur_mask");
@@ -78,23 +79,16 @@ public final class MaskShaderRenderer implements ClientAccess {
 
    public static void captureMask(Runnable drawMask, Color clearColor) {
       RenderSystem.assertOnRenderThread();
+      if (drawMask == null) return;
       RenderTarget mainTarget = Minecraft.getInstance().getMainRenderTarget();
-      if (drawMask != null) {
-         RenderUtils.clearColor(
-            maskTarget(), clearColor
-         );
-         RenderUtils.clearDepth(
-            maskTarget()
-         );
-         RenderTargetUtils.setMainRenderTarget(
-            maskTarget()
-         );
-         try {
-            drawMask.run();
-         } finally {
-            // A failed mask draw must not leave Minecraft rendering into maskTarget().
-            RenderTargetUtils.setMainRenderTarget(mainTarget);
-         }
+      RenderTarget mask = maskTarget();
+      RenderUtils.clearColorAndDepth(mask, clearColor);
+      RenderTargetUtils.setMainRenderTarget(mask);
+      try {
+         drawMask.run();
+      } finally {
+         // A failed mask draw must not leave Minecraft rendering into maskTarget().
+         RenderTargetUtils.setMainRenderTarget(mainTarget);
       }
    }
 
