@@ -299,18 +299,25 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             if (studio.getSelectedPanelName().isBlank() || studio.getPanels().size() < 7) {
                throw new IllegalStateException("Studio categories are unavailable");
             }
-            var panel = studio.getPanels().getFirst();
-            double scale = dev.schizo.client.render.GuiScaleUtils.calculateScaleMultiplier(studio.getGuiScale());
-            // Second navigation row. The workspace bounds are already established by the preceding render.
-            var categoryClick = new MouseButtonEvent((panel.getX() - 16) * scale,
-               (panel.getY() + 36) * scale, new MouseButtonInfo(0, 0));
-            studio.mouseClicked(categoryClick, false);
-            studio.mouseReleased(categoryClick);
-            if (!studio.getSelectedPanelName().equals(studio.getPanels().get(1).getName())) {
-               throw new IllegalStateException("Studio sidebar did not select the second category");
+            if (studio.getPanels().stream().anyMatch(p -> p.isDocked())) {
+               throw new IllegalStateException("ClickGUI must use floating category panels");
             }
-            var searchClick = new MouseButtonEvent((panel.getX() + 20) * scale,
-               (panel.getY() - 20) * scale, new MouseButtonInfo(0, 0));
+            if (studio.getPanels().stream().map(p -> p.getX()).distinct().count() < 7) {
+               throw new IllegalStateException("Initial floating categories overlap horizontally");
+            }
+            var panel = studio.getPanels().get(1);
+            String expectedCategory = panel.getName();
+            double scale = dev.schizo.client.render.GuiScaleUtils.calculateScaleMultiplier(studio.getGuiScale());
+            var categoryClick = new MouseButtonEvent((panel.getX() + 10) * scale,
+               (panel.getY() + 5) * scale, new MouseButtonInfo(0, 0));
+            studio.mouseClicked(categoryClick, false);
+            if (!panel.isDragging()) throw new IllegalStateException("Floating category header did not capture drag");
+            studio.mouseReleased(categoryClick);
+            if (panel.isDragging() || !studio.getSelectedPanelName().equals(expectedCategory)) {
+               throw new IllegalStateException("Floating category selection or drag release failed");
+            }
+            var searchClick = new MouseButtonEvent(studio.searchBarX() * scale,
+               studio.searchBarY() * scale, new MouseButtonInfo(0, 0));
             studio.mouseClicked(searchClick, false);
             studio.mouseReleased(searchClick);
             if (!studio.getSearchBox().isFocused()) {
