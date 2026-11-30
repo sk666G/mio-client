@@ -14,6 +14,7 @@ import dev.schizo.client.config.LegacyDirectoryMigration;
 import dev.schizo.client.config.ConfigFileReader;
 import dev.schizo.client.config.BackedUpConfigWriter;
 import dev.schizo.client.config.SafeModeManager;
+import dev.schizo.client.config.SafeModePersistencePolicy;
 import dev.schizo.client.config.ConfigurationBackupManager;
 import dev.schizo.client.config.ModulePresetCodec;
 import dev.schizo.client.config.JsonStateTransaction;
@@ -273,8 +274,8 @@ public final class ConfigurationManager implements ClientAccess {
             if (this.saveGate.isSaveSuspended(configurable.getConfigName())) {
                continue;
             }
-            if (SafeModeManager.GLOBAL.isActive() && "modules.json".equals(configurable.getConfigName())) {
-               ClientAccess.logger.info("Preserving module enablement state while Safe Mode is active");
+            if (SafeModePersistencePolicy.shouldPreserve(SafeModeManager.GLOBAL.isActive(), configurable.getConfigName())) {
+               ClientAccess.logger.info("Preserving {} while Safe Mode is active", configurable.getConfigName());
                continue;
             }
             try {
@@ -321,7 +322,8 @@ public final class ConfigurationManager implements ClientAccess {
       }
       Gson gsonSnapshot = ClientAccess.gson;
       for (ConfigSnapshot snapshot : snapshots) {
-         if (this.saveGate.isSaveSuspended(snapshot.name())) {
+         if (this.saveGate.isSaveSuspended(snapshot.name())
+            || SafeModePersistencePolicy.shouldPreserve(SafeModeManager.GLOBAL.isActive(), snapshot.name())) {
             continue;
          }
          try {
@@ -364,8 +366,8 @@ public final class ConfigurationManager implements ClientAccess {
          if (this.saveGate.isSaveSuspended(configurable.getConfigName())) {
             continue;
          }
-         if (SafeModeManager.GLOBAL.isActive() && "modules.json".equals(configurable.getConfigName())) {
-            ClientAccess.logger.info("Preserving module enablement state while Safe Mode is active");
+         if (SafeModePersistencePolicy.shouldPreserve(SafeModeManager.GLOBAL.isActive(), configurable.getConfigName())) {
+            ClientAccess.logger.info("Preserving {} while Safe Mode is active", configurable.getConfigName());
             continue;
          }
 
