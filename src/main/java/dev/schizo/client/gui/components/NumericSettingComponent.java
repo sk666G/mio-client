@@ -26,10 +26,10 @@ import dev.schizo.client.settings.Setting;
 import dev.schizo.client.render.FontRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
-import java.text.NumberFormat;
 import net.minecraft.util.Mth;
 public class NumericSettingComponent<N extends Number> extends SettingComponent<N> implements KeyboardSettingControl {
-   private static final NumberFormat NUMBER_FORMAT;
+   private Number displayedNumber;
+   private String displayedNumberText = "";
    private final FloatAnimation sliderFillAnimation = new FloatAnimation();
    private boolean sliderInitialized;
    private final ElapsedTimer cursorBlinkTimer = new ElapsedTimer();
@@ -140,11 +140,13 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       this.numberSetting = setting;
    }
 
-   static {
-      NUMBER_FORMAT = NumberFormat.getNumberInstance();
-      NUMBER_FORMAT.setMinimumFractionDigits(1);
-      NUMBER_FORMAT.setMaximumFractionDigits(4);
-      NUMBER_FORMAT.setGroupingUsed(false);
+   private String currentNumberText() {
+      Number current = this.setting.getValue();
+      if (!current.equals(this.displayedNumber)) {
+         this.displayedNumber = current;
+         this.displayedNumberText = NumericControlInput.display(current);
+      }
+      return this.displayedNumberText;
    }
 
    private final NumberSetting<N> numberSetting;
@@ -281,7 +283,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       }
       String valueText = this.setting.shouldDisplayBoundaryLabel()
          ? this.setting.getBoundaryLabel()
-         : NUMBER_FORMAT.format(this.setting.getValue().doubleValue()) + this.numberSetting.getUnit();
+         : this.currentNumberText() + this.numberSetting.getUnit();
       String displayText = this.setting.getName() + ": " + valueText;
       String measuredText = displayText;
       String drawnText = displayText;
@@ -297,8 +299,16 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          StudioControlStyle.softRect(poseStack, x + 5, y + 1, w - 10, h - 2,
             dev.schizo.client.render.ColorUtils.withAlpha(Color.WHITE, Math.round(9 + 14 * hover)));
          if (h >= 11) StudioControlStyle.slider(poseStack, x + inset, y + h - 3, trackWidth, p, accent);
-         FontRenderer.INSTANCE.drawWithoutShadow(poseStack, StudioControlStyle.fitText(drawnText, trackWidth),
-            x + inset, y + Math.max(0, this.getTextYOffset() - 2), this.getUiModule().textColorSetting.getValue());
+         FontRenderer font = FontRenderer.INSTANCE;
+         float textY = y + Math.max(0, this.getTextYOffset() - 2);
+         Color textColor = this.getUiModule().textColorSetting.getValue();
+         String fittedValue = StudioControlStyle.fitText(valueText, trackWidth);
+         float valueWidth = font.getWidth(fittedValue);
+         float labelWidth = NumericControlInput.labelWidth(trackWidth, valueWidth);
+         String fittedLabel = StudioControlStyle.fitText(this.setting.getName(), labelWidth);
+         if (!fittedLabel.isEmpty()) font.drawWithoutShadow(poseStack, fittedLabel, x + inset, textY, textColor);
+         if (!fittedValue.isEmpty()) font.drawWithoutShadow(poseStack, fittedValue,
+            x + inset + Math.max(0F, trackWidth - valueWidth), textY, textColor);
          return;
       }
 

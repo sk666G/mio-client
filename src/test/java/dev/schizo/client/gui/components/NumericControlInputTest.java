@@ -4,6 +4,26 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NumericControlInputTest {
+   @Test void numericDisplayPreservesActualStoragePrecision() {
+      assertEquals("12", NumericControlInput.display(12));
+      assertEquals("0.1", NumericControlInput.display(0.1F));
+      assertEquals("0.0", NumericControlInput.display(0.0));
+      for (double value : new double[]{0.000001, -0.000000003, Double.MIN_VALUE, Double.MAX_VALUE, 0.123456789}) {
+         assertEquals(value, Double.parseDouble(NumericControlInput.display(value)), 0D);
+      }
+      for (float value : new float[]{0.000001F, Float.MIN_VALUE, Float.MAX_VALUE, 0.1234567F}) {
+         assertEquals(value, Float.parseFloat(NumericControlInput.display(value)), 0F);
+      }
+   }
+
+   @Test void numericLabelReservesSpaceForValueBeforeName() {
+      assertEquals(56F, NumericControlInput.labelWidth(100F, 40F));
+      assertEquals(0F, NumericControlInput.labelWidth(30F, 40F));
+      assertEquals(0F, NumericControlInput.labelWidth(30F, Float.NaN));
+      assertEquals(0F, NumericControlInput.labelWidth(-10F, 4F));
+      assertEquals(0F, NumericControlInput.labelWidth(10F, -4F));
+   }
+
    @Test void integerDragAlwaysYieldsAWholeNumberIncludingNegativeRanges() {
       for(int i=-100;i<=1100;i++) {
          double result=NumericControlInput.slider(i/10.0,0,100,-20,31,true);

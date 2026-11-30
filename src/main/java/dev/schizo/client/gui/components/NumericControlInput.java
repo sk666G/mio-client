@@ -18,6 +18,17 @@ final class NumericControlInput {
       return true;
    }
 
+   /** Use the stored type's shortest round-tripping decimal representation. */
+   static String display(Number value) {
+      return value.toString();
+   }
+
+   /** Reserve the value's measured width before fitting the setting name. */
+   static float labelWidth(float width, float valueWidth) {
+      if (!Float.isFinite(width) || !Float.isFinite(valueWidth) || width <= 0 || valueWidth < 0) return 0F;
+      return Math.max(0F, width - valueWidth - 4F);
+   }
+
    static Double parse(String input,double min,double max,boolean whole) {
       if(!validRange(min,max)) return null;
       try {
