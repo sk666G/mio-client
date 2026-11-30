@@ -94,7 +94,7 @@ jobs:
             exit 1
           fi
 
-          if grep -E 'MixinApplyError|InvalidMixinException|InjectionError|MixinTransformerError|Minecraft has crashed|Crash report saved' "$log"; then
+          if grep -E 'MixinApplyError|InvalidMixinException|InjectionError|MixinTransformerError|Minecraft has crashed|Crash report saved|No active custom font atlas' "$log" client-gametest-gradle.out; then
             echo "Fatal mixin/crash signature found in successful client gametest log" >&2
             exit 1
           fi
