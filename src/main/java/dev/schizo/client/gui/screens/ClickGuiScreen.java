@@ -103,7 +103,6 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
             this.gamePanelUnlocked = true;
             this.secretSequenceIndex = 0;
             this.addGamePanel();
-            this.resetPanelPositions();
          }
       } else {
          this.secretSequenceIndex = 0;
@@ -223,6 +222,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public void resetPanelPositions() {
+      dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.clear();
       super.resetPanelPositions();
       this.positionsInitialized = true;
    }
@@ -457,8 +457,10 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public void init() {
-      if (!this.positionsInitialized) this.resetPanelPositions();
+      super.resetPanelPositions();
+      this.positionsInitialized = true;
       super.init();
+      this.restoreFloatingPositions();
       this.searchCompletion = "";
       this.normalizedSearchQuery = "";
       this.searchBox = new EditBox(
@@ -572,7 +574,62 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    public void addGamePanel() {
       GamePanel gamePanel = new GamePanel();
       this.panels.add(gamePanel);
-      this.resetPanelPositions();
+      if (this.positionsInitialized) {
+         int x = 10;
+         for (Panel panel : this.panels) if (panel != gamePanel) x += panel.getWidth() + 3;
+         gamePanel.setX(Math.min(x, (int)this.positionSpanX(gamePanel)));
+         gamePanel.setY(5);
+         this.restoreFloatingPosition(gamePanel);
+      }
+   }
+
+   private static String floatingId(Panel panel) {
+      return panel instanceof ModuleCategoryPanel category ? category.category.name() : "GAME";
+   }
+
+   private double positionSpanX(Panel panel) {
+      double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
+      return Math.max(0, ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth() / scale - panel.getWidth());
+   }
+
+   private double positionSpanY(Panel panel) {
+      return Math.max(0, this.bar().searchY() - 3 - panel.getHeaderHeight());
+   }
+
+   private void restoreFloatingPosition(Panel panel) {
+      var saved = dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.get(floatingId(panel));
+      if (saved != null) {
+         panel.setX(saved.restoreX(this.positionSpanX(panel)));
+         panel.setY(saved.restoreY(this.positionSpanY(panel)));
+      }
+      panel.updateLayout();
+   }
+
+   private void restoreFloatingPositions() {
+      for (Panel panel : this.panels) this.restoreFloatingPosition(panel);
+   }
+
+   @Override
+   public boolean mouseReleased(MouseButtonEvent event) {
+      Panel dragged = null;
+      if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+         for (Panel panel : this.panels) {
+            if (panel.isDragging()) {
+               dragged = panel;
+               break;
+            }
+         }
+         if (dragged != null) {
+            double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
+            dragged.setX(Math.clamp((int)(event.x() / scale) - dragged.dragOffsetX, 0, (int)this.positionSpanX(dragged)));
+            dragged.setY(Math.clamp((int)(event.y() / scale) - dragged.dragOffsetY, 0, (int)this.positionSpanY(dragged)));
+            dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.put(floatingId(dragged),
+               dev.schizo.client.config.FloatingPanelPreferences.Position.capture(dragged.getX(), dragged.getY(),
+                  this.positionSpanX(dragged), this.positionSpanY(dragged)));
+            dragged.updateLayout();
+         }
+      }
+      return super.mouseReleased(event);
    }
 
    @Override
