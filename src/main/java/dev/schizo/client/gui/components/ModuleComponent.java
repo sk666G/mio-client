@@ -134,6 +134,10 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       this.searchHighlightCycle = 1;
    }
 
+   public void activateKeyboard() {
+      if (this.isLeftClickEligible()) this.module.toggle();
+   }
+
    public Module getModule() {
       return this.module;
    }
@@ -465,6 +469,12 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
                )
                % 4;
          }
+      }
+
+      if (ClientContext.getClickGui().isKeyboardFocused(this)) {
+         float left = this.panel.getX() + 2, top = this.panel.getY() + this.yOffset + 1;
+         GuiDrawUtils.drawRectOutline(poseStack, left, top, this.panel.getX() + this.panel.getWidth() - 3,
+            top + baseHeight - 2, Color.WHITE);
       }
 
       FontRenderer font = FontRenderer.INSTANCE;
