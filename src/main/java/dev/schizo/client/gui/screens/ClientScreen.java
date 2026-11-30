@@ -89,6 +89,7 @@ public class ClientScreen extends Screen implements ClientAccess {
    );
    protected boolean panelDragging = false;
    private Panel pointerOwner;
+   private boolean windowWasFocused = true;
    protected float guiScale;
    protected boolean closing;
    protected String tooltipText = "";
@@ -253,6 +254,12 @@ public class ClientScreen extends Screen implements ClientAccess {
 
    @Override
    public void tick() {
+      if (!this.closing && ClientAccess.schizoMinecraft.screen == this) {
+         boolean focused = GLFW.glfwGetWindowAttrib(ClientAccess.schizoMinecraft.getWindow().handle(),
+            GLFW.GLFW_FOCUSED) == GLFW.GLFW_TRUE;
+         if (this.windowWasFocused && !focused) this.cancelTransientInput();
+         this.windowWasFocused = focused;
+      }
       if (this.closing
          && (UiMotionPolicy.isReducedMotion()
             || System.nanoTime() - this.transitionStartedNanos >= TRANSITION_DURATION_NANOS)) {
@@ -464,6 +471,7 @@ public class ClientScreen extends Screen implements ClientAccess {
          UIModule.INSTANCE.scaleSetting.getValue()
       );
       this.closing = false;
+      this.windowWasFocused = true;
 
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
       for (Panel panel : this.panels) {
@@ -481,14 +489,11 @@ public class ClientScreen extends Screen implements ClientAccess {
 
    protected SettingComponent<?> focusedSetting() {
       ClickGuiScreen clickGui = ClientContext.getClickGui();
+      if (clickGui == null) return null;
       SettingComponent<?> editor = clickGui.getEditingSetting();
-      if (editor == null) {
-         return null;
-      }
-      if (!this.panels.contains(editor.getPanel()) || !this.isPanelVisible(editor.getPanel())) {
-         if (ClientAccess.schizoMinecraft.screen == this) {
-            clickGui.setEditingSetting(null);
-         }
+      if (editor == null || !this.panels.contains(editor.getPanel())) return null;
+      if (!this.isPanelVisible(editor.getPanel())) {
+         clickGui.setEditingSetting(null);
          return null;
       }
       if (editor.editing && editor.getPanel().acceptsSettingInput(editor) && !editor.isUnavailable()) {
@@ -552,6 +557,7 @@ public class ClientScreen extends Screen implements ClientAccess {
 
       if (event.key() == GLFW.GLFW_KEY_ESCAPE && this.escapeCloseAllowed) {
          this.closeWithTransition();
+         return true;
       }
 
       return false;
