@@ -24,6 +24,13 @@ public final class StringSetting extends Setting<String> {
    }
 
    @Override
+   public void validateForLoad(JsonElement json) {
+      if (json == null || !json.isJsonPrimitive() || !json.getAsJsonPrimitive().isString()) {
+         throw new IllegalArgumentException("String setting must be a JSON string");
+      }
+   }
+
+   @Override
    public void fromJson(JsonElement json) {
       this.setValue(json.getAsString());
    }

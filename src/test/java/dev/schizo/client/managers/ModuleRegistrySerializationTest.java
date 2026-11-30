@@ -83,6 +83,8 @@ class ModuleRegistrySerializationTest {
 
    @Test
    void diskValidationChecksRegistrySetSettingsBeforeTolerantApplicationCanDropEntries() {
+      net.minecraft.SharedConstants.tryDetectVersion();
+      net.minecraft.server.Bootstrap.bootStrap();
       RegistrySetJsonModule module = new RegistrySetJsonModule();
       JsonObject settings = new JsonObject();
       com.google.gson.JsonArray identifiers = new com.google.gson.JsonArray();
@@ -106,6 +108,31 @@ class ModuleRegistrySerializationTest {
          this.add(new dev.schizo.client.settings.RegistrySetSetting<>(
             "Items", net.minecraft.core.registries.BuiltInRegistries.ITEM
          ));
+      }
+   }
+
+   @Test
+   void diskValidationRejectsCoercedStringSettingBeforeApplyingModuleState() {
+      TextJsonModule module = new TextJsonModule();
+      JsonObject settings = new JsonObject();
+      settings.addProperty("Text", true);
+      JsonObject document = new JsonObject();
+      document.add("settings", settings);
+      var gate = new dev.schizo.client.config.ConfigurationSaveGate();
+      assertThrows(IllegalArgumentException.class, () -> gate.loadAndProtectOnFailure("modules.json",
+         () -> ModuleRegistry.validateModuleConfigEntry(module, document)));
+      assertTrue(gate.isSaveSuspended("modules.json"));
+      assertEquals("original", module.text.getValue());
+      settings.addProperty("Text", "true");
+      assertDoesNotThrow(() -> ModuleRegistry.validateModuleConfigEntry(module, document));
+   }
+
+   private static final class TextJsonModule extends Module {
+      private final dev.schizo.client.settings.StringSetting text =
+         this.add(new dev.schizo.client.settings.StringSetting("Text", "original"));
+
+      private TextJsonModule() {
+         super("TextModule", "text validation test", ModuleCategory.MISC);
       }
    }
 
