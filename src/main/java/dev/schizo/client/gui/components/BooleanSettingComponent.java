@@ -21,7 +21,7 @@ import dev.schizo.client.settings.Setting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 
-public class BooleanSettingComponent extends SettingComponent<Boolean> {
+public class BooleanSettingComponent extends SettingComponent<Boolean> implements KeyboardSettingControl {
    private final FloatAnimation enabledAnimation = new FloatAnimation();
    private boolean animationInitialized;
 
@@ -199,4 +199,27 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> {
       }
    }
 
+
+   @Override
+   public boolean keyboardAction(KeyboardSettingControl.Action action) {
+      if (this.isUnavailable() || !this.parentCloseState.isOpen()) return false;
+      switch (action) {
+         case SECONDARY -> {
+            if (!this.setting.visibilityDependency && !this.setting.groupOnly) return false;
+            this.setting.expanded = !this.setting.expanded;
+         }
+         case ACTIVATE -> {
+            if (this.setting.groupOnly) this.setting.expanded = !this.setting.expanded;
+            else this.setting.setValue(!this.setting.getValue());
+         }
+         case DECREASE, INCREASE -> {
+            if (this.setting.groupOnly) this.setting.expanded = action == KeyboardSettingControl.Action.INCREASE;
+            else {
+               boolean requested = action == KeyboardSettingControl.Action.INCREASE;
+               if (this.setting.getValue() != requested) this.setting.setValue(requested);
+            }
+         }
+      }
+      return true;
+   }
 }
