@@ -146,6 +146,14 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       return this.children;
    }
 
+   public boolean isExpanded() { return this.expanded; }
+
+   /** Restore committed category state without replaying an animation on screen entry. */
+   public void restoreExpanded(boolean expanded) {
+      this.setExpanded(expanded);
+      this.expansionAnimation.setValue(expanded ? 1.0F : 0.0F);
+   }
+
    public void setExpanded(boolean expanded) {
       boolean wasExpanded=this.expanded;
       this.expanded = expanded;

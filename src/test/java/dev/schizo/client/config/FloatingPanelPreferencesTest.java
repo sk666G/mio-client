@@ -46,4 +46,33 @@ class FloatingPanelPreferencesTest {
          assertNull(prefs.get("RENDER"));
       }
    }
+   @Test void savesStackOrderAndCollapseWithoutAliasingCallerState() {
+      var prefs = new FloatingPanelPreferences();
+      var order = new java.util.ArrayList<>(java.util.List.of("RENDER", "CLIENT", "MISC"));
+      prefs.setOrder(order);
+      prefs.setCollapsed("CLIENT", true);
+      order.clear();
+      var snapshot = prefs.toJson();
+      prefs.clear();
+      assertFalse(prefs.isCollapsed("CLIENT"));
+      assertTrue(prefs.order().isEmpty());
+      prefs.fromJson(snapshot);
+      assertTrue(prefs.isCollapsed("CLIENT"));
+      assertFalse(prefs.isCollapsed("RENDER"));
+      assertEquals(java.util.List.of("RENDER", "CLIENT", "MISC"), prefs.order());
+      assertThrows(UnsupportedOperationException.class, () -> prefs.order().clear());
+   }
+
+   @Test void acceptsOldVersionOneDocumentsAndRejectsDuplicateStackIdsAtomically() {
+      var prefs = new FloatingPanelPreferences();
+      prefs.setOrder(java.util.List.of("CLIENT"));
+      prefs.setCollapsed("CLIENT", true);
+      var original = prefs.toJson();
+      var invalid = JsonParser.parseString("{\"version\":1,\"panels\":{},\"order\":[\"CLIENT\",\"CLIENT\"]}");
+      assertThrows(IllegalArgumentException.class, () -> prefs.fromJson(invalid));
+      assertEquals(original, prefs.toJson());
+      prefs.fromJson(JsonParser.parseString("{\"version\":1,\"panels\":{}}"));
+      assertTrue(prefs.order().isEmpty());
+      assertFalse(prefs.isCollapsed("CLIENT"));
+   }
 }

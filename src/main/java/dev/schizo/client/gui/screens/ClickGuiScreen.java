@@ -224,6 +224,10 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    public void resetPanelPositions() {
       dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.clear();
       super.resetPanelPositions();
+      for (Panel panel : this.panels) {
+         panel.restoreExpanded(true);
+         panel.resetScroll();
+      }
       this.positionsInitialized = true;
    }
 
@@ -265,11 +269,9 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    private void selectPanel(Panel panel) {
       if (!this.panels.contains(panel)) return;
-      if (this.selectedPanel != panel) {
-         this.selectedPanel = panel;
-         panel.setExpanded(true);
-         panel.updateLayout();
-      }
+      this.selectedPanel = panel;
+      if (!panel.isExpanded()) panel.setExpanded(true);
+      panel.updateLayout();
    }
 
    private FloatingGuiBar bar() {
@@ -423,6 +425,11 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          Panel panel = this.panels.get(i);
          if (!panel.isMouseOverHeader(x, y) && !panel.isMouseOver(x, y)) continue;
          this.selectedPanel = panel;
+         if (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT && panel.isMouseOverHeader(x, y) && !panel.isDocked()) {
+            boolean handled = super.mouseClicked(event, doubleClick);
+            dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.setCollapsed(floatingId(panel), !panel.isExpanded());
+            return handled;
+         }
          if (event.button() == GLFW.GLFW_MOUSE_BUTTON_MIDDLE && this.editingSetting == null) {
             var component = panel.findVisibleModuleAt(x, y);
             if (component != null) {
@@ -610,10 +617,13 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          panel.setX(saved.restoreX(this.positionSpanX(panel)));
          panel.setY(saved.restoreY(this.positionSpanY(panel)));
       }
+      panel.restoreExpanded(!dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.isCollapsed(floatingId(panel)));
       panel.updateLayout();
    }
 
    private void restoreFloatingPositions() {
+      var order = dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.order();
+      this.panels.sort(java.util.Comparator.comparingInt(panel -> order.indexOf(floatingId(panel))));
       for (Panel panel : this.panels) this.restoreFloatingPosition(panel);
    }
 
@@ -635,6 +645,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
                dev.schizo.client.config.FloatingPanelPreferences.Position.capture(dragged.getX(), dragged.getY(),
                   this.positionSpanX(dragged), this.positionSpanY(dragged)));
             dragged.updateLayout();
+            dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.setOrder(this.panels.stream().map(ClickGuiScreen::floatingId).toList());
          }
       }
       return super.mouseReleased(event);
