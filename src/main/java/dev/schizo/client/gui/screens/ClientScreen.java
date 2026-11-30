@@ -599,6 +599,12 @@ public class ClientScreen extends Screen implements ClientAccess {
       hoverX /= scale;
       hoverY /= scale;
       this.tooltipText = "";
+      // Sample all category geometry before any backdrop or pointer query.
+      for (Panel panel : this.panels) {
+         if (panel instanceof ModuleCategoryPanel category && this.isPanelVisible(panel)) {
+            category.prepareCategoryFrame();
+         }
+      }
       for (Panel panel : this.panels) {
          if (this.isPanelVisible(panel)) panel.updateDragPosition(mouseX, mouseY);
       }
@@ -648,7 +654,13 @@ public class ClientScreen extends Screen implements ClientAccess {
       for (Panel panel : this.panels) {
          if (!this.isPanelVisible(panel)) continue;
          boolean receivesPointer = !exclusive || panel == hoverOwner;
-         panel.render(poseStack, receivesPointer ? mouseX : -1, receivesPointer ? mouseY : -1);
+         double panelMouseX = receivesPointer ? mouseX : -1;
+         double panelMouseY = receivesPointer ? mouseY : -1;
+         if (panel instanceof ModuleCategoryPanel category) {
+            category.drawPreparedCategoryFrame(poseStack, panelMouseX, panelMouseY);
+         } else {
+            panel.render(poseStack, panelMouseX, panelMouseY);
+         }
       }
 
       this.prepareTooltip(mouseX,mouseY);
