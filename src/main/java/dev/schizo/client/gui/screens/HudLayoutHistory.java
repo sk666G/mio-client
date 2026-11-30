@@ -19,6 +19,9 @@ final class HudLayoutHistory<T> {
    private final int capacity;
    private T pending;
    private boolean restoring;
+   private Object scope = new Object();
+
+   Object scope() { return this.scope; }
    private final Deque<T> undoStates = new ArrayDeque<>();
    private final Deque<T> redoStates = new ArrayDeque<>();
 
@@ -116,6 +119,7 @@ final class HudLayoutHistory<T> {
       this.pending = null;
       this.undoStates.clear();
       this.redoStates.clear();
+      this.scope = new Object();
    }
 
    private void pushBounded(Deque<T> states, T state) {

@@ -2,42 +2,41 @@ package dev.schizo.client.gui.screens;
 
 import java.util.Objects;
 
-/** A preview may restore only the exact layout it installed. */
+/** A preview may restore only the layout and history scope it owns. */
 final class HudLayoutPreview<T> {
    private final T before;
    private final T expected;
+   private final HudLayoutHistory<T> history;
+   private final Object scope;
    private final java.util.function.BiPredicate<T, T> equivalent;
    private boolean finished;
 
-   HudLayoutPreview(T before, T expected) {
-      this(before, expected, Objects::equals);
+   HudLayoutPreview(T before, T expected, HudLayoutHistory<T> history) {
+      this(before, expected, history, Objects::equals);
    }
 
-   HudLayoutPreview(T before, T expected, java.util.function.BiPredicate<T, T> equivalent) {
+   HudLayoutPreview(T before, T expected, HudLayoutHistory<T> history, java.util.function.BiPredicate<T, T> equivalent) {
       this.before = Objects.requireNonNull(before);
       this.expected = Objects.requireNonNull(expected);
+      this.history = Objects.requireNonNull(history);
+      this.scope = history.scope();
       this.equivalent = Objects.requireNonNull(equivalent);
    }
 
-   boolean commit(T current, HudLayoutHistory<T> history) {
+   private boolean claim(T current) {
       if (this.finished) return false;
       this.finished = true;
-      if (history.hasPendingEdit() || !this.equivalent.test(this.expected, current)) return false;
-      if (!this.equivalent.test(this.before, current)) history.record(this.before);
+      return this.scope == this.history.scope() && !this.history.hasPendingEdit()
+         && this.equivalent.test(this.expected, current);
+   }
+
+   boolean commit(T current) {
+      if (!this.claim(current)) return false;
+      if (!this.equivalent.test(this.before, current)) this.history.record(this.before);
       return true;
    }
 
-   T cancel(T current, HudLayoutHistory<T> history) {
-      if (history.hasPendingEdit()) {
-         this.finished = true;
-         return null;
-      }
-      return this.cancel(current);
-   }
-
    T cancel(T current) {
-      if (this.finished) return null;
-      this.finished = true;
-      return this.equivalent.test(this.expected, current) ? this.before : null;
+      return this.claim(current) ? this.before : null;
    }
 }

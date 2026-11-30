@@ -276,7 +276,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       this.cancelPendingLayoutGesture();
       LayoutSnapshot before = this.captureLayout();
       this.applyLayoutPreset(layout, false);
-      return new LayoutPreview(new HudLayoutPreview<>(before, this.captureLayout(), HudEditorScreen::sameEditableLayout));
+      return new LayoutPreview(new HudLayoutPreview<>(before, this.captureLayout(), this.layoutHistory, HudEditorScreen::sameEditableLayout));
    }
 
    private static boolean sameEditableLayout(LayoutSnapshot first, LayoutSnapshot second) {
@@ -298,9 +298,9 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    public final class LayoutPreview {
       private final HudLayoutPreview<LayoutSnapshot> preview;
       private LayoutPreview(HudLayoutPreview<LayoutSnapshot> preview) { this.preview = preview; }
-      public boolean commit() { return this.preview.commit(captureLayout(), layoutHistory); }
+      public boolean commit() { return this.preview.commit(captureLayout()); }
       public void cancel() {
-         LayoutSnapshot previous = this.preview.cancel(captureLayout(), layoutHistory);
+         LayoutSnapshot previous = this.preview.cancel(captureLayout());
          if (previous != null) restoreLayout(previous);
       }
    }
@@ -681,7 +681,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
             this.dragOffsetX = event.x() - widget.getX();
             this.dragOffsetY = event.y() - widget.getY();
             this.getAnchorGroup(widget.getAnchor()).getWidgets().remove(widget);
-            this.addWidget(HudAnchor.NONE, widget);
+            this.appendWidget(HudAnchor.NONE, widget);
             widget.setAnchor(HudAnchor.NONE);
             widget.setSelected(true);
             widget.resetSnapping();
@@ -796,9 +796,16 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    }
 
    public void addWidget(HudAnchor anchor, HudWidgetRenderer widget) {
-      this.getAnchorGroup(anchor)
-         .getWidgets()
-         .add(widget);
+      java.util.Objects.requireNonNull(this.getAnchorGroup(anchor), "anchor");
+      java.util.Objects.requireNonNull(widget, "widget");
+      this.cancelPendingLayoutGesture();
+      // Registration or external re-anchoring changes the scope of full snapshots.
+      this.layoutHistory.clear();
+      this.appendWidget(anchor, widget);
+   }
+
+   private void appendWidget(HudAnchor anchor, HudWidgetRenderer widget) {
+      this.getAnchorGroup(anchor).getWidgets().add(widget);
    }
 
    public void addWidget(HudWidgetRenderer widget) {
@@ -868,6 +875,8 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       for (HudAnchorGroup group : this.getAnchorGroups()) {
          if (group.getWidgets()
             .remove(widget)) {
+            // Older snapshots must not reinsert a removed renderer.
+            this.layoutHistory.clear();
             return;
          }
       }
@@ -1004,7 +1013,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          HudWidgetRenderer widget = targets.get(i);
          if (widget.getAnchor() != HudAnchor.NONE) {
             this.getAnchorGroup(widget.getAnchor()).getWidgets().remove(widget);
-            this.addWidget(HudAnchor.NONE, widget);
+            this.appendWidget(HudAnchor.NONE, widget);
             widget.setAnchor(HudAnchor.NONE);
          }
          widget.resetSnapping();
@@ -1086,7 +1095,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          var start = drag.start().get(i);
          if (widget.getAnchor() != HudAnchor.NONE) {
             this.getAnchorGroup(widget.getAnchor()).getWidgets().remove(widget);
-            this.addWidget(HudAnchor.NONE, widget);
+            this.appendWidget(HudAnchor.NONE, widget);
             widget.setAnchor(HudAnchor.NONE);
          }
          widget.resetSnapping();
@@ -1119,7 +1128,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          var original = bounds.get(i);
          if (widget.getAnchor() != HudAnchor.NONE) {
             this.getAnchorGroup(widget.getAnchor()).getWidgets().remove(widget);
-            this.addWidget(HudAnchor.NONE, widget);
+            this.appendWidget(HudAnchor.NONE, widget);
             widget.setAnchor(HudAnchor.NONE);
          }
          widget.resetSnapping();
@@ -1405,7 +1414,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       try {
          if(widget.getAnchor()!=HudAnchor.NONE) {
             group.getWidgets().remove(widget);
-            this.addWidget(HudAnchor.NONE,widget);
+            this.appendWidget(HudAnchor.NONE, widget);
             widget.setAnchor(HudAnchor.NONE);
          }
          widget.resetSnapping();
