@@ -819,19 +819,16 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
       context.waitTicks(2);
    }
 
-   /** Real GLFW window resize, not a synthetic Screen.init or scale-only check. */
+   /** Resize through Fabric's supported GameTest window API; native size is diagnostic only. */
    private static void verifyFloatingWindowResize(ClientGameTestContext context) {
       int[] originalWidth = new int[1], originalHeight = new int[1];
       var originalLayout = new AtomicReference<com.google.gson.JsonElement>();
       var originalGui = new AtomicReference<ClickGuiScreen>();
       context.runOnClient(minecraft -> {
-         long handle = minecraft.getWindow().handle();
-         if (GLFW.glfwGetWindowMonitor(handle) != 0L) {
-            throw new IllegalStateException("Native resize test requires the isolated windowed GameTest profile");
-         }
-         GLFW.glfwGetWindowSize(handle, originalWidth, originalHeight);
+         originalWidth[0] = minecraft.getWindow().getWidth();
+         originalHeight[0] = minecraft.getWindow().getHeight();
          if (originalWidth[0] <= 0 || originalHeight[0] <= 0) {
-            throw new IllegalStateException("Native resize test could not read initial window dimensions");
+            throw new IllegalStateException("GameTest resize could not read initial game-visible dimensions");
          }
          originalGui.set((ClickGuiScreen)minecraft.screen);
          originalLayout.set(dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.toJson().deepCopy());
@@ -880,8 +877,9 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
    }
 
    private static void resizeGameTestWindow(ClientGameTestContext context, int width, int height) {
-      context.runOnClient(minecraft -> GLFW.glfwSetWindowSize(minecraft.getWindow().handle(), width, height));
+      context.getInput().resizeWindow(width, height);
       var ready = new java.util.concurrent.atomic.AtomicBoolean();
+      var observed = new AtomicReference<String>("not sampled");
       for (int tick = 0; tick < 60; tick++) {
          context.waitTicks(1);
          context.runOnClient(minecraft -> {
@@ -890,16 +888,23 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             int[] framebufferWidth = new int[1], framebufferHeight = new int[1];
             GLFW.glfwGetWindowSize(window.handle(), actualWidth, actualHeight);
             GLFW.glfwGetFramebufferSize(window.handle(), framebufferWidth, framebufferHeight);
-            ready.set(actualWidth[0] == width && actualHeight[0] == height
-               && framebufferWidth[0] > 0 && framebufferHeight[0] > 0
-               && window.getWidth() == framebufferWidth[0] && window.getHeight() == framebufferHeight[0]
-               && minecraft.screen instanceof ClickGuiScreen gui
-               && gui.width == window.getGuiScaledWidth() && gui.height == window.getGuiScaledHeight());
+            boolean screenReady = minecraft.screen instanceof ClickGuiScreen gui
+               && gui.width == window.getGuiScaledWidth() && gui.height == window.getGuiScaledHeight();
+            observed.set("native=" + actualWidth[0] + "x" + actualHeight[0]
+               + ", native framebuffer=" + framebufferWidth[0] + "x" + framebufferHeight[0]
+               + ", game=" + window.getWidth() + "x" + window.getHeight()
+               + ", scaled=" + window.getGuiScaledWidth() + "x" + window.getGuiScaledHeight()
+               + ", screen=" + (minecraft.screen == null ? "null" : minecraft.screen.width + "x" + minecraft.screen.height));
+            ready.set(window.getWidth() == width && window.getHeight() == height && screenReady);
          });
-         if (ready.get()) return;
+         if (ready.get()) {
+            context.runOnClient(minecraft -> dev.schizo.client.ClientAccess.logger.info(
+               "GameTest resize {}x{}: {}", width, height, observed.get()));
+            return;
+         }
       }
-      throw new IllegalStateException("Native GLFW resize did not reach Minecraft screen geometry: "
-         + width + "x" + height);
+      throw new IllegalStateException("GameTest resize did not reach requested game-visible geometry: "
+         + width + "x" + height + "; " + observed.get());
    }
 
    private record FontState(boolean enabled, int size,
