@@ -531,6 +531,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public boolean mouseReleased(MouseButtonEvent event) {
+      this.marginController.mouseReleased(event.button());
       if (this.pressedToolbarAction != null && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
          HudToolbar.Action pressed = this.pressedToolbarAction;
          this.pressedToolbarAction = null;
@@ -560,7 +561,6 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          }
          return true;
       }
-      this.marginController.mouseReleased(event.button());
       boolean released = super.mouseReleased(event);
       if (this.draggedWidget != null && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
          if (!this.draggedWidget.isEnabled()) {
@@ -630,7 +630,8 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-      if (this.closing || this.draggedWidget != null || this.resizedWidget != null || this.groupDrag != null) {
+      this.marginController.mouseReleased(event.button());
+      if (this.closing || this.layoutHistory.hasPendingEdit() || this.draggedWidget != null || this.resizedWidget != null || this.groupDrag != null) {
          return true;
       }
       this.keyboardToolbarAction = null;
@@ -885,8 +886,8 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       this.keyboardToolbarAction = null;
       this.toolbarHover.clear();
       this.selection.clear();
-      this.cancelPendingLayoutGesture();
       this.marginController.mouseReleased(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+      this.cancelPendingLayoutGesture();
       super.init();
       this.centerPanelPending = true;
    }
@@ -1144,8 +1145,8 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          this.keyboardToolbarAction = null;
          this.toolbarHover.clear();
          this.selection.clear();
-         this.cancelPendingLayoutGesture();
          this.marginController.mouseReleased(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+         this.cancelPendingLayoutGesture();
       } finally {
          super.removed();
       }
@@ -1153,11 +1154,11 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-      if (!this.groupDragValid() || (this.draggedWidget != null && !this.draggedWidget.isEnabled())
-         || (this.resizedWidget != null && !this.resizedWidget.isEnabled())) {
-         this.cancelPendingLayoutGesture();
-      }
       try {
+         if (!this.groupDragValid() || (this.draggedWidget != null && !this.draggedWidget.isEnabled())
+            || (this.resizedWidget != null && !this.resizedWidget.isEnabled())) {
+            this.cancelPendingLayoutGesture();
+         }
          this.renderEditor(graphics, mouseX, mouseY, partialTick);
       } finally {
          RenderUtils.setRenderColor(1.0F, 1.0F, 1.0F, 1.0F);
