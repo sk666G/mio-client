@@ -227,6 +227,14 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       this.positionsInitialized = true;
    }
 
+   /** A style change reflows the layout without erasing the saved drag positions. */
+   public void reflowPanelPositions() {
+      if (!this.positionsInitialized) return;
+      this.guiScale = this.resolveGuiScale(UIModule.INSTANCE.scaleSetting.getValue());
+      super.resetPanelPositions();
+      this.restoreFloatingPositions();
+   }
+
    /** Current visible category; also useful for initialized-client QA. */
    public String getSelectedPanelName() {
       return this.selectedPanel == null ? "" : this.selectedPanel.getName();
