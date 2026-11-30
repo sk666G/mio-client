@@ -25,5 +25,40 @@ final class ClickGuiSearchText {
       return new Selection(Math.min(boundedCaret, boundedAnchor), Math.max(boundedCaret, boundedAnchor), boundedCaret);
    }
 
+   /** Visible text, measured in the active font, without splitting surrogate pairs. */
+   static Window window(String text, int caret, float available, java.util.function.ToDoubleFunction<String> measure) {
+      caret = boundary(text, caret);
+      if (available <= 0) return new Window(caret, caret, "");
+      int start = 0;
+      while (start < caret && measure.applyAsDouble(text.substring(start, caret)) > available)
+         start = text.offsetByCodePoints(start, 1);
+      int end = text.length();
+      while (end > caret && measure.applyAsDouble(text.substring(start, end)) > available)
+         end = text.offsetByCodePoints(end, -1);
+      return new Window(start, end, text.substring(start, end));
+   }
+
+   static int boundary(String text, int offset) {
+      int bounded = Math.clamp(offset, 0, text.length());
+      if (bounded > 0 && bounded < text.length() && Character.isLowSurrogate(text.charAt(bounded))
+         && Character.isHighSurrogate(text.charAt(bounded - 1))) bounded--;
+      return bounded;
+   }
+
+   static int caretAt(Window window, String text, double pointer, java.util.function.ToDoubleFunction<String> measure) {
+      if (pointer <= 0) return window.start();
+      int previous = window.start();
+      double previousWidth = 0;
+      for (int next = previous; next < window.end();) {
+         next = text.offsetByCodePoints(next, 1);
+         double width = measure.applyAsDouble(text.substring(window.start(), next));
+         if (pointer < (previousWidth + width) / 2.0) return previous;
+         previous = next;
+         previousWidth = width;
+      }
+      return window.end();
+   }
+
+   record Window(int start, int end, String text) { }
    record Selection(int start, int end, int caret) { }
 }
