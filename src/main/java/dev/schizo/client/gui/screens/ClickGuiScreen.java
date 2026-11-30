@@ -50,18 +50,14 @@ import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 public class ClickGuiScreen extends ClientScreen implements ClientAccess {
-   private static final String[] TOOL_LABELS = {"HUD", "Performance", "Profiles", "Health", "Themes", "Quick access"};
-   private static final String[] SHORT_TOOL_LABELS = {"HUD", "Perf", "Rules", "Health", "Theme", "Quick"};
+   public static final int FLOATING_BOTTOM_MARGIN = 8;
    private static final Color BAR_EDGE = new Color(65, 65, 69, 220);
    private static final Color BAR_MUTED = new Color(170, 170, 174);
    private static final int SEARCH_TEXT_INSET = 28;
    private final FloatingBarCache barCache = new FloatingBarCache();
    private final DiscreteKeyLatch discreteKeys = new DiscreteKeyLatch();
    private static final Color BAR_SURFACE = new Color(24, 24, 27, 245);
-   private static final Color TOOL_SURFACE = new Color(29, 29, 32, 235);
    private final dev.schizo.client.utils.FloatAnimation searchFocus = new dev.schizo.client.utils.FloatAnimation();
-   private final dev.schizo.client.utils.FloatAnimation[] toolHover = java.util.stream.IntStream.range(0, FloatingGuiBar.TOOL_COUNT)
-      .mapToObj(i -> new dev.schizo.client.utils.FloatAnimation()).toArray(dev.schizo.client.utils.FloatAnimation[]::new);
    private String cachedSearchText;
    private Object cachedSearchFont;
    private int cachedSearchCaret;
@@ -304,7 +300,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    private FloatingGuiBar bar() {
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
       var window = ClientAccess.schizoMinecraft.getWindow();
-      return this.barCache.geometry((int)(window.getGuiScaledWidth() / scale), (int)(window.getGuiScaledHeight() / scale));
+      return this.barCache.searchGeometry((int)(window.getGuiScaledWidth() / scale), (int)(window.getGuiScaledHeight() / scale));
    }
 
    @Override
@@ -467,8 +463,9 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    @Override
    public void renderContents(GuiGraphics graphics, PoseStack poseStack, int mouseX, int mouseY, float partialTick) {
       this.reconcileDiscreteKeys();
+      this.openModuleComponents.removeIf((java.util.function.Predicate<ModuleComponent>)component -> !component.isOpen());
+      if (!this.isSearchVisible()) return;
       FloatingGuiBar l = this.bar();
-      if (this.searchBox == null) return;
       FontRenderer font = FontRenderer.INSTANCE;
       Color accent = UIModule.INSTANCE.colorSetting.getValue();
       long duration = dev.schizo.client.gui.UiMotionPolicy.durationMillis(140L, UIModule.INSTANCE.getAnimationSpeed());
@@ -517,50 +514,47 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          font.drawWithoutShadow(poseStack, "X", l.right() - 20, y, BAR_MUTED);
       }
       boolean freePointer = !this.hasPanelPointerCapture();
-      int hoveredTool = freePointer ? l.toolIndex(mouseX, mouseY) : -1;
-      if (hoveredTool >= 0) ClientScreen.cursor = dev.schizo.client.gui.CursorType.POINTER;
-      else if (freePointer && l.searchHit(mouseX, mouseY)) ClientScreen.cursor =
+      if (freePointer && l.searchHit(mouseX, mouseY)) ClientScreen.cursor =
          !query.isEmpty() && mouseX >= l.right() - 28 ? dev.schizo.client.gui.CursorType.POINTER : dev.schizo.client.gui.CursorType.INPUT;
-      for (int i = 0; i < TOOL_LABELS.length; i++) {
-         int tx = l.toolX(i);
-         this.toolHover[i].setTarget(hoveredTool == i, duration);
-         float hover = this.toolHover[i].getValue(BAR_EASING);
-         GuiDrawUtils.fillRect(poseStack, tx, l.toolsY(), tx + l.toolWidth(), l.toolsY() + 21, TOOL_SURFACE);
-         if (hover > 0) GuiDrawUtils.fillRect(poseStack, tx, l.toolsY(), tx + l.toolWidth(), l.toolsY() + 21,
-            ColorUtils.withAlpha(accent, Math.round(52 * hover)));
-         GuiDrawUtils.fillRect(poseStack, tx, l.toolsY() + 20, tx + l.toolWidth(), l.toolsY() + 21, BAR_EDGE);
-         if (hover > 0) GuiDrawUtils.fillRect(poseStack, tx, l.toolsY() + 20, tx + l.toolWidth(), l.toolsY() + 21,
-            ColorUtils.withAlpha(accent, Math.round(accent.getAlpha() * hover)));
-      }
       GuiDrawUtils.flush();
-      Object fontIdentity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
-      var labels = this.barCache.labels(l.toolWidth(), fontIdentity, TOOL_LABELS, SHORT_TOOL_LABELS, font::getWidth);
-      int toolTextY = l.toolsY() + (21 - font.getHeight()) / 2;
-      for (int i = 0; i < labels.length; i++) {
-         var label = labels[i];
-         font.drawWithoutShadow(poseStack, label.text(), l.toolX(i) + (l.toolWidth() - label.width()) / 2,
-            toolTextY, Color.WHITE);
-      }
-      this.openModuleComponents.removeIf((java.util.function.Predicate<ModuleComponent>)component -> !component.isOpen());
    }
 
-   private static final String[] TOOL_HELP = {
-      "HUD editor\nArrange, resize and anchor your HUD widgets.",
-      "Performance\nInspect frame timing and optional profiling.",
-      "Profiles\nManage context rules and saved presets.",
-      "Health\nView local diagnostics and client status.",
-      "Themes\nCustomize the client palette.",
-      "Quick access\nOpen favorite and recently used modules."
-   };
+   public boolean isSearchVisible() {
+      return this.searchBox != null && (this.searchBox.isFocused() || !this.searchBox.getValue().isEmpty());
+   }
+
+   public void openSearch() {
+      this.setEditingSetting(null);
+      this.clearKeyboardFocus();
+      this.setInitialFocus(this.searchBox);
+   }
+
+   /** Utilities remain available by Ctrl+1 through Ctrl+6, not permanent chrome. */
+   public void openUtility(int tool) {
+      this.setEditingSetting(null);
+      this.reset();
+      switch (tool) {
+         case 0 -> this.openStudioChild(ClientContext.getHudEditor());
+         case 1 -> this.openStudioChild(new PerformanceCenterScreen());
+         case 2 -> ClientAccess.schizoMinecraft.setScreen(new ExpeditionScreen(this, 2));
+         case 3 -> ClientAccess.schizoMinecraft.setScreen(new HealthCenterScreen(this));
+         case 4 -> ClientAccess.schizoMinecraft.setScreen(new ThemeStudioScreen(this));
+         case 5 -> ClientAccess.schizoMinecraft.setScreen(new QuickAccessScreen(this));
+         default -> throw new IllegalArgumentException("Invalid utility");
+      }
+   }
+
+   public double panelBottom() {
+      double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
+      return Math.max(0, ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight() / scale - FLOATING_BOTTOM_MARGIN);
+   }
 
    @Override
    protected void prepareTooltip(int mouseX, int mouseY) {
       if (this.hasPanelPointerCapture() || this.closing || this.searchBox == null
          || !UIModule.INSTANCE.descriptionsSetting.getValue()) return;
       var bar = this.bar();
-      int tool = bar.toolIndex(mouseX, mouseY);
-      if (tool >= 0) this.setTooltipText(TOOL_HELP[tool]);
-      else if (bar.searchHit(mouseX, mouseY) && !this.searchBox.getValue().isEmpty()
+      if (this.isSearchVisible() && bar.searchHit(mouseX, mouseY) && !this.searchBox.getValue().isEmpty()
          && mouseX >= bar.right() - 28) this.setTooltipText("Clear search");
    }
 
@@ -568,7 +562,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    protected boolean usesExclusivePanelPointer() { return true; }
 
    @Override
-   protected boolean isPanelPointerObscured(double x, double y) { return this.bar().contains(x, y); }
+   protected boolean isPanelPointerObscured(double x, double y) { return this.isSearchVisible() && this.bar().searchHit(x, y); }
 
    @Override
    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
@@ -579,32 +573,17 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
       double x = event.x() / scale, y = event.y() / scale;
       FloatingGuiBar l = this.bar();
-      if (l.contains(x, y)) {
+      if (this.isSearchVisible() && l.searchHit(x, y)) {
          if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            int tool = l.toolIndex(x, y);
-            if (tool >= 0) {
-               this.setEditingSetting(null);
-               this.reset();
-               switch (tool) {
-                  case 0 -> this.openStudioChild(ClientContext.getHudEditor());
-                  case 1 -> this.openStudioChild(new PerformanceCenterScreen());
-                  case 2 -> ClientAccess.schizoMinecraft.setScreen(new ExpeditionScreen(this, 2));
-                  case 3 -> ClientAccess.schizoMinecraft.setScreen(new HealthCenterScreen(this));
-                  case 4 -> ClientAccess.schizoMinecraft.setScreen(new ThemeStudioScreen(this));
-                  case 5 -> ClientAccess.schizoMinecraft.setScreen(new QuickAccessScreen(this));
-               }
-            } else if (l.searchHit(x, y)) {
-               this.setEditingSetting(null);
-               if (x >= l.right() - 28 && !this.searchBox.getValue().isEmpty()) this.clearSearch();
-               else {
-                  this.setInitialFocus(this.searchBox);
-                  String query = this.searchBox.getValue();
-                  FontRenderer font = FontRenderer.INSTANCE;
-                  var visible = this.searchWindow(query, this.searchBox.getCursorPosition(), Math.max(1, l.width() - SEARCH_TEXT_INSET - 24) - 5, font);
-                  this.searchBox.moveCursorTo(ClickGuiSearchText.caretAt(visible, query, x - l.x() - SEARCH_TEXT_INSET, font::getWidth), false);
-                  this.searchCursorVisible = true;
-                  this.searchCursorTimer.reset();
-               }
+            if (x >= l.right() - 28 && !this.searchBox.getValue().isEmpty()) this.clearSearch();
+            else {
+               this.openSearch();
+               String query = this.searchBox.getValue();
+               FontRenderer font = FontRenderer.INSTANCE;
+               var visible = this.searchWindow(query, this.searchBox.getCursorPosition(), Math.max(1, l.width() - SEARCH_TEXT_INSET - 24) - 5, font);
+               this.searchBox.moveCursorTo(ClickGuiSearchText.caretAt(visible, query, x - l.x() - SEARCH_TEXT_INSET, font::getWidth), false);
+               this.searchCursorVisible = true;
+               this.searchCursorTimer.reset();
             }
          }
          return true;
@@ -635,7 +614,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
       if (this.hasPanelPointerCapture()) return true;
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
-      if (this.bar().contains(mouseX / scale, mouseY / scale)) return true;
+      if (this.isSearchVisible() && this.bar().searchHit(mouseX / scale, mouseY / scale)) return true;
       return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
    }
 
@@ -669,7 +648,6 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       this.cachedSearchWindow = null;
       this.cachedSearchFont = null;
       this.searchFocus.setValue(0);
-      for (var animation : this.toolHover) animation.setValue(0);
       this.searchCompletion = "";
       this.normalizedSearchQuery = "";
       this.searchBox = new EditBox(
@@ -773,6 +751,17 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          return true;
       }
 
+      if (this.editingSetting == null && !this.hasPanelPointerCapture() && isControlDown()) {
+         if (key == GLFW.GLFW_KEY_F) {
+            this.openSearch();
+            return true;
+         }
+         if (key >= GLFW.GLFW_KEY_1 && key <= GLFW.GLFW_KEY_6) {
+            this.discreteKeys.hold(key);
+            this.openUtility(key - GLFW.GLFW_KEY_1);
+            return true;
+         }
+      }
       if (super.keyPressed(event)) {
          return true;
       }
@@ -785,11 +774,6 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          this.closeWithTransition();
          return true;
       } else {
-         if (!this.closing && this.editingSetting == null
-            && event.key() == GLFW.GLFW_KEY_F && isControlDown()) {
-            this.setInitialFocus(this.searchBox);
-            return true;
-         }
          this.handleSecretSequence(event.key());
          this.handlePresetPaste(event.key());
          return true;
@@ -829,7 +813,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    }
 
    private double positionSpanY(Panel panel) {
-      return Math.max(0, this.bar().searchY() - 3 - panel.getHeaderHeight());
+      return Math.max(0, this.panelBottom() - panel.getHeaderHeight());
    }
 
    private int defaultRowWidth() {

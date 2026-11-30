@@ -181,14 +181,14 @@ public class FontsModule extends Module {
       this.fontSetting = this.add(new StringSetting("Font", "Arial"));
       FontsStyleChoice defaultStyle = FontsStyleChoice.PLAIN;
       this.styleSetting = this.add(new EnumSetting<>("Style", defaultStyle));
-      this.sizeSetting = this.add(new NumberSetting<>("Size", 16, 12, 20));
+      this.sizeSetting = this.add(new NumberSetting<>("Size", 17, 12, 20));
       this.antiAliasSetting = this.add(new BooleanSetting("AntiAlias", true));
       this.chatSetting = this.add(new BooleanSetting("Chat", false));
       BooleanSetting offsets = new BooleanSetting("Offsets", false);
       offsets.markAsGroup();
       offsets.markVisibilityDependency();
       this.offsetsSetting = this.add(offsets);
-      this.shiftSetting = this.add(new NumberSetting<>("Shift", -2, -4, 4).dependsOn(this.offsetsSetting));
+      this.shiftSetting = this.add(new NumberSetting<>("Shift", -1, -4, 4).dependsOn(this.offsetsSetting));
       this.translateSetting = this.add(new NumberSetting<>("Translate", -1, -4, 4).dependsOn(this.offsetsSetting));
       NumberSetting<Float> shadow = new NumberSetting<>("Shadow", 0.7F, 0.5F, 1.0F);
       this.shadowSetting = this.add(shadow.dependsOn(this.offsetsSetting));

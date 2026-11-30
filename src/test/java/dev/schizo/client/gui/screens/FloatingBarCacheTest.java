@@ -83,4 +83,16 @@ class FloatingBarCacheTest {
          }
       }
    }
+   @Test void onDemandSearchIsCompactCenteredAndCached() {
+      var cache = new FloatingBarCache();
+      for (int width : new int[]{80, 120, 320, 854, 1920}) {
+         var field = cache.searchGeometry(width, 250);
+         assertSame(field, cache.searchGeometry(width, 250));
+         assertTrue(field.width() <= 300);
+         assertEquals((width - field.width()) / 2, field.x());
+         assertTrue(field.searchHit(field.x() + field.width() / 2.0, 230));
+         assertFalse(field.searchHit(field.right(), 230));
+         assertFalse(field.searchHit(field.x(), 242));
+      }
+   }
 }

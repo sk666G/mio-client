@@ -21,6 +21,18 @@ final class FloatingBarCache {
       return this.geometry;
    }
 
+   private FloatingGuiBar searchGeometry;
+   private int searchViewportWidth, searchViewportHeight;
+
+   FloatingGuiBar searchGeometry(int width, int height) {
+      if (this.searchGeometry == null || width != this.searchViewportWidth || height != this.searchViewportHeight) {
+         this.searchGeometry = FloatingGuiBar.searchOnly(width, height);
+         this.searchViewportWidth = width;
+         this.searchViewportHeight = height;
+      }
+      return this.searchGeometry;
+   }
+
    record Label(String text, float width) {}
 
    private static boolean fits(double measured, double available) {

@@ -351,8 +351,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          .getValue();
       float enabledProgress = this.enabledAnimation.getValue();
       boolean docked = this.panel.isDocked();
-      boolean refined = !docked && this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel
-         && this.getUiModule().styleSetting.getValue() == UIModule.StyleChoice.SCHIZO;
+      boolean refined = !docked && this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel;
       int baseHeight = this.getBaseHeight();
       if (docked) {
          float x = this.panel.getX();
@@ -377,11 +376,11 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          float width = this.panel.getWidth() - 4.0F;
          float progress = Math.max(0.0F, Math.min(1.0F, enabledProgress));
          float hover = Math.max(0.0F, Math.min(1.0F, this.getHoverAnimationValue()));
-         Color surface = this.getUiModule().buttonSetting.getValue();
+         Color surface = this.getUiModule().backgroundSetting.getValue();
          Color accent = this.getUiModule().colorSetting.getValue();
          Color enabled = this.getUiModule().enabledSetting.getValue();
          GuiDrawUtils.fillRect(poseStack, x + 2, y + 1, x + 2 + width, y + baseHeight - 1,
-            ColorUtils.withAlpha(surface, Math.round(surface.getAlpha() * (0.25F + 0.30F * hover))));
+            ColorUtils.withAlpha(surface, Math.round(surface.getAlpha() * (0.12F + 0.22F * hover))));
          if (progress > 0.001F) {
             int alpha = Math.round(enabled.getAlpha() * progress);
             if (gradientEnabled) {
