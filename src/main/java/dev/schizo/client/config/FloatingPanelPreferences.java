@@ -55,6 +55,29 @@ public final class FloatingPanelPreferences implements JsonConfigurable {
       this.positions = Map.copyOf(updated);
    }
 
+   /**
+    * Commit a completed drag and its stacking order together. An axis without
+    * usable travel cannot express a new normalized position.
+    */
+   public synchronized void commitDrag(String id, int x, int y, double spanX, double spanY,
+                                       List<String> stackOrder) {
+      requireId(id);
+      List<String> nextOrder = validateIds(stackOrder);
+      if (!nextOrder.contains(id)) throw new IllegalArgumentException("Dragged panel missing from stack order");
+      Position previous = this.positions.get(id);
+      if (previous == null && this.positions.size() >= MAX_PANELS)
+         throw new IllegalStateException("Too many floating panels");
+      Position captured = Position.capture(x, y, spanX, spanY);
+      Position next = new Position(
+         Double.isFinite(spanX) && spanX >= 1 ? captured.x() : previous == null ? 0 : previous.x(),
+         Double.isFinite(spanY) && spanY >= 1 ? captured.y() : previous == null ? 0 : previous.y());
+      var updated = new LinkedHashMap<>(this.positions);
+      updated.put(id, next);
+      Map<String, Position> nextPositions = Map.copyOf(updated);
+      this.positions = nextPositions;
+      this.order = nextOrder;
+   }
+
    public synchronized boolean isCollapsed(String id) { return this.collapsed.contains(id); }
 
    public synchronized void setCollapsed(String id, boolean value) {

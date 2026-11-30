@@ -75,4 +75,68 @@ class FloatingPanelPreferencesTest {
       assertTrue(prefs.order().isEmpty());
       assertFalse(prefs.isCollapsed("CLIENT"));
    }
+
+   @Test void dragCommitsPositionAndOrderTogetherAndRoundTrips() {
+      var prefs = new FloatingPanelPreferences();
+      var stack = new java.util.ArrayList<>(java.util.List.of("CLIENT", "RENDER"));
+      prefs.commitDrag("RENDER", 50, 75, 100, 100, stack);
+      stack.clear();
+      assertEquals(new FloatingPanelPreferences.Position(0.5, 0.75), prefs.get("RENDER"));
+      assertEquals(java.util.List.of("CLIENT", "RENDER"), prefs.order());
+      var restored = new FloatingPanelPreferences();
+      restored.fromJson(prefs.toJson());
+      assertEquals(prefs.toJson(), restored.toJson());
+   }
+
+   @Test void constrainedAxesPreservePriorPositionWhileOtherAxisMoves() {
+      var prefs = new FloatingPanelPreferences();
+      var stack = java.util.List.of("RENDER");
+      prefs.put("RENDER", new FloatingPanelPreferences.Position(0.75, 0.8));
+      prefs.commitDrag("RENDER", 0, 25, 0, 100, stack);
+      assertEquals(new FloatingPanelPreferences.Position(0.75, 0.25), prefs.get("RENDER"));
+      prefs.commitDrag("RENDER", 50, 0, 100, 0.5, stack);
+      assertEquals(new FloatingPanelPreferences.Position(0.5, 0.25), prefs.get("RENDER"));
+      prefs.commitDrag("RENDER", 0, 0, Double.NaN, Double.POSITIVE_INFINITY, stack);
+      assertEquals(new FloatingPanelPreferences.Position(0.5, 0.25), prefs.get("RENDER"));
+   }
+
+   @Test void invalidDragOrderLeavesEntireLayoutUnchanged() {
+      var prefs = new FloatingPanelPreferences();
+      prefs.put("RENDER", new FloatingPanelPreferences.Position(0.3, 0.4));
+      prefs.setOrder(java.util.List.of("RENDER", "CLIENT"));
+      prefs.setCollapsed("CLIENT", true);
+      var before = prefs.toJson();
+      for (var invalid : java.util.List.of(java.util.List.of("CLIENT"),
+         java.util.List.of("RENDER", "RENDER"), java.util.List.of("RENDER", "bad"))) {
+         assertThrows(IllegalArgumentException.class,
+            () -> prefs.commitDrag("RENDER", 99, 99, 100, 100, invalid));
+         assertEquals(before, prefs.toJson());
+      }
+   }
+
+   @Test void snapshotNeverObservesTornDragTransaction() throws InterruptedException {
+      var prefs = new FloatingPanelPreferences();
+      var first = java.util.List.of("CLIENT", "RENDER");
+      var second = java.util.List.of("RENDER", "CLIENT");
+      prefs.commitDrag("RENDER", 0, 0, 100, 100, first);
+      var failed = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+      Thread writer = new Thread(() -> {
+         try {
+            for (int i = 0; i < 2000; i++) {
+               boolean alternate = (i & 1) != 0;
+               prefs.commitDrag("RENDER", alternate ? 100 : 0, 0, 100, 100, alternate ? second : first);
+            }
+         } catch (Throwable failure) { failed.set(failure); }
+      });
+      writer.start();
+      try {
+         for (int i = 0; i < 2000; i++) {
+            var snapshot = prefs.toJson().getAsJsonObject();
+            double x = snapshot.getAsJsonObject("panels").getAsJsonObject("RENDER").get("x").getAsDouble();
+            String front = snapshot.getAsJsonArray("order").get(1).getAsString();
+            assertEquals(x == 0 ? "RENDER" : "CLIENT", front);
+         }
+      } finally { writer.join(); }
+      assertNull(failed.get());
+   }
 }
