@@ -493,9 +493,8 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       var visible = this.searchWindow(query, caret, available - 5, font);
       int start = visible.start(), end = visible.end();
       if (query.isEmpty() && !this.searchBox.isFocused()) {
-         String hint = "Search [Ctrl+F]  |  Navigate [Tab]";
-         if (font.getWidth(hint) > available) hint = "Search  [Ctrl+F]";
-         font.drawWithoutShadow(poseStack, hint, x, y, BAR_MUTED);
+         String hint = FloatingBarCache.searchHint(available, font::getWidth);
+         if (!hint.isEmpty()) font.drawWithoutShadow(poseStack, hint, x, y, BAR_MUTED);
       } else {
          if (this.searchBox.isFocused() && selection.start() != selection.end()) {
             int left = Math.max(start, Math.min(end, ClickGuiSearchText.boundary(query, selection.start())));
