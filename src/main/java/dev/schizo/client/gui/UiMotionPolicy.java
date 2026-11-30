@@ -20,6 +20,13 @@ public final class UiMotionPolicy {
       return reducedMotion;
    }
 
+   /** Scale fixed-duration UI transitions consistently; malformed speed falls back to normal. */
+   public static long durationMillis(long baseMillis, float speed) {
+      if (baseMillis <= 0) return 0L;
+      double safeSpeed = Float.isFinite(speed) && speed > 0 ? speed : 1.0;
+      return Math.max(1L, Math.round(baseMillis / safeSpeed));
+   }
+
    public static void setReducedMotion(boolean reduced) {
       reducedMotion = reduced;
    }

@@ -9,7 +9,7 @@
 
 package dev.schizo.client.gui.components;
 
-import dev.schizo.client.utils.InterpolatedFloat;
+import dev.schizo.client.utils.FloatAnimation;
 import dev.schizo.client.gui.CloseState;
 import dev.schizo.client.render.GuiDrawUtils;
 import dev.schizo.client.gui.CursorType;
@@ -26,16 +26,13 @@ import java.text.NumberFormat;
 import net.minecraft.util.Mth;
 public class NumericSettingComponent<N extends Number> extends SettingComponent<N> implements KeyboardSettingControl {
    private static final NumberFormat NUMBER_FORMAT;
-   private final InterpolatedFloat sliderFillAnimation = new InterpolatedFloat(
-      6.0F,
-      false
-   );
+   private final FloatAnimation sliderFillAnimation = new FloatAnimation();
+   private boolean sliderInitialized;
    private final ElapsedTimer cursorBlinkTimer = new ElapsedTimer();
    private int sliderX;
    private int sliderY;
    private boolean dragging;
    private boolean cursorVisible = false;
-   private float sliderFillWidth;
    private String inputText = "";
    private String inputError="";
 
@@ -155,6 +152,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          ClientScreen.cursor = CursorType.INPUT;
       }
 
+      float fillProgress = StudioControlGeometry.clampProgress(this.sliderFillAnimation.getValue());
       if (!this.panel.isDocked() && !this.refinedSlider()) {
       GuiDrawUtils.fillRect(
          poseStack,
@@ -165,8 +163,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          (int)(
             this.sliderX
                + Mth.clamp(
-                  this.sliderFillAnimation
-                     .updateAndGet(),
+                  fillProgress * Math.max(0, this.trackWidth()),
                   0.0F,
                   this.panel
                         .getWidth()
@@ -199,7 +196,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          Color accent = this.getUiModule().colorSetting.getValue();
          int inset = this.trackInset();
          float trackWidth = Math.max(1, this.trackWidth());
-         float p = StudioControlGeometry.fraction(this.sliderFillAnimation.updateAndGet(), 0, trackWidth);
+         float p = fillProgress;
          float hover = StudioControlGeometry.clampProgress(this.getHoverAnimationValue());
          StudioControlStyle.softRect(poseStack, x + 5, y + 1, w - 10, h - 2,
             dev.schizo.client.render.ColorUtils.withAlpha(Color.WHITE, Math.round(9 + 14 * hover)));
@@ -293,7 +290,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
    public void update(double mouseX, double mouseY) {
       if (this.isUnavailable()) {
          this.dragging = false;
-         this.sliderFillAnimation.setValue(0.0F);
+         this.sliderInitialized = false;
          return;
       }
 
@@ -308,24 +305,24 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       double maximumValue = (this.setting
             .getMaximumValue())
          .doubleValue();
-      this.sliderFillWidth = (float)Math.max(0, sliderWidth) * StudioControlGeometry.fraction(
-         this.setting.getValue().doubleValue(), minimumValue, maximumValue);
       if (sliderWidth <= 0 || !Double.isFinite(maximumValue - minimumValue) || maximumValue <= minimumValue) {
          this.dragging = false;
          this.sliderFillAnimation.setValue(0.0F);
+         this.sliderInitialized = false;
          return;
       }
       if(this.dragging) {
          this.applyPointer(mouseX);
       }
 
-      this.sliderFillWidth = (float)sliderWidth * StudioControlGeometry.fraction(
-         this.setting.getValue().doubleValue(), minimumValue, maximumValue);
-
-      this.sliderFillAnimation
-         .setTarget(
-            this.sliderFillWidth
-         );
+      float target = StudioControlGeometry.fraction(this.setting.getValue().doubleValue(), minimumValue, maximumValue);
+      if (!this.sliderInitialized || this.dragging) {
+         this.sliderFillAnimation.setValue(target);
+         this.sliderInitialized = true;
+      } else {
+         this.sliderFillAnimation.setTarget(target, dev.schizo.client.gui.UiMotionPolicy.durationMillis(110L,
+            this.getUiModule().getAnimationSpeed()));
+      }
    }
 
    @Override

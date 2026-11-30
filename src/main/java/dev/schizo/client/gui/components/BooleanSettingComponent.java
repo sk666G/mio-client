@@ -47,7 +47,7 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> implement
          this.enabledAnimation.setValue(enabled ? 1.0F : 0.0F);
          this.animationInitialized = true;
       }
-      this.enabledAnimation.setTarget(enabled, Math.max(1L, Math.round(130.0F / this.getUiModule().getAnimationSpeed())));
+      this.enabledAnimation.setTarget(enabled, dev.schizo.client.gui.UiMotionPolicy.durationMillis(130L, this.getUiModule().getAnimationSpeed()));
       float enabledProgress = this.enabledAnimation.getValue();
       super.render(poseStack, mouseX, mouseY);
       if (this.refinedRow()) {

@@ -406,7 +406,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       );
       if (refined) {
          this.headerHoverAnimation.setTarget(this.isMouseOverHeader(mouseX, mouseY) || this.dragging,
-            Math.max(1L, Math.round(120.0F / this.getUiModule().getAnimationSpeed())));
+            dev.schizo.client.gui.UiMotionPolicy.durationMillis(120L, this.getUiModule().getAnimationSpeed()));
          float hover = this.headerHoverAnimation.getValue();
          if (hover > 0) GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + this.getWidth(),
             this.y + this.getHeaderHeight(), ColorUtils.withAlpha(uiColor, Math.round(24 * hover)));

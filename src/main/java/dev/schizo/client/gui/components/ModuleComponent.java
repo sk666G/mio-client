@@ -54,11 +54,8 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          * 2.0F,
       true
    );
-   private final ClampedInterpolatedFloat enabledAnimation = new ClampedInterpolatedFloat(
-      () -> 2.0F
-         * UIModule.INSTANCE.animSpeedSetting.getValue(),
-      true
-   );
+   private final FloatAnimation enabledAnimation = new FloatAnimation();
+   private boolean enabledAnimationInitialized;
    private final FloatAnimation searchHighlightAnimation = new FloatAnimation();
    protected final Module module;
    private int searchHighlightCycle = 0;
@@ -341,18 +338,18 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
    @Override
    public void render(PoseStack poseStack, double mouseX, double mouseY) {
       super.render(poseStack, mouseX, mouseY);
-      this.enabledAnimation
-         .setTarget(this.module.isToggled());
-      if (this.module instanceof UIModule) {
-         this.enabledAnimation
-            .setValue(true);
+      boolean moduleEnabled = this.module instanceof UIModule || this.module.isToggled();
+      if (!this.enabledAnimationInitialized) {
+         this.enabledAnimation.setValue(moduleEnabled ? 1.0F : 0.0F);
+         this.enabledAnimationInitialized = true;
       }
+      this.enabledAnimation.setTarget(moduleEnabled, dev.schizo.client.gui.UiMotionPolicy.durationMillis(150L,
+         this.getUiModule().getAnimationSpeed()));
 
       boolean gradientEnabled = this.getUiModule()
          .elementGradientSetting
          .getValue();
-      float enabledProgress = this.enabledAnimation
-         .updateAndGet();
+      float enabledProgress = this.enabledAnimation.getValue();
       boolean docked = this.panel.isDocked();
       boolean refined = !docked && this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel
          && this.getUiModule().styleSetting.getValue() == UIModule.StyleChoice.SCHIZO;
