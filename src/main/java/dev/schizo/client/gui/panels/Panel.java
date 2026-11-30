@@ -34,8 +34,9 @@ import java.util.List;
 public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    public final ArrayList<GuiElement> children = new ArrayList<>();
    protected final ClampedInterpolatedFloat expansionAnimation = new ClampedInterpolatedFloat(
-      () -> 2.0F,
-      true
+      () -> this.getUiModule().getAnimationSpeed(),
+      true,
+      180L
    );
    private final FloatAnimation scrollAnimation = new FloatAnimation();
    private float displayedScrollOffset;
