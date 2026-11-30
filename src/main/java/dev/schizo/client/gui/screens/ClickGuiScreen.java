@@ -858,6 +858,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public boolean mouseReleased(MouseButtonEvent event) {
+      if (this.closing) return true;
       Panel dragged = null;
       if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
          for (Panel panel : this.panels) {
