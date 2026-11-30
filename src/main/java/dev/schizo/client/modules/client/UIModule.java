@@ -377,17 +377,17 @@ public final class UIModule extends Module {
       colorsOption.markVisibilityDependency();
       this.colorsSetting = this.add(colorsOption);
       Predicate<Object> colorVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.colorSetting = this.add(new ColorSetting("Color", new Color(231, 57, 77, 235), colorVisibility));
+      this.colorSetting = this.add(new ColorSetting("Color", new Color(255, 0, 0, 255), colorVisibility));
       Predicate<Object> backgroundVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.backgroundSetting = this.add(new ColorSetting("Background", new Color(19, 20, 26, 250), backgroundVisibility));
+      this.backgroundSetting = this.add(new ColorSetting("Background", new Color(18, 18, 20, 240), backgroundVisibility));
       Predicate<Object> buttonVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.buttonSetting = this.add(new ColorSetting("Button", new Color(33, 34, 42, 220), buttonVisibility));
+      this.buttonSetting = this.add(new ColorSetting("Button", new Color(29, 29, 32, 235), buttonVisibility));
       Predicate<Object> enabledVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.enabledSetting = this.add(new ColorSetting("Enabled", new Color(161, 34, 51, 150), enabledVisibility));
+      this.enabledSetting = this.add(new ColorSetting("Enabled", new Color(175, 0, 0, 150), enabledVisibility));
       Predicate<Object> tintVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.tintSetting = this.add(new ColorSetting("Tint", new Color(8, 9, 13, 195), tintVisibility));
+      this.tintSetting = this.add(new ColorSetting("Tint", new Color(8, 8, 10, 125), tintVisibility));
       Predicate<Object> gradientColorVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.gradientColorSetting = this.add(new ColorSetting("Gradient", new Color(111, 19, 36, 18), gradientColorVisibility));
+      this.gradientColorSetting = this.add(new ColorSetting("Gradient", new Color(130, 0, 0, 24), gradientColorVisibility));
 
       this.paletteSetting.setChangeCallback(this::applySelectedPalette);
       Runnable customPaletteCallback = this::markPaletteCustom;
@@ -499,12 +499,12 @@ public final class UIModule extends Module {
 
    public enum PaletteChoice implements NamedEntry {
       SCHIZO("Schizo", new UiPalette(
-         new Color(231, 57, 77, 235),
-         new Color(19, 20, 26, 250),
-         new Color(33, 34, 42, 220),
-         new Color(161, 34, 51, 150),
-         new Color(8, 9, 13, 195),
-         new Color(111, 19, 36, 18)
+         new Color(255, 0, 0, 255),
+         new Color(18, 18, 20, 240),
+         new Color(29, 29, 32, 235),
+         new Color(175, 0, 0, 150),
+         new Color(8, 8, 10, 125),
+         new Color(130, 0, 0, 24)
       )),
       MIDNIGHT("Midnight", new UiPalette(
          new Color(93, 168, 255, 220),
