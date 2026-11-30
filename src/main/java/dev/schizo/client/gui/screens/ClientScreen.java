@@ -83,6 +83,7 @@ public class ClientScreen extends Screen implements ClientAccess {
       true
    );
    protected boolean panelDragging = false;
+   private Panel pointerOwner;
    protected float guiScale;
    protected boolean closing;
    protected String tooltipText = "";
@@ -169,6 +170,22 @@ public class ClientScreen extends Screen implements ClientAccess {
       return true;
    }
 
+   protected boolean usesExclusivePanelPointer() { return false; }
+
+   protected boolean isPanelPointerObscured(double x, double y) { return false; }
+
+   protected boolean hasPanelPointerCapture() { return this.pointerOwner != null; }
+
+   private Panel resolvePanelPointer(double x, double y) {
+      if (this.pointerOwner != null && this.panels.contains(this.pointerOwner) && this.isPanelVisible(this.pointerOwner)) return this.pointerOwner;
+      if (this.isPanelPointerObscured(x, y)) return null;
+      for (int i = this.panels.size() - 1; i >= 0; i--) {
+         Panel panel = this.panels.get(i);
+         if (this.isPanelVisible(panel) && panel.isMouseOver(x, y)) return panel;
+      }
+      return null;
+   }
+
    protected boolean canDragPanel(Panel panel) {
       return true;
    }
@@ -250,6 +267,7 @@ public class ClientScreen extends Screen implements ClientAccess {
 
    @Override
    public boolean mouseReleased(MouseButtonEvent event) {
+      if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) this.pointerOwner = null;
       event = new MouseButtonEvent(
          event.x()
             / GuiScaleUtils.calculateScaleMultiplier(this.guiScale),
@@ -309,6 +327,7 @@ public class ClientScreen extends Screen implements ClientAccess {
       );
       boolean handledByScreen = super.mouseClicked(event, doubleClick);
       Panel draggedPanel = null;
+      if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) this.pointerOwner = null;
 
       for (int panelIndex = this.panels.size() - 1; panelIndex >= 0; panelIndex--) {
          Panel panel = this.panels
@@ -317,6 +336,7 @@ public class ClientScreen extends Screen implements ClientAccess {
             || (!panel.isMouseOverHeader(event.x(), event.y()) && !panel.isMouseOver(event.x(), event.y()))) {
             continue;
          }
+         if (this.usesExclusivePanelPointer() && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) this.pointerOwner = panel;
          if (this.canDragPanel(panel) && panel.isMouseOverHeader(event.x(), event.y())
             && event.button() == 0
             && !panel.isDragging()) {
@@ -409,6 +429,7 @@ public class ClientScreen extends Screen implements ClientAccess {
             );
       }
 
+      this.pointerOwner = null;
       this.panelDragging = false;
       this.getPanels()
          .forEach(panel -> panel.setDragging(false));
@@ -453,6 +474,7 @@ public class ClientScreen extends Screen implements ClientAccess {
 
    @Override
    public void removed() {
+      this.pointerOwner = null;
       this.clearTooltipCache();
       SettingComponent<?> editor = this.focusedSetting();
       if (editor != null) {
@@ -557,6 +579,9 @@ public class ClientScreen extends Screen implements ClientAccess {
       hoverX /= scale;
       hoverY /= scale;
       this.tooltipText = "";
+      for (Panel panel : this.panels) {
+         if (this.isPanelVisible(panel)) panel.updateDragPosition(mouseX, mouseY);
+      }
       this.renderBackgroundOverlay(poseStack);
       if (uiModule.aeroSetting.getValue()) {
          this.renderAeroPanels(poseStack);
@@ -571,12 +596,6 @@ public class ClientScreen extends Screen implements ClientAccess {
             () -> {
                for (Panel blurPanel : this.getPanels()) {
                   if (!this.isPanelVisible(blurPanel)) continue;
-                  float expansion = blurPanel.getExpansionValue();
-                  float expandedContentHeight = (
-                        blurPanel.getHeight()
-                           - blurPanel.getHeaderHeight()
-                     )
-                     * expansion;
                   GuiDrawUtils.fillRect(
                      poseStack,
                      blurPanel.getX(),
@@ -584,8 +603,7 @@ public class ClientScreen extends Screen implements ClientAccess {
                      blurPanel.getX()
                         + blurPanel.getWidth(),
                      blurPanel.getY()
-                           + blurPanel.getHeaderHeight()
-                        + expandedContentHeight,
+                           + blurPanel.getVisibleHeight(),
                      -1
                   );
                }
@@ -602,10 +620,12 @@ public class ClientScreen extends Screen implements ClientAccess {
          }
       }
 
+      boolean exclusive = this.usesExclusivePanelPointer();
+      Panel hoverOwner = exclusive ? this.resolvePanelPointer(mouseX, mouseY) : null;
       for (Panel panel : this.panels) {
          if (!this.isPanelVisible(panel)) continue;
-         panel.updateDragPosition(mouseX, mouseY);
-         panel.render(poseStack, mouseX, mouseY);
+         boolean receivesPointer = !exclusive || panel == hoverOwner;
+         panel.render(poseStack, receivesPointer ? mouseX : -1, receivesPointer ? mouseY : -1);
       }
 
       this.prepareTooltip(mouseX,mouseY);
