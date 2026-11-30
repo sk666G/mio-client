@@ -42,4 +42,26 @@ class ColorSettingJsonTest {
       setting.fromJson(rgba);
       assertEquals(new Color(1, 2, 3, 4), setting.getValue());
    }
+
+   @Test
+   void serializesConfiguredColorAndModeWithoutRenderingOrRegistryBinding() {
+      Color original = new Color(138, 0, 0, 130);
+      for (boolean rainbow : new boolean[] {false, true}) {
+         for (boolean synced : new boolean[] {false, true}) {
+            ColorSetting setting = new ColorSetting("Color", original);
+            setting.setRainbow(rainbow);
+            setting.setSynced(synced);
+            JsonObject saved = setting.toJson().getAsJsonObject();
+            JsonArray rgba = new JsonArray();
+            for (int channel : new int[]{138, 0, 0, 130}) rgba.add(channel);
+            assertEquals(rgba, saved.get("rgba"));
+            assertEquals(rainbow, saved.get("rainbow").getAsBoolean());
+            assertEquals(synced, saved.get("sync").getAsBoolean());
+            ColorSetting restored = new ColorSetting("Color", Color.WHITE);
+            restored.fromJson(saved);
+            assertEquals(original, restored.getStoredColor());
+            assertEquals(saved, restored.toJson());
+         }
+      }
+   }
 }
