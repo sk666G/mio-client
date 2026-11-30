@@ -3,10 +3,98 @@ package dev.schizo.client.config;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.IOException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class ConfigurationSaveGateTest {
+   private static void await(CountDownLatch latch) {
+      try {
+         assertTrue(latch.await(5, TimeUnit.SECONDS), "timed out waiting for test latch");
+      } catch (InterruptedException interrupted) {
+         Thread.currentThread().interrupt();
+         throw new AssertionError(interrupted);
+      }
+   }
+
+   @Test
+   void reservationAndProtectionReadsDoNotWaitForActiveAsyncDiskWrite() throws Exception {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      long older = gate.reserveAsyncSave();
+      var started = new CountDownLatch(1);
+      var release = new CountDownLatch(1);
+      var workers = Executors.newFixedThreadPool(2);
+      var writes = new AtomicInteger();
+      try {
+         var oldWrite = workers.submit(() -> gate.runIfCurrent(older, () -> {
+            started.countDown();
+            await(release);
+            assertEquals(0, writes.getAndIncrement());
+         }));
+         await(started);
+         long newer = workers.submit(() -> {
+            assertFalse(gate.isSaveSuspended("modules.json"));
+            return gate.reserveAsyncSave();
+         }).get(2, TimeUnit.SECONDS);
+         assertNotEquals(ConfigurationSaveGate.NO_ASYNC_SAVE, newer);
+         var newWrite = workers.submit(() -> gate.runIfCurrent(newer, () -> {
+            assertEquals(1, writes.getAndIncrement());
+         }));
+         release.countDown();
+         oldWrite.get(5, TimeUnit.SECONDS);
+         newWrite.get(5, TimeUnit.SECONDS);
+         assertEquals(2, writes.get());
+      } finally {
+         release.countDown();
+         workers.shutdownNow();
+      }
+   }
+
+   @Test
+   void exclusiveLoadRejectsReservationsAcrossNestedLoadsAndRecoversAfterFailure() throws Exception {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      long stale = gate.reserveAsyncSave();
+      var workers = Executors.newSingleThreadExecutor();
+      var writes = new AtomicInteger();
+      try {
+         assertThrows(IllegalStateException.class, () -> gate.invalidatePendingAndRun(() -> {
+            assertEquals(ConfigurationSaveGate.NO_ASYNC_SAVE, gate.reserveAsyncSave());
+            try {
+               gate.loadAndProtectOnFailure("bad.json", () -> {
+                  throw new IOException("invalid");
+               });
+               fail("load should fail");
+            } catch (IOException expected) {
+               assertTrue(gate.isSaveSuspended("bad.json"));
+            }
+            try {
+               assertEquals(ConfigurationSaveGate.NO_ASYNC_SAVE,
+                  workers.submit(gate::reserveAsyncSave).get(2, TimeUnit.SECONDS));
+            } catch (Exception failure) {
+               throw new AssertionError(failure);
+            }
+            throw new IllegalStateException("outer load failed");
+         }));
+         gate.runIfCurrent(stale, () -> writes.addAndGet(100));
+         gate.runIfCurrent(gate.reserveAsyncSave(), writes::incrementAndGet);
+         assertEquals(1, writes.get());
+      } finally {
+         workers.shutdownNow();
+      }
+   }
+
+   @Test
+   void restoreRejectsReservationsUntilProtectionIsPublished() throws IOException {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      gate.restoreAndProtect("modules.json", () -> {
+         assertEquals(ConfigurationSaveGate.NO_ASYNC_SAVE, gate.reserveAsyncSave());
+      });
+      assertTrue(gate.isSaveSuspended("modules.json"));
+      assertNotEquals(ConfigurationSaveGate.NO_ASYNC_SAVE, gate.reserveAsyncSave());
+   }
+
    @Test
    void newerAsyncGenerationSupersedesOlderPendingWrite() {
       ConfigurationSaveGate gate = new ConfigurationSaveGate();
