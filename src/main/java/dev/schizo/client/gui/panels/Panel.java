@@ -129,6 +129,10 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          guiScale = clientScreen.getGuiScale();
       }
 
+      if (ClientAccess.schizoMinecraft.screen instanceof dev.schizo.client.gui.screens.ClickGuiScreen) {
+         double viewportHeight = GuiScaleUtils.getBaseScaledHeight() / (GuiScaleUtils.isAdvancedUiScaleLoaded() ? 1.0 : guiScale);
+         return PanelBounds.ensureHeaderVisible((int)viewportHeight - 51 - this.y, this.getHeaderHeight());
+      }
       int computedLimit = (int)((GuiScaleUtils.getBaseScaledHeight() - 50) / guiScale);
       return PanelBounds.ensureHeaderVisible(computedLimit, this.getHeaderHeight());
    }
@@ -187,9 +191,15 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    public void updateDragPosition(int mouseX, int mouseY) {
       if (this.dragging) {
          double guiScale = getDragScale();
-         this.placeWithinViewport(mouseX - this.dragOffsetX, mouseY - this.dragOffsetY,
-            ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth() / guiScale,
-            ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight() / guiScale);
+         double width = ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth() / guiScale;
+         double height = ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight() / guiScale;
+         if (ClientAccess.schizoMinecraft.screen instanceof dev.schizo.client.gui.screens.ClickGuiScreen) {
+            this.setX(PanelBounds.clampPosition(mouseX - this.dragOffsetX, width, this.getWidth()));
+            this.setY(PanelBounds.clampPosition(mouseY - this.dragOffsetY, Math.max(0, (int)height - 51), this.getHeaderHeight()));
+            this.updateLayout();
+         } else {
+            this.placeWithinViewport(mouseX - this.dragOffsetX, mouseY - this.dragOffsetY, width, height);
+         }
       }
    }
 
