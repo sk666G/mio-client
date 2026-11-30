@@ -1360,8 +1360,10 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       this.pruneSelection();
       switch(key) {
          case GLFW.GLFW_KEY_TAB -> this.moveToolbarFocus(KeyUtils.isShiftDown()?-1:1);
-         case GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_UP -> this.moveToolbarFocus(-1);
-         case GLFW.GLFW_KEY_RIGHT, GLFW.GLFW_KEY_DOWN -> this.moveToolbarFocus(1);
+         case GLFW.GLFW_KEY_LEFT -> this.moveToolbarFocus(-1);
+         case GLFW.GLFW_KEY_RIGHT -> this.moveToolbarFocus(1);
+         case GLFW.GLFW_KEY_UP -> this.moveToolbarRowFocus(-1);
+         case GLFW.GLFW_KEY_DOWN -> this.moveToolbarRowFocus(1);
          case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER, GLFW.GLFW_KEY_SPACE -> {
             this.runToolbarAction(this.keyboardToolbarAction);
             if(this.keyboardToolbarAction!=null && !this.toolbarEnabled(this.keyboardToolbarAction)) this.moveToolbarFocus(1);
@@ -1376,6 +1378,13 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       int next=HudToolbar.nextEnabled(current,direction,HudToolbar.ACTIONS.length,
          index -> this.toolbarEnabled(HudToolbar.ACTIONS[index]));
       this.keyboardToolbarAction=next<0?null:HudToolbar.ACTIONS[next];
+   }
+
+   private void moveToolbarRowFocus(int direction) {
+      int current = this.keyboardToolbarAction == null ? -1 : this.keyboardToolbarAction.ordinal();
+      int next = HudToolbar.nextEnabledRow(current, direction, HudToolbar.ACTIONS.length,
+         this.toolbarLayout().columns(), index -> this.toolbarEnabled(HudToolbar.ACTIONS[index]));
+      this.keyboardToolbarAction = next < 0 ? null : HudToolbar.ACTIONS[next];
    }
 
    private boolean toolbarEnabled(HudToolbar.Action action) {
@@ -1529,6 +1538,9 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          if (graphics.guiWidth() >= font.width(hint) + 16 && graphics.guiHeight() >= 20)
             graphics.drawString(font, hint, 8, graphics.guiHeight() - 12, 0xffb8b9c7, true);
          return;
+      }
+      if (this.keyboardToolbarAction != null && !this.toolbarEnabled(this.keyboardToolbarAction)) {
+         this.moveToolbarFocus(1);
       }
       StudioScreenTheme theme = StudioScreenTheme.current();
       graphics.fill(layout.x(), layout.y(), layout.x() + layout.width(), layout.y() + layout.height(), theme.panel());

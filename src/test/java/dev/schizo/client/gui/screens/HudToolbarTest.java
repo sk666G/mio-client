@@ -57,6 +57,19 @@ class HudToolbarTest {
       assertFalse(HudToolbar.Action.POSITION.enabled(2,true,true));
    }
 
+   @Test void verticalNavigationFollowsVisualRows() {
+      assertEquals(7, HudToolbar.nextEnabledRow(2,1,16,5,i->true));
+      assertEquals(2, HudToolbar.nextEnabledRow(7,-1,16,5,i->true));
+      assertEquals(15, HudToolbar.nextEnabledRow(12,1,16,5,i->true));
+      assertEquals(0, HudToolbar.nextEnabledRow(15,1,16,5,i->true));
+      assertEquals(6, HudToolbar.nextEnabledRow(2,1,16,5,i->i==2||i==6||i==8));
+      assertEquals(12, HudToolbar.nextEnabledRow(2,1,16,5,i->i==2||i==12));
+      assertEquals(2, HudToolbar.nextEnabledRow(2,1,16,5,i->i==2));
+      assertEquals(-1, HudToolbar.nextEnabledRow(2,1,16,5,i->false));
+      assertEquals(3, HudToolbar.nextEnabledRow(2,1,16,5,i->i==3));
+      assertEquals(-1, HudToolbar.nextEnabledRow(2,1,16,0,i->true));
+   }
+
    @Test void keyboardTraversalSkipsDisabledAndWraps() {
       java.util.function.IntPredicate allowed=i -> i==0 || i==4;
       assertEquals(0,HudToolbar.nextEnabled(-1,1,6,allowed));

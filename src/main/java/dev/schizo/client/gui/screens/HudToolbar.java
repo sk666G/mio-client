@@ -104,5 +104,31 @@ final class HudToolbar {
       return -1;
    }
 
+   /** Move by visual rows, keeping the column when possible and skipping disabled cells. */
+   static int nextEnabledRow(int current, int direction, int count, int columns,
+                             java.util.function.IntPredicate enabled) {
+      if (count <= 0 || columns <= 0) return -1;
+      if (current < 0 || current >= count) return nextEnabled(current, direction, count, enabled);
+      int rows = 1 + (count - 1) / columns;
+      int row = current / columns, column = current % columns;
+      int step = direction < 0 ? -1 : 1;
+      for (int visited = 1; visited < rows; visited++) {
+         int targetRow = Math.floorMod(row + step * visited, rows);
+         int start = targetRow * columns;
+         int length = Math.min(columns, count - start);
+         int best = -1, distance = Integer.MAX_VALUE;
+         for (int c = 0; c < length; c++) {
+            int candidate = start + c;
+            int offset = Math.abs(c - column);
+            if (offset < distance && enabled.test(candidate)) {
+               best = candidate;
+               distance = offset;
+            }
+         }
+         if (best >= 0) return best;
+      }
+      return enabled.test(current) ? current : nextEnabled(current, direction, count, enabled);
+   }
+
    private HudToolbar() {}
 }
