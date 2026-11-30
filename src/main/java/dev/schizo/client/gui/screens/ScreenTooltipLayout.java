@@ -18,6 +18,23 @@ final class ScreenTooltipLayout {
       return Math.max(0.0F, Math.min(preferredStart, maximumStart));
    }
 
+   /** Smooth movement may trail the pointer, but placement must respect its actual position. */
+   static float pointerStart(float pointer, float smoothed, float extent, float viewport,
+                             float forwardGap, float backwardGap) {
+      if (!Float.isFinite(extent) || !Float.isFinite(viewport) || extent <= 0F || viewport <= 0F) return 0F;
+      if (!Float.isFinite(pointer)) pointer = 0F;
+      pointer = Math.max(0F, Math.min(viewport, pointer));
+      if (!Float.isFinite(smoothed)) smoothed = pointer;
+      forwardGap = Float.isFinite(forwardGap) ? Math.max(0F, forwardGap) : 0F;
+      backwardGap = Float.isFinite(backwardGap) ? Math.max(0F, backwardGap) : 0F;
+      float after = viewport - pointer - forwardGap;
+      float before = pointer - backwardGap;
+      if (after >= extent || (before < extent && after >= before)) {
+         return clampStart(Math.max(pointer, smoothed) + forwardGap, extent, viewport);
+      }
+      return clampStart(Math.min(pointer, smoothed) - backwardGap - extent, extent, viewport);
+   }
+
    record Wrapped(List<String> lines, float width) {}
 
    /** Word-aware wrapping with code-point-safe hard breaks and bounded work. */

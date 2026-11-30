@@ -28,6 +28,30 @@ class ScreenTooltipLayoutTest {
    }
 
    @Test
+   void tooltipPlacementUsesActualPointerWhenAnimationLags() {
+      assertEquals(62F, ScreenTooltipLayout.pointerStart(50F, 10F, 80F, 200F, 12F, 8F));
+      assertEquals(0F, ScreenTooltipLayout.pointerStart(170F, 10F, 80F, 200F, 12F, 8F));
+      assertEquals(82F, ScreenTooltipLayout.pointerStart(170F, 190F, 80F, 200F, 12F, 8F));
+      assertEquals(120F, ScreenTooltipLayout.pointerStart(40F, 190F, 80F, 200F, 12F, 8F));
+      assertEquals(62F, ScreenTooltipLayout.pointerStart(50F, Float.NaN, 80F, 200F, 12F, 8F));
+   }
+
+   @Test
+   void tooltipPlacementUsesLargerSideWhenNeitherSideFits() {
+      assertEquals(30F, ScreenTooltipLayout.pointerStart(20F, 20F, 170F, 200F, 12F, 8F));
+      assertEquals(0F, ScreenTooltipLayout.pointerStart(180F, 180F, 240F, 200F, 12F, 8F));
+      assertEquals(0F, ScreenTooltipLayout.pointerStart(50F, 50F, 80F, 0F, 12F, 8F));
+      for (int pointer = 0; pointer <= 200; pointer++) {
+         for (int smooth : new int[]{0, 100, 200}) {
+            float left = ScreenTooltipLayout.pointerStart(pointer, smooth, 80F, 200F, 12F, 8F);
+            org.junit.jupiter.api.Assertions.assertTrue(left >= 0F && left + 80F <= 200F);
+            if (200F - pointer - 12F >= 80F) org.junit.jupiter.api.Assertions.assertTrue(left >= pointer + 12F);
+            else if (pointer - 8F >= 80F) org.junit.jupiter.api.Assertions.assertTrue(left + 80F <= pointer - 8F);
+         }
+      }
+   }
+
+   @Test
    void wrapsWordsAndPreservesExplicitParagraphs() {
       var layout=ScreenTooltipLayout.wrap("alpha beta\n\ngamma",5,8,String::length);
       assertEquals(java.util.List.of("alpha","beta","","gamma"),layout.lines());

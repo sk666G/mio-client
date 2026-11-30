@@ -686,12 +686,8 @@ public class ClientScreen extends Screen implements ClientAccess {
          float tooltipHeight = lineHeight * lines.size() + 2 * TOOLTIP_PAD;
          float viewportWidth = GuiScaleUtils.getScaledWidth();
          float viewportHeight = GuiScaleUtils.getScaledHeight();
-         float left = ScreenTooltipLayout.clampStart(
-            hoverX + 12 + tooltipWidth <= viewportWidth ? hoverX + 12 : hoverX - tooltipWidth - 8,
-            tooltipWidth, viewportWidth);
-         float top = ScreenTooltipLayout.clampStart(
-            hoverY + 10 + tooltipHeight <= viewportHeight ? hoverY + 10 : hoverY - tooltipHeight - 8,
-            tooltipHeight, viewportHeight);
+         float left = ScreenTooltipLayout.pointerStart(mouseX, hoverX, tooltipWidth, viewportWidth, 12F, 8F);
+         float top = ScreenTooltipLayout.pointerStart(mouseY, hoverY, tooltipHeight, viewportHeight, 10F, 8F);
          float right = left + tooltipWidth, bottom = top + tooltipHeight;
          Color accent = uiModule.colorSetting.getValue();
          poseStack.pushPose();
