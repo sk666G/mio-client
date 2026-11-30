@@ -66,6 +66,37 @@ final class HudLayoutHistory<T> {
       return before;
    }
 
+   /** Restore a canceled transaction, recovering its live state if restoration fails. */
+   void restoreCancellation(T target, T current, Consumer<T> restore) {
+      this.requireNotRestoring();
+      if (this.hasPendingEdit()) {
+         throw new IllegalStateException("Cancel the pending HUD edit before restoring its layout");
+      }
+      Objects.requireNonNull(target, "target");
+      Objects.requireNonNull(current, "current");
+      Objects.requireNonNull(restore, "restore");
+      this.scope = new Object();
+      this.restoring = true;
+      boolean rollbackFailed = false;
+      try {
+         try {
+            restore.accept(target);
+         } catch (RuntimeException failure) {
+            try {
+               restore.accept(current);
+            } catch (RuntimeException rollbackFailure) {
+               rollbackFailed = true;
+               if (failure != rollbackFailure) failure.addSuppressed(rollbackFailure);
+            }
+            throw failure;
+         }
+      } finally {
+         this.restoring = false;
+         // A doubly failed restore leaves geometry uncertain; retire incompatible snapshots.
+         if (rollbackFailed) this.clear();
+      }
+   }
+
    void record(T previousState) {
       this.requireNotRestoring();
       this.pushBounded(this.undoStates, Objects.requireNonNull(previousState, "previousState"));

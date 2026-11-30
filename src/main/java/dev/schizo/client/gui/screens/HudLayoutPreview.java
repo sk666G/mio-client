@@ -36,7 +36,10 @@ final class HudLayoutPreview<T> {
       return true;
    }
 
-   T cancel(T current) {
-      return this.claim(current) ? this.before : null;
+   boolean cancel(T current, java.util.function.Consumer<T> restore) {
+      Objects.requireNonNull(restore, "restore");
+      if (!this.claim(current)) return false;
+      this.history.restoreCancellation(this.before, current, restore);
+      return true;
    }
 }

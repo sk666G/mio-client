@@ -143,6 +143,56 @@ class HudLayoutHistoryTest {
    }
 
    @Test
+   void canceledGestureRestorationFailurePreservesHistoryAfterRecovery() {
+      var history = new HudLayoutHistory<String>(10);
+      history.record("original");
+      history.undo("edited", ignored -> {});
+      history.beginEdit("original");
+      var live = new java.util.concurrent.atomic.AtomicReference<>("drag");
+      var failure = new IllegalStateException("restore failed");
+      var before = history.cancelEdit();
+      assertSame(failure, assertThrows(IllegalStateException.class, () ->
+         history.restoreCancellation(before, live.get(), target -> {
+            live.set(target);
+            if (target.equals("original")) throw failure;
+         })));
+      assertEquals("drag", live.get());
+      assertFalse(history.hasPendingEdit());
+      assertTrue(history.canRedo());
+   }
+
+   @Test
+   void doubleCancellationFailureRetiresUncertainHistoryAndPreservesBothErrors() {
+      var history = new HudLayoutHistory<String>(10);
+      history.record("older");
+      var failure = new IllegalStateException("restore failed");
+      var rollback = new IllegalStateException("rollback failed");
+      assertSame(failure, assertThrows(IllegalStateException.class, () ->
+         history.restoreCancellation("original", "current", target -> {
+            throw target.equals("original") ? failure : rollback;
+         })));
+      assertArrayEquals(new Throwable[]{rollback}, failure.getSuppressed());
+      assertFalse(history.canUndo());
+      assertFalse(history.canRedo());
+      history.record("new");
+      assertTrue(history.canUndo());
+   }
+
+   @Test
+   void cancellationRejectsReentrantHistoryMutationAndRecovers() {
+      var history = new HudLayoutHistory<String>(10);
+      history.record("older");
+      var live = new java.util.concurrent.atomic.AtomicReference<>("current");
+      assertThrows(IllegalStateException.class, () ->
+         history.restoreCancellation("original", live.get(), target -> {
+            live.set(target);
+            if (target.equals("original")) history.clear();
+         }));
+      assertEquals("current", live.get());
+      assertTrue(history.canUndo());
+   }
+
+   @Test
    void rejectsAnInvalidCapacity() {
       assertThrows(IllegalArgumentException.class, () -> new HudLayoutHistory<>(0));
    }
