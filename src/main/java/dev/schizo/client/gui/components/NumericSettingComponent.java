@@ -39,6 +39,8 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
    private boolean cursorVisible = false;
    private LegacyTextDraft draft;
    private float editScroll;
+   private boolean selecting;
+   private double lastSelectionX = Double.NaN;
    private String inputError="";
 
    private String getBlinkingCursor() {
@@ -80,6 +82,19 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          this.inputError = "";
          this.resetBlink();
       }
+   }
+
+   private void moveCaret(double mouseX, boolean extend) {
+      if (this.draft == null || !Double.isFinite(mouseX)) return;
+      float left = this.panel.getX() + 5;
+      float width = Math.max(0, this.panel.getWidth() - 10);
+      float caret = TextEditorGeometry.width(this.draft.text(), this.draft.caret(), FontRenderer.INSTANCE::getWidth);
+      float total = TextEditorGeometry.width(this.draft.text(), this.draft.text().length(), FontRenderer.INSTANCE::getWidth);
+      this.editScroll = TextEditorGeometry.scroll(this.editScroll, caret, total, Math.max(0, width - 1));
+      int offset = TextEditorGeometry.caretAt(this.draft.text(), mouseX - left + this.editScroll,
+         FontRenderer.INSTANCE::getWidth);
+      this.draft.moveTo(offset, extend);
+      this.resetBlink();
    }
 
    @Override
@@ -313,12 +328,19 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          this.editing = false;
          return;
       }
-
+      if (!this.isMouseOver(mouseX, mouseY) || !this.parentCloseState.isOpen()) return;
       super.mouseClicked(mouseX, mouseY, button);
-      if (this.isMouseOver(mouseX, mouseY)
-         && button == 0
-         && this.parentCloseState
-            .isOpen()) {
+      if (this.editing && this.draft != null) {
+         if (button == 0) {
+            this.moveCaret(mouseX, modifier(GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_KEY_RIGHT_SHIFT));
+            this.selecting = true;
+            this.lastSelectionX = mouseX;
+         } else if (button == 1) {
+            this.commitEditedValue();
+         }
+         return;
+      }
+      if (button == 0) {
          if (this.editing) {
             this.commitEditedValue();
          } else {
@@ -327,27 +349,26 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          }
       }
 
-      if (this.isMouseOver(mouseX, mouseY)
-         && button == 1
-         && this.parentCloseState
-            .isOpen()) {
-         if (this.editing) this.commitEditedValue();
-         else this.beginEditing();
-      }
+      if (button == 1) this.beginEditing();
    }
 
    @Override
    public boolean isMouseOver(double mouseX, double mouseY) {
-      return super.isMouseOver(mouseX, mouseY)
-         || this.dragging;
+      return super.isMouseOver(mouseX, mouseY) || this.dragging || this.selecting;
    }
 
    @Override
    public void update(double mouseX, double mouseY) {
       if (this.isUnavailable()) {
          this.dragging = false;
+         this.selecting = false;
          this.sliderInitialized = false;
          return;
+      }
+      if (this.selecting && this.editing && this.draft != null && Double.isFinite(mouseX)
+         && !(mouseX == -1 && mouseY == -1) && mouseX != this.lastSelectionX) {
+         this.lastSelectionX = mouseX;
+         this.moveCaret(mouseX, true);
       }
 
       this.sliderY = this.panel
@@ -385,6 +406,8 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
    public void cancelInput() {
       super.cancelInput();
       this.dragging=false;
+      this.selecting=false;
+      this.lastSelectionX=Double.NaN;
       this.draft = null;
       this.editScroll = 0;
       this.inputError="";
@@ -392,11 +415,16 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
 
    @Override
    public void mouseReleased(double mouseX, double mouseY, int button) {
-      if (button == 0) {
-         boolean wasDragging = this.dragging;
-         this.dragging = false;
-         if (wasDragging && !this.isUnavailable() && this.parentCloseState.isOpen()) this.applyPointer(mouseX);
+      if (button != 0) return;
+      if (this.selecting) {
+         this.moveCaret(mouseX, true);
+         this.selecting = false;
+         this.lastSelectionX = Double.NaN;
+         return;
       }
+      boolean wasDragging = this.dragging;
+      this.dragging = false;
+      if (wasDragging && !this.isUnavailable() && this.parentCloseState.isOpen()) this.applyPointer(mouseX);
    }
 
    @Override public void textTyped(String text) {
