@@ -68,10 +68,14 @@ public final class HudLayoutPreviewScreen extends Screen {
 
    @Override
    public void render(GuiGraphics graphics, int x, int y, float partialTick) {
-      graphics.fill(0,0,width,geometry.stripBottom(),0xb0080c12);
+      int left=geometry.surfaceLeft(), right=geometry.surfaceRight(width);
+      StudioScreenTheme theme=StudioScreenTheme.current();
+      graphics.fill(left,0,right,geometry.stripBottom(),theme.panel());
+      graphics.fill(left,0,right,Math.min(2,geometry.stripBottom()),theme.accent());
       if(geometry.buttonY()>=font.lineHeight+8) {
          String message=geometry.compact()?"Resize to keep layout | Cancel to exit":status;
-         graphics.drawString(font,font.plainSubstrByWidth(message,Math.max(0,width-16)),8,8,0xffffffff);
+         String fitted=font.plainSubstrByWidth(message,Math.max(0,right-left-16));
+         graphics.drawString(font,fitted,left+(right-left-font.width(fitted))/2,8,0xffffffff);
       }
       super.render(graphics, x, y, partialTick);
    }
