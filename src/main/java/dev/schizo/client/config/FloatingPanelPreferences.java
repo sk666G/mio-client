@@ -30,7 +30,9 @@ public final class FloatingPanelPreferences implements JsonConfigurable {
       }
 
       private static int coordinate(double fraction, double span) {
-         return Double.isFinite(span) && span > 0 ? (int)Math.floor(Math.min(Integer.MAX_VALUE, fraction * span)) : 0;
+         if (!Double.isFinite(span) || span <= 0) return 0;
+         long limit = (long)Math.floor(Math.min(Integer.MAX_VALUE, span));
+         return (int)Math.clamp(Math.round(fraction * span), 0L, limit);
       }
    }
 
@@ -69,7 +71,7 @@ public final class FloatingPanelPreferences implements JsonConfigurable {
    @Override public synchronized void fromJson(JsonElement json) { this.positions = decode(json); }
 
    private static Map<String, Position> decode(JsonElement json) {
-      if (!(json instanceof JsonObject root) || number(root.get("version")) != 1
+      if (!(json instanceof JsonObject root) || !isVersionOne(root.get("version"))
          || !(root.get("panels") instanceof JsonObject panels) || panels.size() > MAX_PANELS)
          throw new IllegalArgumentException("Unsupported floating panel layout");
       var result = new LinkedHashMap<String, Position>();
@@ -79,6 +81,12 @@ public final class FloatingPanelPreferences implements JsonConfigurable {
          result.put(entry.getKey(), new Position(number(value.get("x")), number(value.get("y"))));
       }
       return Map.copyOf(result);
+   }
+
+   private static boolean isVersionOne(JsonElement value) {
+      if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return false;
+      try { return value.getAsBigDecimal().compareTo(java.math.BigDecimal.ONE) == 0; }
+      catch (NumberFormatException failure) { return false; }
    }
 
    private static double number(JsonElement value) {
