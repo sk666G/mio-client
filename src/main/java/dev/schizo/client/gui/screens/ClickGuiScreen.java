@@ -78,6 +78,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       return this.cachedSearchWindow;
    }
    private boolean positionsInitialized;
+   private boolean searchViewportActive;
    private Panel selectedPanel;
 
    private static final int[] GAME_PANEL_UNLOCK_SEQUENCE = {
@@ -308,6 +309,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       super.reset();
       this.setFocused(null);
       if (this.searchBox != null) this.searchBox.setFocused(false);
+      this.syncSearchViewport();
    }
 
    private void clearSearch() {
@@ -461,6 +463,12 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    }
 
    @Override
+   public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+      this.syncSearchViewport();
+      super.render(graphics, mouseX, mouseY, partialTick);
+   }
+
+   @Override
    public void renderContents(GuiGraphics graphics, PoseStack poseStack, int mouseX, int mouseY, float partialTick) {
       this.reconcileDiscreteKeys();
       this.openModuleComponents.removeIf((java.util.function.Predicate<ModuleComponent>)component -> !component.isOpen());
@@ -527,6 +535,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       this.setEditingSetting(null);
       this.clearKeyboardFocus();
       this.setInitialFocus(this.searchBox);
+      this.syncSearchViewport();
    }
 
    /** Utilities remain available by Ctrl+1 through Ctrl+6, not permanent chrome. */
@@ -546,7 +555,32 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    public double panelBottom() {
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
-      return Math.max(0, ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight() / scale - FLOATING_BOTTOM_MARGIN);
+      double idleBottom = Math.max(0, ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight() / scale - FLOATING_BOTTOM_MARGIN);
+      return this.isSearchVisible() ? Math.max(0, Math.min(idleBottom, this.bar().searchY() - 2)) : idleBottom;
+   }
+
+   /** Leave room for a scrollable category body while the temporary search strip is present. */
+   public double panelPositionBottom(Panel panel) {
+      double bottom = this.panelBottom();
+      if (this.isSearchVisible() && panel instanceof ModuleCategoryPanel) {
+         return Math.max(0, bottom - Math.max(24, panel.getHeaderHeight() + 1));
+      }
+      return bottom;
+   }
+
+   /** Reproject saved positions on visibility transitions without changing persistent layout or z-order. */
+   private void syncSearchViewport() {
+      boolean active = this.isSearchVisible();
+      if (!this.positionsInitialized || active == this.searchViewportActive) return;
+      this.searchViewportActive = active;
+      for (Panel panel : this.panels) {
+         if (!panel.isDragging()) {
+            var saved = dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.get(floatingId(panel));
+            double span = this.positionSpanY(panel);
+            panel.setY(saved == null ? ClickGuiLayout.clampCoordinate(PANEL_START_Y, span) : saved.restoreY(span));
+         }
+         panel.updateLayout();
+      }
    }
 
    @Override
@@ -567,6 +601,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    @Override
    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
       if (this.closing) return false;
+      this.syncSearchViewport();
       if (this.hasPanelPointerCapture()) return true;
       if (this.routeKeybindMouseCapture(event.button())) return true;
       this.clearKeyboardFocus();
@@ -612,6 +647,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+      this.syncSearchViewport();
       if (this.hasPanelPointerCapture()) return true;
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
       if (this.isSearchVisible() && this.bar().searchHit(mouseX / scale, mouseY / scale)) return true;
@@ -644,6 +680,8 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       super.resetPanelPositions();
       this.positionsInitialized = true;
       super.init();
+      this.searchBox = null;
+      this.normalizedSearchQuery = "";
       this.restoreFloatingPositions();
       this.cachedSearchWindow = null;
       this.cachedSearchFont = null;
@@ -668,6 +706,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
                String normalizedQuery = TextUtils.normalizeKeyboardLayout(searchText);
                this.normalizedSearchQuery = normalizedQuery;
                this.clearKeyboardFocus();
+               this.syncSearchViewport();
                for (Panel panel : this.panels) panel.resetScroll();
                if (!normalizedQuery.isEmpty()) {
                   Panel exactMatch = null;
@@ -726,6 +765,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       if (this.closing) {
          return true;
       }
+      this.syncSearchViewport();
       int key = event.key();
       if (this.discreteKeys.blocks(key)) return true;
       if (this.getKeybindCapture() != null) {
@@ -813,7 +853,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    }
 
    private double positionSpanY(Panel panel) {
-      return Math.max(0, this.panelBottom() - panel.getHeaderHeight());
+      return Math.max(0, this.panelPositionBottom(panel) - panel.getHeaderHeight());
    }
 
    private int defaultRowWidth() {
@@ -841,6 +881,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    }
 
    private void restoreFloatingPositions() {
+      this.searchViewportActive = this.isSearchVisible();
       // Every caller has just reset the canonical category order. Restore geometry
       // before applying saved z-order so unsaved defaults do not move on restart.
       int rowWidth = this.defaultRowWidth();

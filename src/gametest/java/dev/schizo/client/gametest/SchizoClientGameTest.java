@@ -328,6 +328,39 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                throw new IllegalStateException("Floating category selection or drag release failed");
             }
             if (studio.isSearchVisible()) throw new IllegalStateException("Idle GUI displays permanent search chrome");
+            // A saved bottom-edge category must move above temporary search without rewriting its layout.
+            var prefs = dev.schizo.client.config.FloatingPanelPreferences.GLOBAL;
+            var savedLayout = prefs.toJson().deepCopy();
+            var bottomPanel = studio.getPanels().stream()
+               .filter(p -> p instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel)
+               .map(p -> (dev.schizo.client.gui.panels.ModuleCategoryPanel)p).findFirst().orElseThrow();
+            try {
+               String id = bottomPanel.category.name();
+               prefs.put(id, new dev.schizo.client.config.FloatingPanelPreferences.Position(0.5, 1.0));
+               prefs.setCollapsed(id, false);
+               studio.reflowPanelPositions();
+               int idleY = bottomPanel.getY();
+               var bottomLayout = prefs.toJson().deepCopy();
+               studio.openSearch();
+               if (bottomPanel.getY() >= idleY || bottomPanel.getHeight() <= bottomPanel.getHeaderHeight()
+                  || bottomPanel.getY() + bottomPanel.getHeight() > studio.panelBottom()) {
+                  throw new IllegalStateException("Temporary search obscures the bottom-edge category");
+               }
+               if (!bottomLayout.equals(prefs.toJson())) {
+                  throw new IllegalStateException("Opening search rewrote saved floating layout");
+               }
+               studio.getSearchBox().setValue("Crosshair");
+               studio.setFocused(null);
+               studio.getSearchBox().setValue("");
+               if (studio.isSearchVisible() || bottomPanel.getY() != idleY || !bottomLayout.equals(prefs.toJson())) {
+                  throw new IllegalStateException("Closing search did not restore idle floating geometry");
+               }
+            } finally {
+               studio.setFocused(null);
+               studio.getSearchBox().setValue("");
+               prefs.fromJson(savedLayout);
+               studio.reflowPanelPositions();
+            }
             studio.openSearch();
             var searchClick = new MouseButtonEvent(studio.searchBarX() * scale,
                studio.searchBarY() * scale, new MouseButtonInfo(0, 0));

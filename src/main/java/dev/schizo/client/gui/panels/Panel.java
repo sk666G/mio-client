@@ -240,7 +240,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          double height = ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight() / guiScale;
          if (ClientAccess.schizoMinecraft.screen instanceof dev.schizo.client.gui.screens.ClickGuiScreen clickGui) {
             this.setX(PanelBounds.clampPosition(mouseX - this.dragOffsetX, width, this.getWidth()));
-            this.setY(PanelBounds.clampPosition(mouseY - this.dragOffsetY, clickGui.panelBottom(), this.getHeaderHeight()));
+            this.setY(PanelBounds.clampPosition(mouseY - this.dragOffsetY, clickGui.panelPositionBottom(this), this.getHeaderHeight()));
             this.updateLayout();
          } else {
             this.placeWithinViewport(mouseX - this.dragOffsetX, mouseY - this.dragOffsetY, width, height);
