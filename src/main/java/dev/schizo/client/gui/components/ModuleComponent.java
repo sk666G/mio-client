@@ -68,7 +68,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       this.yOffset = yOffset;
       int childY = this.yOffset
          + this.getBaseHeight();
-      if (this.requestedOpen) {
+      if (this.requestedOpen || this.animatedHeight > this.getBaseHeight()) {
          for (GuiElement child : this.children) {
             child.setYOffset(childY);
             childY += child.getHeight();
@@ -531,8 +531,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
 
       poseStack.pushPose();
       try {
-         if (this.animatedHeight > baseHeight
-            || this.requestedOpen) {
+         if (this.getHeight() > baseHeight) {
             GuiDrawUtils.flush();
             ScissorStack.pushIntersection(
                this.panel
@@ -547,8 +546,10 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
                (int)this.animatedHeight - baseHeight
             );
             try {
+               boolean bodyHover = this.acceptsBodyPress(mouseX, mouseY);
+               double childMouseX = bodyHover ? mouseX : -1, childMouseY = bodyHover ? mouseY : -1;
                for (GuiElement child : this.children) {
-                  child.render(poseStack, mouseX, mouseY);
+                  child.render(poseStack, childMouseX, childMouseY);
                   if (ClientContext.getClickGui().isKeyboardSettingFocused(this, child) && child instanceof AbstractComponent row) {
                      float left = this.panel.getX() + 3, top = this.panel.getY() + child.getYOffset() + 1;
                      GuiDrawUtils.flush();
@@ -613,10 +614,21 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
 
       if (this.isMouseOver(mouseX, mouseY) && button == 1) {
          this.toggleOpen();
+         return;
       }
 
-      this.children
-         .forEach(child -> child.mouseClicked(mouseX, mouseY, button));
+      if (this.acceptsBodyPress(mouseX, mouseY)) {
+         this.children.forEach(child -> child.mouseClicked(mouseX, mouseY, button));
+      }
+   }
+
+   private boolean acceptsBodyPress(double mouseX, double mouseY) {
+      int top = this.panel.getY() + this.yOffset + this.getBaseHeight();
+      int bodyHeight = Math.max(0, this.getHeight() - this.getBaseHeight());
+      return this.requestedOpen && this.panel.isExpanded()
+         && dev.schizo.client.gui.AnimatedRowClip.contains(mouseX, mouseY, this.panel.getX(),
+            Math.max(0, this.panel.getWidth() - 1), top, bodyHeight,
+            this.panel.getY() + this.panel.getHeaderHeight(), this.panel.getY() + this.panel.getVisibleHeight());
    }
 
    @Override
@@ -644,8 +656,8 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
             );
    }
 
-   @Override
-   public void update(double mouseX, double mouseY) {
+   /** Sample height before the category assigns row positions. */
+   public void prepareFrameHeight() {
       if (FontRenderer.INSTANCE
          .isFontLoading()) {
          this.heightAnimation
@@ -659,8 +671,16 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
             );
       }
 
-      this.animatedHeight = this.heightAnimation
-         .updateAndGet();
+      this.animatedHeight = this.heightAnimation.updateAndGet();
+   }
+
+   @Override
+   public void update(double mouseX, double mouseY) {
+      this.prepareFrameHeight();
+      this.updateFramePointer(mouseX, mouseY);
+   }
+
+   public void updateFramePointer(double mouseX, double mouseY) {
       this.copyShortcutHovered = super.isMouseOver(
          mouseX, mouseY
       );
