@@ -71,6 +71,49 @@ class ModuleConfigFieldTest {
       );
    }
 
+   @Test
+   void invalidBooleanStringsDoNotChangeExistingState() {
+      ConfigModule module = new ConfigModule();
+      module.flag.setValue(true);
+      module.setKeybind(Keybind.toggle(42, true));
+      module.enable();
+      try {
+         JsonObject settings = new JsonObject();
+         settings.addProperty("Flag", "garbage");
+         JsonObject root = new JsonObject();
+         root.add("settings", settings);
+         root.addProperty("drawn", "garbage");
+         root.addProperty("mouse", "garbage");
+         root.addProperty("enabled", "garbage");
+
+         module.fromJson(root);
+
+         assertTrue(module.flag.getValue());
+         assertTrue(module.isDrawn());
+         assertTrue(module.getKeybind().mouse());
+         assertTrue(module.isToggled());
+         assertEquals(List.of("Flag", "drawn", "mouse", "enabled"),
+            module.getLastConfigLoadIssues().stream()
+               .map(dev.schizo.client.config.ModuleConfigLoadReport.Issue::settingName).toList());
+      } finally {
+         if (module.isToggled()) module.disable();
+      }
+   }
+
+   @Test
+   void legacyBooleanStringsRemainReadable() {
+      ConfigModule module = new ConfigModule();
+      JsonObject settings = new JsonObject();
+      settings.addProperty("Flag", "TrUe");
+      JsonObject root = new JsonObject();
+      root.add("settings", settings);
+      root.addProperty("drawn", "FaLsE");
+      module.fromJson(root);
+      assertTrue(module.flag.getValue());
+      assertFalse(module.isDrawn());
+      assertTrue(module.getLastConfigLoadIssues().isEmpty());
+   }
+
    private static final class ConfigModule extends Module {
       private final BooleanSetting flag;
 

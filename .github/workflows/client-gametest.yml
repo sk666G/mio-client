@@ -2,7 +2,7 @@ name: Schizo client gametests
 
 on:
   push:
-    branches: [zio-rebuild-v7, 'lunyx/runtime-*', 'lunyx/final-*', lunyx/studio-final-gui-completion-v1]
+    branches: [zio-rebuild-v7, 'lunyx/runtime-*', 'lunyx/final-*', lunyx/studio-final-gui-completion-v1, codex/genesis-ii-client-completion]
   workflow_dispatch:
 
 permissions:
@@ -42,6 +42,8 @@ jobs:
         env:
           ORG_GRADLE_JAVA_INSTALLATIONS_PATHS: ${{ env.JAVA_HOME_21_X64 }}
           JAVA_TOOL_OPTIONS: -Dfabric.client.gametest.disableNetworkSynchronizer=true
+          SCHIZO_STABILITY_SMOKE: ${{ github.ref == 'refs/heads/codex/genesis-ii-client-completion' && '1' || '0' }}
+          SCHIZO_FONT_DIAGNOSTIC: ${{ github.ref == 'refs/heads/codex/genesis-ii-client-completion' && '1' || '0' }}
         shell: bash
         run: |
           set -euo pipefail

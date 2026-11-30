@@ -17,6 +17,8 @@ import dev.schizo.client.modules.Module;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Base64.Encoder;
@@ -57,7 +59,12 @@ public final class ModulePresetCodec {
          throw new IllegalArgumentException("Preset payload exceeds the supported size limit");
       }
 
-      String jsonText = new String(decoded, StandardCharsets.UTF_8);
+      String jsonText;
+      try {
+         jsonText = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(decoded)).toString();
+      } catch (CharacterCodingException malformed) {
+         throw new IllegalArgumentException("Preset payload contains invalid UTF-8", malformed);
+      }
       JsonElement parsedJson = JsonParser.parseString(jsonText);
       if (!parsedJson.isJsonObject()) {
          throw new IllegalArgumentException("Preset payload must contain a JSON object");

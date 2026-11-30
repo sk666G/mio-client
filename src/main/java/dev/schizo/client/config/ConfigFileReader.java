@@ -18,12 +18,16 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Objects;
 
-/** Reads a bounded UTF-8 configuration file without following a final-component symlink. */
+/** Reads bounded configuration files without following a final-component symlink. */
 public final class ConfigFileReader {
    private ConfigFileReader() {
    }
 
    public static String readUtf8(Path path, int maximumBytes) throws IOException {
+      return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(readBytes(path, maximumBytes))).toString();
+   }
+
+   public static byte[] readBytes(Path path, int maximumBytes) throws IOException {
       Objects.requireNonNull(path, "path");
       if (maximumBytes < 0 || maximumBytes == Integer.MAX_VALUE) {
          throw new IllegalArgumentException("Maximum config size must be between 0 and Integer.MAX_VALUE - 1");
@@ -41,6 +45,6 @@ public final class ConfigFileReader {
       if (bytes.length > maximumBytes) {
          throw new IOException("Configuration exceeds the supported size limit");
       }
-      return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+      return bytes;
    }
 }
