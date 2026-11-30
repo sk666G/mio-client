@@ -386,6 +386,19 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       this.expansionAnimation.setTarget(this.expanded ? 1.0F : 0.0F);
       float expansionValue = this.expansionAnimation
          .updateAndGet();
+      // Category heights are sampled before assigning any row positions.
+      // Other panel types retain their existing update/draw contract.
+      boolean coherentCategory = this instanceof ModuleCategoryPanel;
+      if (coherentCategory) {
+         if (this.expanded || expansionValue > 0) {
+            for (GuiElement child : this.children) {
+               if (child instanceof ModuleComponent module && this.isChildVisible(child)) {
+                  module.prepareFrameHeight();
+               }
+            }
+         }
+         this.updateLayout();
+      }
       this.recoverScrollOffset();
       this.scrollAnimation.setTarget((float)this.scrollOffset,
          dev.schizo.client.gui.UiMotionPolicy.durationMillis(140L, this.getUiModule().getAnimationSpeed()));
@@ -498,10 +511,14 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
                .forEach(
                   child -> {
                      if (this.isChildVisible(child)) {
-                        child.update(mouseX, mouseY);
+                        if (coherentCategory && child instanceof ModuleComponent module) {
+                           module.updateFramePointer(mouseX, mouseY);
+                        } else {
+                           child.update(mouseX, mouseY);
+                        }
                         int childYOffset = child.getYOffset();
-                        if (childYOffset < this.getHeaderHeight() + visibleContent
-                           && childYOffset + child.getHeight() > this.getHeaderHeight()) {
+                        if (dev.schizo.client.gui.AnimatedRowClip.intersects(childYOffset, child.getHeight(),
+                           this.getHeaderHeight(), this.getHeaderHeight() + visibleContent)) {
                            child.render(poseStack, mouseX, mouseY);
                         }
                      }
@@ -573,7 +590,8 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       } finally {
          poseStack.popPose();
       }
-      this.updateLayout();
+      // Keep the category's displayed row positions until the next layout pass.
+      if (!coherentCategory) this.updateLayout();
       GuiDrawUtils.flush();
    }
 
