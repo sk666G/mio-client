@@ -112,6 +112,18 @@ public final class RenderUtils implements ClientAccess {
       RenderSystem.getDevice().createCommandEncoder().clearColorTexture(target.getColorTexture(), clearColor);
    }
 
+   /** Preserve transparent RGB and far depth while reusing the command encoder. */
+   public static void clearColorAndDepth(RenderTarget target, Color color) {
+      int argb = ARGB.color(0, color.getRed(), color.getGreen(), color.getBlue());
+      var encoder = RenderSystem.getDevice().createCommandEncoder();
+      encoder.clearColorTexture(target.getColorTexture(), argb);
+      encoder.clearDepthTexture(target.getDepthTexture(), 1.0);
+   }
+
+   public static void clearColorAndDepth(RenderTarget target) {
+      clearColorAndDepth(target, Color.WHITE);
+   }
+
    public static void clearColor(RenderTarget target) {
       clearColor(target, Color.white);
    }
