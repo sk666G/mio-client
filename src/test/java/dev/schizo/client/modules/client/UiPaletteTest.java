@@ -37,4 +37,16 @@ class UiPaletteTest {
       assertEquals(new Color(18, 18, 20, 240), palette.background());
       assertEquals(new Color(29, 29, 32, 235), palette.button());
    }
+   @Test
+   void mioPalettePreservesAllEightSuppliedRgbaValues() {
+      UiPalette palette = UIModule.PaletteChoice.MIO.getPalette();
+      assertEquals(new Color(138, 0, 0, 130), palette.accent());
+      assertEquals(new Color(12, 12, 12, 180), palette.background());
+      assertEquals(new Color(255, 0, 0, 255), palette.button());
+      assertEquals(new Color(93, 0, 0, 90), palette.enabled());
+      assertEquals(new Color(0, 0, 0, 122), palette.tint());
+      assertEquals(new Color(128, 0, 0, 87), palette.gradient());
+      assertEquals(new Color(159, 0, 0, 255), UIModule.MIO_TEXT);
+      assertEquals(new Color(126, 0, 0, 255), UIModule.MIO_ENABLED_TEXT);
+   }
 }
