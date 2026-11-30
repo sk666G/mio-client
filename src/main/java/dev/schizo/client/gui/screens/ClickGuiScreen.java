@@ -54,6 +54,30 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    private static final String[] SHORT_TOOL_LABELS = {"HUD", "Perf", "Rules", "Health", "Theme", "Quick"};
    private static final Color BAR_EDGE = new Color(65, 65, 69, 220);
    private static final Color BAR_MUTED = new Color(170, 170, 174);
+   private static final Color BAR_SURFACE = new Color(24, 24, 27, 245);
+   private static final Color TOOL_SURFACE = new Color(29, 29, 32, 235);
+   private final dev.schizo.client.utils.FloatAnimation searchFocus = new dev.schizo.client.utils.FloatAnimation();
+   private final dev.schizo.client.utils.FloatAnimation[] toolHover = java.util.stream.IntStream.range(0, FloatingGuiBar.TOOL_COUNT)
+      .mapToObj(i -> new dev.schizo.client.utils.FloatAnimation()).toArray(dev.schizo.client.utils.FloatAnimation[]::new);
+   private String cachedSearchText;
+   private Object cachedSearchFont;
+   private int cachedSearchCaret;
+   private float cachedSearchWidth;
+   private ClickGuiSearchText.Window cachedSearchWindow;
+   private static final java.util.function.Function<Float, Float> BAR_EASING = t -> t * t * (3 - 2 * t);
+
+   private ClickGuiSearchText.Window searchWindow(String query, int caret, float width, FontRenderer font) {
+      Object identity = font.measurementIdentity();
+      if (this.cachedSearchWindow == null || !query.equals(this.cachedSearchText) || caret != this.cachedSearchCaret
+         || width != this.cachedSearchWidth || identity != this.cachedSearchFont) {
+         this.cachedSearchWindow = ClickGuiSearchText.window(query, caret, width, font::getWidth);
+         this.cachedSearchText = query;
+         this.cachedSearchCaret = caret;
+         this.cachedSearchWidth = width;
+         this.cachedSearchFont = identity;
+      }
+      return this.cachedSearchWindow;
+   }
    private boolean positionsInitialized;
    private Panel selectedPanel;
 
@@ -327,9 +351,13 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       if (this.searchBox == null) return;
       FontRenderer font = FontRenderer.INSTANCE;
       Color accent = UIModule.INSTANCE.colorSetting.getValue();
-      GuiDrawUtils.fillRect(poseStack, l.x(), l.searchY(), l.right(), l.searchY() + 22, new Color(26, 27, 34, 255));
-      GuiDrawUtils.drawRectOutline(poseStack, l.x(), l.searchY(), l.right() - 1, l.searchY() + 21,
-         this.searchBox.isFocused() ? ColorUtils.withAlpha(accent, 150) : BAR_EDGE);
+      long duration = Math.max(1L, Math.round(140.0F / UIModule.INSTANCE.getAnimationSpeed()));
+      this.searchFocus.setTarget(this.searchBox.isFocused(), duration);
+      float focus = this.searchFocus.getValue(BAR_EASING);
+      GuiDrawUtils.fillRect(poseStack, l.x(), l.searchY(), l.right(), l.searchY() + 22, BAR_SURFACE);
+      GuiDrawUtils.drawRectOutline(poseStack, l.x(), l.searchY(), l.right() - 1, l.searchY() + 21, BAR_EDGE);
+      if (focus > 0) GuiDrawUtils.drawRectOutline(poseStack, l.x(), l.searchY(), l.right() - 1, l.searchY() + 21,
+         ColorUtils.withAlpha(accent, Math.round(180 * focus)));
       GuiDrawUtils.flush();
       String query = this.searchBox.getValue();
       float x = l.x() + 8;
@@ -337,24 +365,22 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       float available = Math.max(1, l.width() - 32);
       ClickGuiSearchText.Selection selection = ClickGuiSearchText.selection(query.length(), this.searchBox.getCursorPosition(),
          ((EditBoxSelectionAccessor)this.searchBox).schizo$getSelectionAnchor());
-      int start = 0;
-      int caret = selection.caret();
-      while (start < caret && font.getWidth(query.substring(start, caret)) > available - 5) start++;
-      int end = query.length();
-      while (end > start && font.getWidth(query.substring(start, end)) > available - 5) end--;
+      int caret = ClickGuiSearchText.boundary(query, selection.caret());
+      var visible = this.searchWindow(query, caret, available - 5, font);
+      int start = visible.start(), end = visible.end();
       if (query.isEmpty() && !this.searchBox.isFocused()) {
          String hint = "Search modules & settings  [Ctrl+F]";
          if (font.getWidth(hint) > available) hint = "Search  [Ctrl+F]";
          font.drawWithoutShadow(poseStack, hint, x, y, BAR_MUTED);
       } else {
          if (this.searchBox.isFocused() && selection.start() != selection.end()) {
-            int left = Math.max(start, Math.min(end, selection.start()));
-            int right = Math.max(start, Math.min(end, selection.end()));
+            int left = Math.max(start, Math.min(end, ClickGuiSearchText.boundary(query, selection.start())));
+            int right = Math.max(start, Math.min(end, ClickGuiSearchText.boundary(query, selection.end())));
             GuiDrawUtils.fillRect(poseStack, x + font.getWidth(query.substring(start, left)), y - 1,
                x + font.getWidth(query.substring(start, right)), y + font.getHeight() + 1, ColorUtils.withAlpha(accent, 100));
             GuiDrawUtils.flush();
          }
-         String visibleQuery = query.substring(start, end);
+         String visibleQuery = visible.text();
          font.drawWithoutShadow(poseStack, visibleQuery, x, y, Color.WHITE);
          if (this.searchBox.isFocused() && end == query.length() && caret == query.length()
             && !this.searchCompletion.isEmpty()
@@ -369,15 +395,25 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       if (!query.isEmpty()) {
          font.drawWithoutShadow(poseStack, "X", l.right() - 20, y, BAR_MUTED);
       }
-      int hoveredTool = l.toolIndex(mouseX, mouseY);
+      boolean freePointer = !this.hasPanelPointerCapture();
+      int hoveredTool = freePointer ? l.toolIndex(mouseX, mouseY) : -1;
+      if (hoveredTool >= 0) ClientScreen.cursor = dev.schizo.client.gui.CursorType.POINTER;
+      else if (freePointer && l.searchHit(mouseX, mouseY)) ClientScreen.cursor =
+         !query.isEmpty() && mouseX >= l.right() - 28 ? dev.schizo.client.gui.CursorType.POINTER : dev.schizo.client.gui.CursorType.INPUT;
       for (int i = 0; i < TOOL_LABELS.length; i++) {
          int tx = l.toolX(i);
-         boolean hover = hoveredTool == i;
-         GuiDrawUtils.fillRect(poseStack, tx, l.toolsY(), tx + l.toolWidth(), l.toolsY() + 21,
-            hover ? ColorUtils.withAlpha(accent, 52) : new Color(33, 34, 42, 230));
-         GuiDrawUtils.fillRect(poseStack, tx, l.toolsY() + 20, tx + l.toolWidth(), l.toolsY() + 21,
-            hover ? accent : BAR_EDGE);
-         GuiDrawUtils.flush();
+         this.toolHover[i].setTarget(hoveredTool == i, duration);
+         float hover = this.toolHover[i].getValue(BAR_EASING);
+         GuiDrawUtils.fillRect(poseStack, tx, l.toolsY(), tx + l.toolWidth(), l.toolsY() + 21, TOOL_SURFACE);
+         if (hover > 0) GuiDrawUtils.fillRect(poseStack, tx, l.toolsY(), tx + l.toolWidth(), l.toolsY() + 21,
+            ColorUtils.withAlpha(accent, Math.round(52 * hover)));
+         GuiDrawUtils.fillRect(poseStack, tx, l.toolsY() + 20, tx + l.toolWidth(), l.toolsY() + 21, BAR_EDGE);
+         if (hover > 0) GuiDrawUtils.fillRect(poseStack, tx, l.toolsY() + 20, tx + l.toolWidth(), l.toolsY() + 21,
+            ColorUtils.withAlpha(accent, Math.round(accent.getAlpha() * hover)));
+      }
+      GuiDrawUtils.flush();
+      for (int i = 0; i < TOOL_LABELS.length; i++) {
+         int tx = l.toolX(i);
          String label = font.getWidth(TOOL_LABELS[i]) + 6 <= l.toolWidth() ? TOOL_LABELS[i] : SHORT_TOOL_LABELS[i];
          if (font.getWidth(label) > l.toolWidth() - 2) label = label.substring(0, 1);
          font.drawWithoutShadow(poseStack, label, tx + (l.toolWidth() - font.getWidth(label)) / 2,
@@ -416,7 +452,15 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
             } else if (l.searchHit(x, y)) {
                this.setEditingSetting(null);
                if (x >= l.right() - 28 && !this.searchBox.getValue().isEmpty()) this.clearSearch();
-               else this.setInitialFocus(this.searchBox);
+               else {
+                  this.setInitialFocus(this.searchBox);
+                  String query = this.searchBox.getValue();
+                  FontRenderer font = FontRenderer.INSTANCE;
+                  var visible = this.searchWindow(query, this.searchBox.getCursorPosition(), Math.max(1, l.width() - 32) - 5, font);
+                  this.searchBox.moveCursorTo(ClickGuiSearchText.caretAt(visible, query, x - l.x() - 8, font::getWidth), false);
+                  this.searchCursorVisible = true;
+                  this.searchCursorTimer.reset();
+               }
             }
          }
          return true;
@@ -476,6 +520,10 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       this.positionsInitialized = true;
       super.init();
       this.restoreFloatingPositions();
+      this.cachedSearchWindow = null;
+      this.cachedSearchFont = null;
+      this.searchFocus.setValue(0);
+      for (var animation : this.toolHover) animation.setValue(0);
       this.searchCompletion = "";
       this.normalizedSearchQuery = "";
       this.searchBox = new EditBox(
