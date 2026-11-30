@@ -18,6 +18,22 @@ public final class ClientEmblem {
       return (MASK[y * (WIDTH / 8) + x / 8] & (128 >>> (x % 8))) != 0;
    }
 
+   /** The same silhouette for custom HUD and menu rendering. */
+   public static void draw(com.mojang.blaze3d.vertex.PoseStack poses, float left, float top, int height, int color) {
+      if (height <= 0) return;
+      int width = widthForHeight(height);
+      for (int y = 0; y < height; y++) {
+         int sy = Math.min(HEIGHT - 1, (int)((y + 0.5) * HEIGHT / height));
+         for (int x = 0; x < width;) {
+            int sx = Math.min(WIDTH - 1, (int)((x + 0.5) * WIDTH / width));
+            if (!ink(sx, sy)) { x++; continue; }
+            int start = x++;
+            while (x < width && ink(Math.min(WIDTH - 1, (int)((x + 0.5) * WIDTH / width)), sy)) x++;
+            GuiDrawUtils.fillRect(poses, left + start, top + y, left + x, top + y + 1, color);
+         }
+      }
+   }
+
    public static void draw(GuiGraphics graphics, int left, int top, int height, int color) {
       if (height <= 0) return;
       int width = Math.max(1, Math.round(height * WIDTH / (float)HEIGHT));
