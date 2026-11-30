@@ -140,18 +140,8 @@ public class ClientScreen extends Screen implements ClientAccess {
       if (UiMotionPolicy.isReducedMotion()) {
          return this.closing ? 0.0F : 1.0F;
       }
-      float opacity = (float)(System.nanoTime() - this.transitionStartedNanos)
-         / TRANSITION_DURATION_NANOS;
-      if (this.closing) {
-         opacity = 1.0F
-            - opacity;
-      }
-
-      return Mth.clamp(
-         opacity,
-         0.0F,
-         1.0F
-      );
+      return ScreenTransitionTiming.opacity(System.nanoTime(), this.transitionStartedNanos,
+         TRANSITION_DURATION_NANOS, this.closing);
    }
 
    public void setPanelDragging(boolean dragging) {
@@ -260,22 +250,20 @@ public class ClientScreen extends Screen implements ClientAccess {
          if (this.windowWasFocused && !focused) this.cancelTransientInput();
          this.windowWasFocused = focused;
       }
-      if (this.closing
-         && (UiMotionPolicy.isReducedMotion()
-            || System.nanoTime() - this.transitionStartedNanos >= TRANSITION_DURATION_NANOS)) {
+      if (this.closing && ClientAccess.schizoMinecraft.screen == this
+         && ScreenTransitionTiming.complete(System.nanoTime(), this.transitionStartedNanos,
+            TRANSITION_DURATION_NANOS, UiMotionPolicy.isReducedMotion())) {
          for (Panel panel : this.panels) {
             panel.setDragging(false);
          }
 
-         if (this.parentScreen != null) {
-            ClientAccess.schizoMinecraft.setScreen(
-               this.parentScreen
-            );
+         Screen destination = this.parentScreen;
+         this.setParentScreen(null);
+         if (destination != null && destination != this) {
+            ClientAccess.schizoMinecraft.setScreen(destination);
          } else {
             this.onClose();
          }
-
-         this.setParentScreen(null);
       }
    }
 
@@ -751,6 +739,7 @@ public class ClientScreen extends Screen implements ClientAccess {
    }
 
    public void open() {
+      if (ClientAccess.schizoMinecraft.screen == this) return;
       if (ClientAccess.schizoMinecraft.screen instanceof ClientScreen previousScreen) {
          this.setParentScreen(
             previousScreen.parentScreen
@@ -767,18 +756,17 @@ public class ClientScreen extends Screen implements ClientAccess {
    }
 
    public void closeWithTransition() {
-      if (!this.closing) {
-         this.cancelTransientInput();
-         this.transitionStartedNanos = System.nanoTime();
-         if (!(this.parentScreen instanceof ClickGuiScreen) && UIModule.INSTANCE.isToggled()) {
-            UIModule.INSTANCE
-               .toggle();
-         }
-      } else {
-         this.onClose();
-      }
-
+      if (this.closing || ClientAccess.schizoMinecraft.screen != this) return;
+      long now = System.nanoTime();
+      float opacity = UiMotionPolicy.isReducedMotion() ? 1F :
+         ScreenTransitionTiming.opacity(now, this.transitionStartedNanos, TRANSITION_DURATION_NANOS, false);
+      this.transitionStartedNanos = ScreenTransitionTiming.closingStart(now, TRANSITION_DURATION_NANOS, opacity);
+      // Publish before callbacks: disabling UIModule can re-enter this method.
       this.closing = true;
+      this.cancelTransientInput();
+      if (!(this.parentScreen instanceof ClickGuiScreen) && UIModule.INSTANCE.isToggled()) {
+         UIModule.INSTANCE.toggle();
+      }
    }
 
    public void resetPanelPositions() {

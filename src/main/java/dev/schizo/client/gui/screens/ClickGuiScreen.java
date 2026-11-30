@@ -883,6 +883,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public void closeWithTransition() {
+      if (this.closing || ClientAccess.schizoMinecraft.screen != this) return;
       this.clearKeyboardFocus();
       super.closeWithTransition();
       ClientContext.configurationManager.saveAsyncSnapshot();
