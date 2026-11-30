@@ -91,6 +91,8 @@ public class BlurModule extends Module {
       if (isBlurExcluded(currentScreen)) {
          return;
       }
+      float radius = this.getRadius() * this.openingAnimation.getValue();
+      if (!dev.schizo.client.render.BlurWorkPolicy.hasEffectiveRadius(radius)) return;
       (RenderUtils.getEntityBuffers()).endBatch();
       Runnable drawFullscreenMask = () -> {
          RenderUtils renderer = RenderUtils.INSTANCE;
@@ -102,12 +104,7 @@ public class BlurModule extends Module {
          );
       };
 
-      float radius = this.getRadius();
-      FloatAnimation animationCapture = this.openingAnimation;
-
-      MaskShaderRenderer.renderBlur(
-         drawFullscreenMask, radius * animationCapture.getValue()
-      );
+      MaskShaderRenderer.renderBlur(drawFullscreenMask, radius);
    }
 
 }
