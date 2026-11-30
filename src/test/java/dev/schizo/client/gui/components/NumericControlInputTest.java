@@ -22,6 +22,26 @@ class NumericControlInputTest {
       assertEquals(-0.5,NumericControlInput.slider(25,0,100,-1,1,false),1e-9);
    }
 
+   @Test void narrowFractionalRangesKeepUsableIntermediateValues() {
+      assertEquals(0.01, NumericControlInput.slider(0, 0, 100, 0.01, 0.09, false), 0);
+      assertEquals(0.03, NumericControlInput.slider(25, 0, 100, 0.01, 0.09, false), 1e-12);
+      assertEquals(0.05, NumericControlInput.slider(50, 0, 100, 0.01, 0.09, false), 1e-12);
+      assertEquals(0.07, NumericControlInput.slider(75, 0, 100, 0.01, 0.09, false), 1e-12);
+      assertEquals(0.09, NumericControlInput.slider(100, 0, 100, 0.01, 0.09, false), 0);
+      assertEquals(-0.005, NumericControlInput.slider(50, 0, 100, -0.009, -0.001, false), 1e-12);
+      assertEquals(5.005, NumericControlInput.slider(50, 0, 100, 5.001, 5.009, false), 1e-12);
+      assertEquals(5e-310, NumericControlInput.slider(50, 0, 100, 0, 1e-309, false), 1e-320);
+   }
+
+   @Test void narrowSliderIsMonotonicAndBounded() {
+      double previous = -0.025;
+      for (int i = 0; i <= 100; i++) {
+         double value = NumericControlInput.slider(i, 0, 100, -0.025, 0.045, false);
+         assertTrue(value >= previous && value >= -0.025 && value <= 0.045);
+         previous = value;
+      }
+   }
+
    @Test void rejectsInvalidTextAndNonFiniteOrDegenerateGeometry() {
       assertNull(NumericControlInput.parse("1.5",0,10,true));
       assertNull(NumericControlInput.parse("NaN",0,10,false));

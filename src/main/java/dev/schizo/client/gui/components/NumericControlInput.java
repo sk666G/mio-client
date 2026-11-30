@@ -23,7 +23,16 @@ final class NumericControlInput {
          if(lower>upper) return Double.NaN;
          return Math.max(lower,Math.min(upper,Math.floor(value+0.5D)));
       }
-      if(fraction>0&&fraction<1&&Math.abs(value)<=Long.MAX_VALUE/10D) value=Math.round(value*10D)/10D;
+      if (fraction > 0 && fraction < 1) {
+         // Keep familiar tenths for ordinary ranges; smaller ranges need a finer step.
+         double range = max - min;
+         double factor = range >= 1D ? 10D : Math.pow(10D, 1D - Math.floor(Math.log10(range)));
+         double scaled = value * factor;
+         // If scaling overflows or would saturate Math.round, retain the interpolated value.
+         if (Double.isFinite(factor) && Double.isFinite(scaled) && Math.abs(scaled) < (double)Long.MAX_VALUE) {
+            value = Math.round(scaled) / factor;
+         }
+      }
       return Math.max(min,Math.min(max,value));
    }
 
