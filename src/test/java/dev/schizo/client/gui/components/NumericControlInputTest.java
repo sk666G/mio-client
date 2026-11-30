@@ -33,4 +33,19 @@ class NumericControlInputTest {
       assertTrue(Double.isNaN(NumericControlInput.slider(Double.NaN,0,20,0,10,false)));
       assertTrue(Double.isNaN(NumericControlInput.slider(0,0,20,1,1,false)));
    }
+
+   @Test void sliderPressAndReleaseClampToTrackEndpoints() {
+      assertEquals(0.0, NumericControlInput.slider(6, 6, 88, 0, 10, false));
+      assertEquals(5.0, NumericControlInput.slider(50, 6, 88, 0, 10, false));
+      assertEquals(10.0, NumericControlInput.slider(94, 6, 88, 0, 10, false));
+      assertEquals(10.0, NumericControlInput.slider(150, 6, 88, 0, 10, false));
+   }
+
+   @Test void comparesAgainstActualStoragePrecision() {
+      assertFalse(NumericControlInput.changesValue(0.1, 0.1F));
+      assertTrue(NumericControlInput.changesValue(0.2, 0.1F));
+      assertFalse(NumericControlInput.changesValue(2.0, 2));
+      assertTrue(NumericControlInput.changesValue(3.0, 2));
+      assertFalse(NumericControlInput.changesValue(Double.NaN, 2.0));
+   }
 }
