@@ -391,9 +391,9 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       if (action == KeyboardSettingControl.Action.SECONDARY) return false;
       double min = this.setting.getMinimumValue().doubleValue(), max = this.setting.getMaximumValue().doubleValue();
       double value = this.setting.getValue().doubleValue();
-      double step = this.setting.getValue() instanceof Integer ? 1 : (max - min) / 100;
-      if (!Double.isFinite(step) || step <= 0 || !Double.isFinite(value)) return false;
-      double next = Math.max(min, Math.min(max, value + (action == KeyboardSettingControl.Action.INCREASE ? step : -step)));
+      double next = NumericControlInput.keyboardStep(value, min, max, this.setting.getValue() instanceof Integer,
+         action == KeyboardSettingControl.Action.INCREASE);
+      if (!Double.isFinite(next)) return false;
       if (NumericControlInput.changesValue(next, this.setting.getValue())) this.numberSetting.setNumber(next);
       return true;
    }
