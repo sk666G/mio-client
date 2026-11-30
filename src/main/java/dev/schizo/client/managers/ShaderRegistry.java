@@ -41,6 +41,7 @@ public final class ShaderRegistry implements ClientAccess {
    private static FeatureRenderDispatcher featureDispatcher;
    private static ColorOutlineBufferSource bufferSource;
    private final Object2ObjectOpenHashMap<String, ShaderPass> passes = new Object2ObjectOpenHashMap<>();
+   private final Object2ObjectOpenHashMap<String, DeferredResource<ShaderPass>> deferredPasses = new Object2ObjectOpenHashMap<>();
    public boolean renderingIntoTarget;
    public boolean renderingHands;
 
@@ -102,7 +103,11 @@ public final class ShaderRegistry implements ClientAccess {
 
       this.register("bloom_mask", new BloomMaskPipeline());
 
-      this.register("glowy", new GlowyShaderPipeline());
+      // Glow owns two additional half-resolution targets. Allocate them only on first use.
+      this.deferredPasses.put("glowy", new DeferredResource<>(() -> {
+         com.mojang.blaze3d.systems.RenderSystem.assertOnRenderThread();
+         return new GlowyShaderPipeline();
+      }));
    }
 
    static {
@@ -110,7 +115,15 @@ public final class ShaderRegistry implements ClientAccess {
    }
 
    public ShaderPass getPass(String id) {
-      return this.passes.get(id);
+      ShaderPass pass = this.passes.get(id);
+      if (pass != null) return pass;
+      DeferredResource<ShaderPass> deferred = this.deferredPasses.get(id);
+      if (deferred == null) return null;
+      com.mojang.blaze3d.systems.RenderSystem.assertOnRenderThread();
+      pass = deferred.get();
+      this.register(id, pass);
+      this.deferredPasses.remove(id);
+      return pass;
    }
 
    public void reloadAll() {
