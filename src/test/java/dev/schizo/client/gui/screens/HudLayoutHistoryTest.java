@@ -218,6 +218,39 @@ class HudLayoutHistoryTest {
    }
 
    @Test
+   void failedCancellationKeepsOriginalSnapshotAndRedoUntilRetrySucceeds() {
+      var history = new HudLayoutHistory<String>(10);
+      history.record("original");
+      history.undo("edited", ignored -> {});
+      history.beginEdit("original");
+      var live = new java.util.concurrent.atomic.AtomicReference<>("dragged");
+      var failure = new IllegalStateException("restore failed");
+      assertSame(failure, assertThrows(IllegalStateException.class, () -> history.cancelEdit(target -> {
+         live.set("partially restored");
+         throw failure;
+      })));
+      assertTrue(history.hasPendingEdit());
+      assertTrue(history.canRedo());
+      assertFalse(history.canUndo());
+      assertThrows(IllegalStateException.class, history::beginDraft);
+      history.cancelEdit(live::set);
+      assertEquals("original", live.get());
+      assertFalse(history.hasPendingEdit());
+      assertEquals("edited", history.redo(live.get(), live::set));
+   }
+
+   @Test
+   void cancellationRejectsReentrantHistoryChangesAndCanBeRetried() {
+      var history = new HudLayoutHistory<String>(10);
+      history.beginEdit("original");
+      assertThrows(IllegalStateException.class, () -> history.cancelEdit(target -> history.clear()));
+      assertTrue(history.hasPendingEdit());
+      history.cancelEdit(target -> assertEquals("original", target));
+      assertFalse(history.hasPendingEdit());
+      history.cancelEdit(target -> fail("No pending snapshot to restore"));
+   }
+
+   @Test
    void rejectsAnInvalidCapacity() {
       assertThrows(IllegalArgumentException.class, () -> new HudLayoutHistory<>(0));
    }

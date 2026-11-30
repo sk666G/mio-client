@@ -265,7 +265,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          this.restoreLayout(new LayoutSnapshot(List.copyOf(restoredStates)));
       } catch (RuntimeException failure) {
          try { this.restoreLayout(current); }
-         catch (RuntimeException rollback) { failure.addSuppressed(rollback); }
+         catch (RuntimeException rollback) { if (failure != rollback) failure.addSuppressed(rollback); }
          if (recordHistory) this.layoutHistory.cancelEdit();
          throw failure;
       }
@@ -362,10 +362,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
 
    /** Cancels the in-progress gesture and restores its starting layout. */
    public void cancelLayoutEdit() {
-      LayoutSnapshot previous = this.layoutHistory.cancelEdit();
-      if (previous != null) {
-         this.restoreLayout(previous);
-      }
+      this.layoutHistory.cancelEdit(this::restoreLayout);
    }
 
    private boolean cancelPendingLayoutGesture() {
@@ -901,7 +898,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          return true;
       }
       if (event.key() == GLFW.GLFW_KEY_ESCAPE
-         && (this.draggedWidget != null || this.resizedWidget != null || this.groupDrag != null)) {
+         && (this.layoutHistory.hasPendingEdit() || this.draggedWidget != null || this.resizedWidget != null || this.groupDrag != null)) {
          this.cancelPendingLayoutGesture();
          return true;
       }
@@ -1435,7 +1432,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          this.cancelLayoutEdit();
          return operation+" rejected; layout restored.";
       } catch(RuntimeException rollbackFailure) {
-         failure.addSuppressed(rollbackFailure);
+         if (failure != rollbackFailure) failure.addSuppressed(rollbackFailure);
          return operation+" failed and rollback was incomplete. Close and inspect the layout.";
       }
    }
