@@ -168,7 +168,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
 
       if (ClientAccess.schizoMinecraft.screen instanceof dev.schizo.client.gui.screens.ClickGuiScreen) {
          double viewportHeight = GuiScaleUtils.getBaseScaledHeight() / (GuiScaleUtils.isAdvancedUiScaleLoaded() ? 1.0 : guiScale);
-         return PanelBounds.ensureHeaderVisible((int)viewportHeight - 51 - this.y, this.getHeaderHeight());
+         return PanelBounds.ensureHeaderVisible((int)viewportHeight - dev.schizo.client.gui.screens.ClickGuiScreen.FLOATING_BOTTOM_MARGIN - this.y, this.getHeaderHeight());
       }
       int computedLimit = (int)((GuiScaleUtils.getBaseScaledHeight() - 50) / guiScale);
       return PanelBounds.ensureHeaderVisible(computedLimit, this.getHeaderHeight());
@@ -240,7 +240,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          double height = ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight() / guiScale;
          if (ClientAccess.schizoMinecraft.screen instanceof dev.schizo.client.gui.screens.ClickGuiScreen) {
             this.setX(PanelBounds.clampPosition(mouseX - this.dragOffsetX, width, this.getWidth()));
-            this.setY(PanelBounds.clampPosition(mouseY - this.dragOffsetY, Math.max(0, (int)height - 51), this.getHeaderHeight()));
+            this.setY(PanelBounds.clampPosition(mouseY - this.dragOffsetY, Math.max(0, (int)height - dev.schizo.client.gui.screens.ClickGuiScreen.FLOATING_BOTTOM_MARGIN), this.getHeaderHeight()));
             this.updateLayout();
          } else {
             this.placeWithinViewport(mouseX - this.dragOffsetX, mouseY - this.dragOffsetY, width, height);
@@ -430,10 +430,9 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          );
       UIModule.StyleChoice style = this.getUiModule().styleSetting.getValue();
       boolean schizoStyle = this.isDocked() || style == UIModule.StyleChoice.SCHIZO;
-      boolean refined = !this.isDocked() && this instanceof ModuleCategoryPanel && schizoStyle;
-      Color headerSurface = schizoStyle
-         ? this.getUiModule().buttonSetting.getValue()
-         : uiColor;
+      boolean refined = !this.isDocked() && this instanceof ModuleCategoryPanel;
+      Color headerSurface = refined ? this.getUiModule().backgroundSetting.getValue()
+         : schizoStyle ? this.getUiModule().buttonSetting.getValue() : uiColor;
       float headerVerticalOffset = this.getUiModule().lineSetting.getValue()
          ? 0.0F
          : 0.5F;
@@ -483,7 +482,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       FontRenderer.INSTANCE.drawWithShadow(
          poseStack,
          this.name,
-         this.x + (schizoStyle ? 7.0F : 2.0F),
+         this.x + (schizoStyle || refined ? 7.0F : 2.0F),
          this.y
             + this.getHeaderHeight() / 2.0F
             - FontRenderer.INSTANCE.getHeight() / 2.0F
