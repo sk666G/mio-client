@@ -327,6 +327,8 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             if (panel.isDragging() || !studio.getSelectedPanelName().equals(expectedCategory)) {
                throw new IllegalStateException("Floating category selection or drag release failed");
             }
+            if (studio.isSearchVisible()) throw new IllegalStateException("Idle GUI displays permanent search chrome");
+            studio.openSearch();
             var searchClick = new MouseButtonEvent(studio.searchBarX() * scale,
                studio.searchBarY() * scale, new MouseButtonInfo(0, 0));
             studio.mouseClicked(searchClick, false);
@@ -424,10 +426,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             final int tool = index;
             context.runOnClient(minecraft -> {
                ClickGuiScreen studio = (ClickGuiScreen)minecraft.screen;
-               double scale = dev.schizo.client.render.GuiScaleUtils.calculateScaleMultiplier(studio.getGuiScale());
-               var event = new MouseButtonEvent(studio.studioToolX(tool) * scale, studio.studioToolY() * scale,
-                  new MouseButtonInfo(0, 0));
-               studio.mouseClicked(event, false);
+               studio.openUtility(tool);
                if (!destinations[tool].isInstance(minecraft.screen)) {
                   throw new IllegalStateException("Studio tool failed to open: " + tool);
                }
@@ -791,7 +790,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                if (!Double.isFinite(scale) || scale <= 0) {
                   throw new IllegalStateException("Invalid effective GUI scale for " + requested);
                }
-               double searchTop = gui.searchBarY() - 10;
+               double searchTop = gui.panelBottom();
                for (var panel : gui.getPanels()) {
                   if (panel.getX() < 0 || panel.getY() < 0
                      || panel.getX() + panel.getWidth() > viewportWidth + 1
@@ -799,14 +798,6 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                      throw new IllegalStateException("Floating header escaped viewport at scale " + requested
                         + ": " + panel.getName());
                   }
-               }
-               double previous = -1;
-               for (int tool = 0; tool < 6; tool++) {
-                  double x = gui.studioToolX(tool), y = gui.studioToolY();
-                  if (x <= previous || x < 0 || x >= viewportWidth || y < 0 || y >= viewportHeight) {
-                     throw new IllegalStateException("Toolbar target escaped viewport at scale " + requested);
-                  }
-                  previous = x;
                }
                if (!saved.equals(preferences.toJson())) {
                   throw new IllegalStateException("GUI scale reflow rewrote saved floating layout");
@@ -849,21 +840,13 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                }
                double viewportWidth = minecraft.getWindow().getGuiScaledWidth() / scale;
                double viewportHeight = minecraft.getWindow().getGuiScaledHeight() / scale;
-               double searchTop = gui.searchBarY() - 10;
+               double searchTop = gui.panelBottom();
                for (var panel : gui.getPanels()) {
                   if (panel.getX() < 0 || panel.getY() < 0
                      || panel.getX() + panel.getWidth() > viewportWidth + 1
                      || panel.getY() + panel.getHeaderHeight() > searchTop + 1) {
                      throw new IllegalStateException("Panel outside viewport after native resize: " + panel.getName());
                   }
-               }
-               double previous = -1;
-               for (int tool = 0; tool < 6; tool++) {
-                  double x = gui.studioToolX(tool), y = gui.studioToolY();
-                  if (x <= previous || x < 0 || x >= viewportWidth || y < 0 || y >= viewportHeight) {
-                     throw new IllegalStateException("Toolbar target outside viewport after native resize");
-                  }
-                  previous = x;
                }
                if (!originalLayout.get().equals(dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.toJson())) {
                   throw new IllegalStateException("Native resize rewrote saved floating layout");
