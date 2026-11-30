@@ -1,0 +1,27 @@
+package dev.schizo.client.gui.screens;
+
+/** Compact search and tool strip independent of floating category geometry. */
+record FloatingGuiBar(int x, int searchY, int width, int toolsY) {
+   static final int TOOL_COUNT = 6;
+   static FloatingGuiBar fit(int viewportWidth, int viewportHeight) {
+      int width = Math.max(1, Math.min(620, viewportWidth - 16));
+      return new FloatingGuiBar(Math.max(0, (viewportWidth - width) / 2),
+         Math.max(0, viewportHeight - 48), width, Math.max(0, viewportHeight - 24));
+   }
+   int right() { return x + width; }
+   int toolWidth() { return Math.max(1, (width - 4 * (TOOL_COUNT - 1)) / TOOL_COUNT); }
+   int toolX(int index) { return x + index * (toolWidth() + 4); }
+   boolean searchHit(double px, double py) {
+      return px >= x && px < right() && py >= searchY && py < searchY + 22;
+   }
+   boolean contains(double px, double py) {
+      return px >= x && px < right() && py >= searchY && py < toolsY + 21;
+   }
+   int toolIndex(double px, double py) {
+      if (py < toolsY || py >= toolsY + 21) return -1;
+      for (int i = 0; i < TOOL_COUNT; i++) {
+         if (px >= toolX(i) && px < toolX(i) + toolWidth()) return i;
+      }
+      return -1;
+   }
+}
