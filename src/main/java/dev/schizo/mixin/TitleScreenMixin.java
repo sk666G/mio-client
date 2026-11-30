@@ -46,16 +46,8 @@ public class TitleScreenMixin extends Screen {
          WatermarkModule watermarkModule = MixinModuleRegistry.getModule(WatermarkModule.class);
          HUDModule hudModule = MixinModuleRegistry.gameHud;
          if (watermarkModule != null && hudModule != null) {
-            Minecraft client = ClientAccess.schizoMinecraft;
-            int hudColor = hudModule.fadeSetting.getValue().getColor(hudModule, 0.0F).getRGB();
-            String versionText = ChatFormatting.WHITE + watermarkModule.getVersionText();
-            graphics.drawString(
-               client.font,
-               "Schizo " + versionText,
-               2,
-               2,
-               ARGB.color(opacity, hudColor)
-            );
+            dev.schizo.client.render.ClientEmblem.draw(graphics, 3, 3, 24,
+               ARGB.color(opacity, dev.schizo.client.render.ClientEmblem.RED));
          }
       }
    }

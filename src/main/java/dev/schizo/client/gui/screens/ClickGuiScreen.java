@@ -54,6 +54,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    private static final String[] SHORT_TOOL_LABELS = {"HUD", "Perf", "Rules", "Health", "Theme", "Quick"};
    private static final Color BAR_EDGE = new Color(65, 65, 69, 220);
    private static final Color BAR_MUTED = new Color(170, 170, 174);
+   private static final int SEARCH_TEXT_INSET = 28;
    private static final Color BAR_SURFACE = new Color(24, 24, 27, 245);
    private static final Color TOOL_SURFACE = new Color(29, 29, 32, 235);
    private final dev.schizo.client.utils.FloatAnimation searchFocus = new dev.schizo.client.utils.FloatAnimation();
@@ -360,9 +361,12 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          ColorUtils.withAlpha(accent, Math.round(180 * focus)));
       GuiDrawUtils.flush();
       String query = this.searchBox.getValue();
-      float x = l.x() + 8;
+      dev.schizo.client.render.ClientEmblem.draw(poseStack, l.x() + 5, l.searchY() + 3, 16,
+         dev.schizo.client.render.ClientEmblem.RED);
+      GuiDrawUtils.flush();
+      float x = l.x() + SEARCH_TEXT_INSET;
       float y = l.searchY() + (22 - font.getHeight()) / 2.0F;
-      float available = Math.max(1, l.width() - 32);
+      float available = Math.max(1, l.width() - SEARCH_TEXT_INSET - 24);
       ClickGuiSearchText.Selection selection = ClickGuiSearchText.selection(query.length(), this.searchBox.getCursorPosition(),
          ((EditBoxSelectionAccessor)this.searchBox).schizo$getSelectionAnchor());
       int caret = ClickGuiSearchText.boundary(query, selection.caret());
@@ -456,8 +460,8 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
                   this.setInitialFocus(this.searchBox);
                   String query = this.searchBox.getValue();
                   FontRenderer font = FontRenderer.INSTANCE;
-                  var visible = this.searchWindow(query, this.searchBox.getCursorPosition(), Math.max(1, l.width() - 32) - 5, font);
-                  this.searchBox.moveCursorTo(ClickGuiSearchText.caretAt(visible, query, x - l.x() - 8, font::getWidth), false);
+                  var visible = this.searchWindow(query, this.searchBox.getCursorPosition(), Math.max(1, l.width() - SEARCH_TEXT_INSET - 24) - 5, font);
+                  this.searchBox.moveCursorTo(ClickGuiSearchText.caretAt(visible, query, x - l.x() - SEARCH_TEXT_INSET, font::getWidth), false);
                   this.searchCursorVisible = true;
                   this.searchCursorTimer.reset();
                }
@@ -506,7 +510,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       return this.bar().toolsY() + 10.0D;
    }
 
-   public double searchBarX() { return this.bar().x() + 10; }
+   public double searchBarX() { return this.bar().x() + SEARCH_TEXT_INSET + 2; }
    public double searchBarY() { return this.bar().searchY() + 10; }
 
    private void openStudioChild(ClientScreen child) {
