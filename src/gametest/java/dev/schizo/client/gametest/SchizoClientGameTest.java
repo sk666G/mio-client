@@ -744,9 +744,11 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
       var module = ClientContext.getModule(dev.schizo.client.modules.misc.ExtraScreenshotModule.class);
       var originalMode = new AtomicReference<dev.schizo.client.modules.misc.ExtraScreenshotModule.ModeChoice>();
       var originallyEnabled = new java.util.concurrent.atomic.AtomicBoolean();
+      var originalDelete = new java.util.concurrent.atomic.AtomicBoolean();
       context.runOnClient(minecraft -> {
          originalMode.set(module.modeSetting.getValue());
          originallyEnabled.set(module.isToggled());
+         originalDelete.set(module.deleteFileSetting.getValue());
          module.modeSetting.setValue(dev.schizo.client.modules.misc.ExtraScreenshotModule.ModeChoice.NONE);
          module.setToggled(true);
       });
@@ -768,11 +770,40 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          }
          // Drain the extra-screenshot callback before restoring its settings.
          context.runOnClient(minecraft -> {});
+
+         // Force the existing upload cooldown into the future so this failure path
+         // cannot initiate an external request, even on a heavily loaded runner.
+         var timerField = module.getClass().getDeclaredField("uploadTimer");
+         timerField.setAccessible(true);
+         var timer = (dev.schizo.client.utils.ElapsedTimer) timerField.get(module);
+         var resetField = dev.schizo.client.utils.ElapsedTimer.class.getDeclaredField("lastResetMillis");
+         resetField.setAccessible(true);
+         long originalReset = resetField.getLong(timer);
+         try {
+            context.runOnClient(minecraft -> {
+               module.modeSetting.setValue(dev.schizo.client.modules.misc.ExtraScreenshotModule.ModeChoice.IMGUR);
+               module.deleteFileSetting.setValue(true);
+               timer.setTime(Long.MAX_VALUE);
+            });
+            var rejectedImage = new com.mojang.blaze3d.platform.NativeImage(2, 2, false);
+            rejectedImage.setPixel(0, 0, 0xFF0000FF);
+            message.set(null);
+            save.invoke(null, rejectedImage, file.toFile(), (java.util.function.Consumer<net.minecraft.network.chat.Component>) message::set);
+            decoded = javax.imageio.ImageIO.read(file.toFile());
+            if (decoded == null || (decoded.getRGB(0, 0) & 0xFFFFFF) != 0x0000FF || message.get() == null) {
+               throw new IllegalStateException("Rejected screenshot processing did not preserve the vanilla file");
+            }
+         } finally {
+            // A timed-out save can leave its client callback queued; run this
+            // restoration behind that callback while the cooldown is still forced.
+            context.runOnClient(minecraft -> timer.setTime(originalReset));
+         }
       } catch (ReflectiveOperationException | java.io.IOException failure) {
          throw new IllegalStateException("Could not verify vanilla screenshot fallback", failure);
       } finally {
          context.runOnClient(minecraft -> {
             module.modeSetting.setValue(originalMode.get());
+            module.deleteFileSetting.setValue(originalDelete.get());
             module.setToggled(originallyEnabled.get());
          });
          if (file != null) {
