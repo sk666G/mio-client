@@ -10,6 +10,7 @@ import java.awt.Color;
 final class StudioControlStyle {
    private static final Color TRACK = new Color(58, 60, 69, 240);
    private static final Color THUMB = new Color(242, 243, 246);
+   private static final FittedLabelCache LABELS = new FittedLabelCache(512);
    private StudioControlStyle() {}
 
    static void softRect(PoseStack pose, float x, float y, float w, float h, Color color) {
@@ -37,6 +38,8 @@ final class StudioControlStyle {
    }
 
    static String fitText(String text,float width) {
-      return MeasuredControlText.fit(text,width,FontRenderer.INSTANCE::getWidth);
+      FontRenderer font = FontRenderer.INSTANCE;
+      Object identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
+      return LABELS.fit(text, width, identity, font::getWidth);
    }
 }
