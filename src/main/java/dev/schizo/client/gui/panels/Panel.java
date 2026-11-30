@@ -71,6 +71,22 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       this.updateLayout();
    }
 
+   public boolean canFocusModule(ModuleComponent module) {
+      return this.expanded && this.children.contains(module) && this.isChildVisible(module);
+   }
+
+   /** Reveal the header immediately, using the current layout rather than a synthetic mouse wheel event. */
+   public void revealModuleHeader(ModuleComponent module) {
+      if (!this.canFocusModule(module)) return;
+      this.updateLayout();
+      int rowTop = module.getYOffset() - (int)this.scrollAnimation.getValue();
+      double target = PanelBounds.revealRow(this.scrollOffset, rowTop, module.getBaseHeight(),
+         this.getHeaderHeight(), this.contentHeight, this.height);
+      this.scrollOffset = target;
+      this.scrollAnimation.setValue((float)target);
+      this.updateLayout();
+   }
+
    public void resetScroll() {
       this.scrollOffset = 0;
       this.scrollAnimation.setValue(0.0F);
