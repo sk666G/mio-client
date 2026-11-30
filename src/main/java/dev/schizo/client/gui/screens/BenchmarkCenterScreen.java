@@ -30,7 +30,7 @@ public final class BenchmarkCenterScreen extends StudioScreen {
    private double graphMax=50;
 
    public BenchmarkCenterScreen(Screen parent) {
-      super(Component.literal("Schizo Benchmarks"));
+      super(Component.literal("Benchmarks"));
       this.returnScreen = parent;
    }
 
@@ -190,7 +190,9 @@ public final class BenchmarkCenterScreen extends StudioScreen {
       }
       graphics.fill(left,top,left+panelWidth,layout.bottom(),theme.panel());
       graphics.fill(left, top, left + panelWidth, top + 2, theme.accent());
-      line(graphics, "SCHIZO / BENCHMARK LAB", top + 8, theme.accent());
+      dev.schizo.client.render.ClientEmblem.draw(graphics, left + 8, top + 5, 13, dev.schizo.client.render.ClientEmblem.RED);
+      graphics.drawString(font, font.plainSubstrByWidth("BENCHMARK LAB", Math.max(0, panelWidth - 33)),
+         left + 25, top + 8, theme.accent(), false);
       line(graphics,captureText,top+22,0xffa1a3af);
       line(graphics,detailA,top+37,theme.accent());
       line(graphics,detailB,top+50,0xffb8b9c7);
