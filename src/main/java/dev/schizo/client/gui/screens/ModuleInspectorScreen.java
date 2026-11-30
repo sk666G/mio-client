@@ -59,7 +59,7 @@ public final class ModuleInspectorScreen extends StudioScreen {
    }
 
    public ModuleInspectorScreen(Screen parent, Module module, Setting<?> target) {
-      super(Component.literal("Schizo Module Inspector"));
+      super(Component.literal("Module Inspector"));
       this.parent = parent;
       this.module = module;
       this.assessment = ModuleCompatibility.assess(module.getClass());
@@ -326,7 +326,9 @@ public final class ModuleInspectorScreen extends StudioScreen {
       }
       graphics.fill(left - 4, top, left + panelWidth + 4, Math.min(height, controlsY + 72), theme.panel());
       graphics.fill(left - 4, top, left + panelWidth + 4, top + 2, theme.accent());
-      line(graphics, "SCHIZO / INSPECTOR / " + module.getName(), top + 8, theme.accent());
+      dev.schizo.client.render.ClientEmblem.draw(graphics, left + 4, top + 5, 13, dev.schizo.client.render.ClientEmblem.RED);
+      graphics.drawString(font, font.plainSubstrByWidth("INSPECTOR / " + module.getName(), Math.max(0, panelWidth - 25)),
+         left + 21, top + 8, theme.accent(), false);
       if (condensed) {
          line(graphics, "Compatibility: " + assessment.classification() + " | settings unverified", top + 19, 0xffa1a3af);
          line(graphics, notice.isEmpty() ? "Guarded setting edits | Quick Access history" : notice, top + 30, 0xffa1a3af);
