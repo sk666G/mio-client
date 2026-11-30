@@ -11,6 +11,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import org.joml.Matrix4f;
 import dev.schizo.client.events.bus.EventFailureTracker;
 import dev.schizo.client.gui.screens.ClickGuiScreen;
+import dev.schizo.client.gui.screens.RedDashboardScreen;
 import dev.schizo.client.gui.screens.ExpeditionScreen;
 import dev.schizo.client.gui.screens.HudLayoutPreviewScreen;
 import dev.schizo.client.gui.screens.CommandPaletteScreen;
@@ -288,79 +289,81 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          });
 
          context.getInput().pressKey(GLFW.GLFW_KEY_RIGHT_SHIFT);
-         context.waitForScreen(ClickGuiScreen.class);
+         context.waitForScreen(RedDashboardScreen.class);
          context.waitTicks(3);
          awaitClientScreenEntry(context);
          context.takeScreenshot("schizo-clickgui");
          verifyFontLifecycle(context);
 
          context.runOnClient(minecraft -> {
-            ClickGuiScreen studio = (ClickGuiScreen)minecraft.screen;
-            if (studio.getSelectedPanelName().isBlank() || studio.getPanels().size() < 7) {
-               throw new IllegalStateException("Studio categories are unavailable");
+            RedDashboardScreen dashboard = (RedDashboardScreen)minecraft.screen;
+            if (!"Home".equals(dashboard.getSelectedPanelName()) || dashboard.getPanels().size() < 7) {
+               throw new IllegalStateException("Red dashboard did not start on Home");
             }
-            var panel = studio.getPanels().getFirst();
-            double scale = dev.schizo.client.render.GuiScaleUtils.calculateScaleMultiplier(studio.getGuiScale());
-            // Second navigation row. The workspace bounds are already established by the preceding render.
-            var categoryClick = new MouseButtonEvent((panel.getX() - 16) * scale,
-               (panel.getY() + 36) * scale, new MouseButtonInfo(0, 0));
-            studio.mouseClicked(categoryClick, false);
-            studio.mouseReleased(categoryClick);
-            if (!studio.getSelectedPanelName().equals(studio.getPanels().get(1).getName())) {
-               throw new IllegalStateException("Studio sidebar did not select the second category");
+            double scale = dev.schizo.client.render.GuiScaleUtils.calculateScaleMultiplier(dashboard.getGuiScale());
+            var categoryClick = new MouseButtonEvent(dashboard.categoryPointerX(1)*scale,
+               dashboard.categoryPointerY()*scale, new MouseButtonInfo(0,0));
+            dashboard.mouseClicked(categoryClick,false);
+            dashboard.mouseReleased(categoryClick);
+            if (!dashboard.getSelectedPanelName().equals(dashboard.getPanels().get(1).getName())) {
+               throw new IllegalStateException("Red navigation did not select the second category");
             }
-            var searchClick = new MouseButtonEvent((panel.getX() + 20) * scale,
-               (panel.getY() - 20) * scale, new MouseButtonInfo(0, 0));
-            studio.mouseClicked(searchClick, false);
-            studio.mouseReleased(searchClick);
-            if (!studio.getSearchBox().isFocused()) {
-               throw new IllegalStateException("Studio search did not focus on click");
+            var searchClick = new MouseButtonEvent(dashboard.searchPointerX()*scale,
+               dashboard.searchPointerY()*scale,new MouseButtonInfo(0,0));
+            dashboard.mouseClicked(searchClick,false);
+            dashboard.mouseReleased(searchClick);
+            if (!dashboard.getSearchBox().isFocused()) {
+               throw new IllegalStateException("Red search did not focus");
             }
-            studio.getSearchBox().setValue("Crosshair");
-            if (!"Render".equalsIgnoreCase(studio.getSelectedPanelName())) {
-               throw new IllegalStateException("Studio search failed to select the matching category");
+            dashboard.getSearchBox().setValue("Crosshair");
+            if (!"Render".equalsIgnoreCase(dashboard.getSelectedPanelName())) {
+               throw new IllegalStateException("Red search did not select exact category");
             }
-            studio.getSearchBox().setValue("crossahir");
-            if (!"Render".equalsIgnoreCase(studio.getSelectedPanelName())) {
+            dashboard.getSearchBox().setValue("crossahir");
+            if (!"Render".equalsIgnoreCase(dashboard.getSelectedPanelName())) {
                throw new IllegalStateException("Fuzzy search did not preserve the matching category");
             }
+            dashboard.getSearchBox().setValue("Crosshair");
          });
-         context.waitTicks(3);
+         context.waitTicks(8);
+         context.takeScreenshot("schizo-red-module-cards");
          context.runOnClient(minecraft -> {
-            ClickGuiScreen studio = (ClickGuiScreen)minecraft.screen;
-            var panel = studio.getPanels().stream()
-               .filter(p -> p.getName().equals(studio.getSelectedPanelName())).findFirst().orElseThrow();
-            var component = panel.children.stream()
-               .filter(c -> c instanceof dev.schizo.client.gui.components.ModuleComponent module
-                  && module.getModule().getName().equalsIgnoreCase("Crosshair"))
-               .map(c -> (dev.schizo.client.gui.components.ModuleComponent)c).findFirst().orElseThrow();
-            double x = panel.getX() + 12;
-            double y = panel.getY() + component.getYOffset() + 5;
-            if (panel.findVisibleModuleAt(x, y) != component) {
-               throw new IllegalStateException("Inspector target is not the visible searched module");
+            RedDashboardScreen dashboard = (RedDashboardScreen)minecraft.screen;
+            var module = ClientContext.getModule(dev.schizo.client.modules.render.CrosshairModule.class);
+            if (module == null) throw new IllegalStateException("Crosshair missing");
+            double scale = dev.schizo.client.render.GuiScaleUtils.calculateScaleMultiplier(dashboard.getGuiScale());
+            double x = dashboard.modulePointerX(module)*scale;
+            double y = dashboard.modulePointerY(module)*scale;
+            boolean original = module.isToggled();
+            var toggle = new MouseButtonEvent(x,y,new MouseButtonInfo(0,0));
+            dashboard.mouseClicked(toggle,false);
+            dashboard.mouseReleased(toggle);
+            if (module.isToggled() == original) {
+               throw new IllegalStateException("Real dashboard card did not toggle module");
             }
-            double scale = dev.schizo.client.render.GuiScaleUtils.calculateScaleMultiplier(studio.getGuiScale());
-            var click = new MouseButtonEvent(x * scale, y * scale, new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_RIGHT, 0));
-            studio.mouseClicked(click, false);
-            studio.mouseReleased(click);
-            if (!component.isOpen()) throw new IllegalStateException("Module settings did not open");
+            dashboard.mouseClicked(toggle,false);
+            dashboard.mouseReleased(toggle);
+            if (module.isToggled() != original) throw new IllegalStateException("Card toggle did not restore state");
+            var click = new MouseButtonEvent(x,y,new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_RIGHT,0));
+            dashboard.mouseClicked(click,false);
+            dashboard.mouseReleased(click);
+            if (dashboard.getDetailsModule() != module) throw new IllegalStateException("Full settings did not open");
+            var panel = dashboard.getPanels().stream()
+               .filter(p -> p.getName().equals(dashboard.getSelectedPanelName())).findFirst().orElseThrow();
+            var component = panel.children.stream()
+               .filter(c -> c instanceof dev.schizo.client.gui.components.ModuleComponent row && row.getModule() == module)
+               .map(c -> (dev.schizo.client.gui.components.ModuleComponent)c).findFirst().orElseThrow();
+            if (!component.isOpen()) throw new IllegalStateException("Real settings controls not expanded");
          });
          context.waitTicks(10);
          awaitClientScreenEntry(context);
-         context.takeScreenshot("schizo-studio-controls");
+         context.takeScreenshot("schizo-red-controls");
          context.runOnClient(minecraft -> {
-            ClickGuiScreen studio = (ClickGuiScreen)minecraft.screen;
-            var panel = studio.getPanels().stream()
-               .filter(p -> p.getName().equals(studio.getSelectedPanelName())).findFirst().orElseThrow();
-            var component = panel.children.stream()
-               .filter(c -> c instanceof dev.schizo.client.gui.components.ModuleComponent module
-                  && module.getModule().getName().equalsIgnoreCase("Crosshair"))
-               .map(c -> (dev.schizo.client.gui.components.ModuleComponent)c).findFirst().orElseThrow();
-            double x = panel.getX() + 12;
-            double y = panel.getY() + component.getYOffset() + 5;
-            double scale = dev.schizo.client.render.GuiScaleUtils.calculateScaleMultiplier(studio.getGuiScale());
-            var click = new MouseButtonEvent(x * scale, y * scale, new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_MIDDLE, 0));
-            studio.mouseClicked(click, false);
+            RedDashboardScreen dashboard=(RedDashboardScreen)minecraft.screen;
+            double scale=dev.schizo.client.render.GuiScaleUtils.calculateScaleMultiplier(dashboard.getGuiScale());
+            var click=new MouseButtonEvent(dashboard.detailPointerX()*scale,dashboard.detailPointerY()*scale,
+               new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_MIDDLE,0));
+            dashboard.mouseClicked(click,false);
             if (!(minecraft.screen instanceof dev.schizo.client.gui.screens.ModuleInspectorScreen)) {
                throw new IllegalStateException("Middle click failed to open inspector");
             }
@@ -392,9 +395,9 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             filter.setValue("");
          });
          context.waitTicks(8);
-         context.takeScreenshot("schizo-studio-inspector");
+         context.takeScreenshot("schizo-red-inspector");
          context.runOnClient(minecraft -> clickButton(minecraft.screen, "Back"));
-         context.waitForScreen(ClickGuiScreen.class);
+         context.waitForScreen(RedDashboardScreen.class);
          context.waitTicks(3);
          context.runOnClient(minecraft -> ((ClickGuiScreen)minecraft.screen).getSearchBox().setValue(""));
          context.waitTicks(2);
@@ -473,7 +476,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                   minecraft.screen.onClose();
                }
             });
-            context.waitForScreen(ClickGuiScreen.class);
+            context.waitForScreen(RedDashboardScreen.class);
             context.waitTicks(3);
          }
 
@@ -826,7 +829,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
       if (!overlayDismissed.get()) {
          throw new IllegalStateException("Resource loading overlay did not dismiss");
       }
-      context.waitForScreen(ClickGuiScreen.class);
+      context.waitForScreen(RedDashboardScreen.class);
       awaitClientScreenEntry(context);
       context.waitTicks(2);
       context.runOnClient(minecraft -> {

@@ -191,6 +191,9 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       }
    }
 
+   /** A specialized front end may isolate a single registered module's full settings. */
+   public boolean acceptsModuleRow(Module module) { return true; }
+
    public String getNormalizedSearchQuery() {
       return this.normalizedSearchQuery;
    }
