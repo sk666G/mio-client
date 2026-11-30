@@ -8,6 +8,13 @@ record FloatingGuiBar(int x, int searchY, int width, int toolsY) {
       return new FloatingGuiBar(Math.max(0, (viewportWidth - width) / 2),
          Math.max(0, viewportHeight - 48), width, Math.max(0, viewportHeight - 24));
    }
+   /** A temporary search field without a reserved tool row. */
+   static FloatingGuiBar searchOnly(int viewportWidth, int viewportHeight) {
+      int width = Math.max(1, Math.min(300, viewportWidth - 16));
+      return new FloatingGuiBar(Math.max(0, (viewportWidth - width) / 2),
+         Math.max(0, viewportHeight - 30), width, viewportHeight);
+   }
+
    int right() { return x + width; }
    int toolWidth() { return Math.max(1, (width - 4 * (TOOL_COUNT - 1)) / TOOL_COUNT); }
    int toolX(int index) { return x + index * (toolWidth() + 4); }
