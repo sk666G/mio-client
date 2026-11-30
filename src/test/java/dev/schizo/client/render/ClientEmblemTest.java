@@ -42,4 +42,36 @@ class ClientEmblemTest {
       assertNotSame(original, restored);
       assertEquals(original, restored);
    }
+
+   @Test void packagedModIconMatchesEveryCanonicalMaskPixel() throws java.io.IOException {
+      String path = "/assets/schizo/textures/emblem_icon.png";
+      try (var stream = ClientEmblemTest.class.getResourceAsStream(path)) {
+         assertNotNull(stream, "Generated Fabric icon must be packaged as a resource");
+         var image = javax.imageio.ImageIO.read(stream);
+         assertNotNull(image);
+         assertEquals(128, image.getWidth());
+         assertEquals(128, image.getHeight());
+         int left = (128 - ClientEmblem.WIDTH) / 2;
+         int top = (128 - ClientEmblem.HEIGHT) / 2;
+         int count = 0;
+         for (int y = 0; y < 128; y++) {
+            for (int x = 0; x < 128; x++) {
+               int sx = x - left, sy = y - top;
+               boolean ink = sx >= 0 && sx < ClientEmblem.WIDTH && sy >= 0
+                  && sy < ClientEmblem.HEIGHT && ClientEmblem.ink(sx, sy);
+               int expected = ink ? ClientEmblem.RED : 0;
+               assertEquals(expected, image.getRGB(x, y));
+               if (ink) count++;
+            }
+         }
+         assertEquals(1927, count);
+         image.flush();
+      }
+      try (var metadata = ClientEmblemTest.class.getResourceAsStream("/fabric.mod.json")) {
+         assertNotNull(metadata);
+         var json = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(
+            metadata, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+         assertEquals(path.substring(1), json.get("icon").getAsString());
+      }
+   }
 }
