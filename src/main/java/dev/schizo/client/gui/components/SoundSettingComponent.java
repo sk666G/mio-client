@@ -23,7 +23,7 @@ import dev.schizo.client.settings.Setting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 
-public class SoundSettingComponent extends SettingComponent<NamedIdentifier> {
+public class SoundSettingComponent extends SettingComponent<NamedIdentifier> implements KeyboardSettingControl {
 
    public SoundSettingComponent(Panel panel, CloseState parentCloseState, Setting<NamedIdentifier> setting) {
       super(panel, parentCloseState, setting);
@@ -99,4 +99,11 @@ public class SoundSettingComponent extends SettingComponent<NamedIdentifier> {
       }
    }
 
+
+   @Override
+   public boolean keyboardAction(KeyboardSettingControl.Action action) {
+      if (action != KeyboardSettingControl.Action.ACTIVATE || this.isUnavailable() || !this.parentCloseState.isOpen()) return false;
+      new SoundSelectionScreen(this.setting, this.getClickGui()).open();
+      return true;
+   }
 }
