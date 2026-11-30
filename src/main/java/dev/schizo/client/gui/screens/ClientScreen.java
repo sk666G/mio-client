@@ -302,6 +302,7 @@ public class ClientScreen extends Screen implements ClientAccess {
 
    @Override
    public boolean charTyped(CharacterEvent event) {
+      if (ClientContext.getClickGui().getKeybindCapture() != null) return true;
       SettingComponent<?> editor = this.focusedSetting();
       if (editor != null) {
          editor.textTyped(event.codepointAsString());
@@ -319,11 +320,23 @@ public class ClientScreen extends Screen implements ClientAccess {
       return super.charTyped(event);
    }
 
+   protected boolean routeKeybindMouseCapture(int button) {
+      var capture = ClientContext.getClickGui().getKeybindCapture();
+      if (capture == null) return false;
+      if (!this.panels.contains(capture.getPanel()) || !this.isPanelVisible(capture.getPanel()) || !capture.captureAvailable()) {
+         capture.cancelInput();
+         return false;
+      }
+      capture.captureMouse(button);
+      return true;
+   }
+
    @Override
    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
       if (this.closing) {
          return false;
       }
+      if (this.routeKeybindMouseCapture(event.button())) return true;
 
       event = new MouseButtonEvent(
          event.x()
