@@ -140,8 +140,8 @@ public abstract class SettingComponent<T> extends AbstractComponent {
 
    @Override
    public void render(PoseStack poseStack, double mouseX, double mouseY) {
-      if (this.isMouseOver(mouseX, mouseY)
-         && this.parentCloseState instanceof ModuleComponent parentModule) {
+      boolean mouseOver = this.isMouseOver(mouseX, mouseY);
+      if (mouseOver && this.parentCloseState instanceof ModuleComponent parentModule) {
          String tooltip = null;
          if (this.getUiModule().descriptionsSetting.getValue()
             && this.getUiModule().settingsSetting.getValue()) {
@@ -177,7 +177,7 @@ public abstract class SettingComponent<T> extends AbstractComponent {
          }
       }
 
-      super.render(poseStack, mouseX, mouseY);
+      this.renderWithHover(poseStack, mouseX, mouseY, mouseOver);
    }
 
    @Override
