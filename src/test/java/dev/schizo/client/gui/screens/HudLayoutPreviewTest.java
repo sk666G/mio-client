@@ -63,6 +63,54 @@ class HudLayoutPreviewTest {
    }
 
    @Test
+   void newestPreviewExclusivelyOwnsEquivalentGeometry() {
+      var history = new HudLayoutHistory<String>(100);
+      var older = new HudLayoutPreview<>("original", "preview", history);
+      var newer = new HudLayoutPreview<>("preview", "preview", history);
+      assertNull(older.cancel("preview"));
+      assertTrue(newer.commit("preview"));
+      assertFalse(history.canUndo());
+   }
+
+   @Test
+   void supersededConfirmationCannotCreateHistoryOrRevokeNewerPreview() {
+      var history = new HudLayoutHistory<String>(100);
+      var older = new HudLayoutPreview<>("original", "preview", history);
+      var newer = new HudLayoutPreview<>("intermediate", "preview", history);
+      assertFalse(older.commit("preview"));
+      assertTrue(newer.commit("preview"));
+      assertEquals("intermediate", history.undo("preview", ignored -> {}));
+      assertFalse(history.canUndo());
+   }
+
+   @Test
+   void completedOrCanceledGestureRevokesPreviewEvenWhenGeometryReturns() {
+      var history = new HudLayoutHistory<String>(100);
+      var older = new HudLayoutPreview<>("original", "preview", history);
+      history.beginEdit("preview");
+      history.finishEdit("other");
+      history.beginEdit("other");
+      history.finishEdit("preview");
+      assertNull(older.cancel("preview"));
+      var newer = new HudLayoutPreview<>("other", "preview", history);
+      history.beginEdit("preview");
+      assertEquals("preview", history.cancelEdit());
+      assertFalse(newer.commit("preview"));
+      assertEquals("other", history.undo("preview", ignored -> {}));
+   }
+
+   @Test
+   void undoRedoRoundTripDoesNotRevivePreviewAuthority() {
+      var history = new HudLayoutHistory<String>(100);
+      history.record("original");
+      var preview = new HudLayoutPreview<>("original", "preview", history);
+      assertEquals("original", history.undo("preview", ignored -> {}));
+      assertEquals("preview", history.redo("original", ignored -> {}));
+      assertNull(preview.cancel("preview"));
+      assertTrue(history.canUndo());
+   }
+
+   @Test
    void commitIsOneHistoryEditAndCancelPreservesAnExternalChange() {
       var history = new HudLayoutHistory<String>(100);
       var preview = new HudLayoutPreview<>("before", "preview", history);
