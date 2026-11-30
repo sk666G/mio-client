@@ -20,6 +20,7 @@ import com.mojang.authlib.GameProfile;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Objects;
 import java.util.function.Predicate;
 import net.minecraft.world.entity.player.Player;
 
@@ -111,6 +112,7 @@ public final class AliasRegistry implements ClientAccess, JsonConfigurable {
    }
 
    public void setModuleAlias(Module module, String alias) {
+      Objects.requireNonNull(module, "module");
       this.moduleAliases.compute(module, (moduleKey, previousAlias) -> alias);
    }
 
@@ -143,6 +145,7 @@ public final class AliasRegistry implements ClientAccess, JsonConfigurable {
       if (playerName == null) {
          return;
       }
+      Objects.requireNonNull(alias, "alias");
       this.playerAliases.keySet().removeIf(existing -> existing.equalsIgnoreCase(playerName));
       this.playerAliases.put(playerName, alias);
    }
