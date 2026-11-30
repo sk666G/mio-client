@@ -378,10 +378,6 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          float hover = Math.max(0.0F, Math.min(1.0F, this.getHoverAnimationValue()));
          Color accent = this.getUiModule().colorSetting.getValue();
          Color enabled = this.getUiModule().enabledSetting.getValue();
-         if (hover > 0.001F) {
-            GuiDrawUtils.fillRect(poseStack, x + 2, y + 1, x + 2 + width, y + baseHeight - 1,
-               ColorUtils.withAlpha(accent, Math.round(accent.getAlpha() * 0.28F * hover)));
-         }
          if (progress > 0.001F) {
             int alpha = Math.round(enabled.getAlpha() * progress);
             if (gradientEnabled) {
@@ -391,6 +387,13 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
                GuiDrawUtils.fillRect(poseStack, x + 2, y + 1, x + 2 + width,
                   y + baseHeight - 1, ColorUtils.withAlpha(enabled, alpha));
             }
+         }
+         // Composite hover over the activation surface so enabled rows remain responsive.
+         if (hover > 0.001F) {
+            GuiDrawUtils.fillRect(poseStack, x + 2, y + 1, x + 2 + width, y + baseHeight - 1,
+               ColorUtils.withAlpha(accent, Math.round(accent.getAlpha() * 0.28F * hover)));
+         }
+         if (progress > 0.001F) {
             GuiDrawUtils.fillRect(poseStack, x + 2, y + 2, x + 3.5F, y + baseHeight - 2,
                ColorUtils.withAlpha(accent, Math.round(accent.getAlpha() * progress)));
          }
