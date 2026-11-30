@@ -9,6 +9,28 @@ class HudNotificationTest {
    private static final long MILLIS = 1_000_000L;
 
    @Test
+   void transitionsRespectShortLifetimesAndExpiry() {
+      assertEquals(0F, HudNotification.transitionProgress(0, 100, 250, 0F, false));
+      assertEquals(0.2F, HudNotification.transitionProgress(50, 100, 250, 0F, false), 0.0001F);
+      assertEquals(0.04F, HudNotification.transitionProgress(90, 100, 250, 0F, false), 0.0001F);
+      assertEquals(0F, HudNotification.transitionProgress(100, 100, 250, 0F, false));
+      assertEquals(1F, HudNotification.transitionProgress(500, 3000, 250, 0F, false));
+      assertEquals(0.5F, HudNotification.transitionProgress(2875, 3000, 250, 0F, false));
+      assertEquals(0.25F, HudNotification.transitionProgress(125, 3000, 250, 0.25F, false));
+   }
+
+   @Test
+   void reducedMotionSkipsEntryAndExitWhilePreservingVisibilityBudget() {
+      assertEquals(1F, HudNotification.transitionProgress(0, 100, 250, 0F, true));
+      assertEquals(0.5F, HudNotification.transitionProgress(99, 100, 250, 0.5F, true));
+      assertEquals(0F, HudNotification.transitionProgress(100, 100, 250, 0F, true));
+      assertEquals(0F, HudNotification.transitionProgress(0, 0, 250, 0F, true));
+      assertEquals(0F, HudNotification.transitionProgress(-1, 100, 250, 0F, false));
+      assertEquals(0F, HudNotification.transitionProgress(10, 100, 250, Float.NaN, false));
+      assertEquals(1F, HudNotification.transitionProgress(1, 100, 0, 0F, false));
+   }
+
+   @Test
    void tracksLifetimeAndExpiryWithMonotonicTime() {
       AtomicLong clock = new AtomicLong(1_000_000_000L);
       HudNotification notification = new HudNotification("test", 1_000L, null, clock::get);
