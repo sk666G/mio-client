@@ -25,6 +25,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -110,7 +111,8 @@ public final class ConfigurationBackupManager {
       Path temporary = Files.createTempFile(configBackupDirectory, ".config-backup-", ".tmp");
       Throwable primaryFailure = null;
       try {
-         Files.write(temporary, snapshot, LinkOption.NOFOLLOW_LINKS);
+         Files.write(temporary, snapshot, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS);
+         FileUtils.forceStagedFile(temporary);
          this.requireRootDirectory();
          this.requireRealBackupDirectory(configName);
          this.moveAtomically(temporary, target, false);
@@ -229,7 +231,9 @@ public final class ConfigurationBackupManager {
       Throwable primaryFailure = null;
       try {
          // Stage the exact validated snapshot before the pre-restore backup can prune it.
-         Files.writeString(temporary, selectedSnapshot, StandardCharsets.UTF_8);
+         Files.writeString(temporary, selectedSnapshot, StandardCharsets.UTF_8,
+            StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS);
+         FileUtils.forceStagedFile(temporary);
          if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
             this.backupBeforeSave(configName);
          }

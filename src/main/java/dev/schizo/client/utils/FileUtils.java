@@ -15,6 +15,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.channels.FileChannel;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -78,7 +79,8 @@ public final class FileUtils {
       Path temporary = Files.createTempFile(parent, "." + target.getFileName() + ".", ".tmp");
       Throwable primaryFailure = null;
       try {
-         Files.write(temporary, bytes, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
+         Files.write(temporary, bytes, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS);
+         forceStagedFile(temporary);
          try {
             Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
          } catch (AtomicMoveNotSupportedException unsupported) {
@@ -93,6 +95,13 @@ public final class FileUtils {
          throw failure;
       } finally {
          cleanupTemporary(temporary, primaryFailure);
+      }
+   }
+
+   /** Forces completed file contents and metadata before publication. This does not force the parent directory. */
+   public static void forceStagedFile(Path staged) throws IOException {
+      try (FileChannel channel = FileChannel.open(staged, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
+         channel.force(true);
       }
    }
 
@@ -120,10 +129,11 @@ public final class FileUtils {
       Throwable primaryFailure = null;
       try {
          try (var writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8,
-            StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+            StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS)) {
             writer.write(text);
             writer.flush();
          }
+         forceStagedFile(temporary);
          try {
             Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
          } catch (AtomicMoveNotSupportedException unsupported) {
@@ -257,6 +267,8 @@ public final class FileUtils {
                input.transferTo(output);
                output.flush();
             }
+            // The fallback copies into a different inode; force its bytes before deleting the source.
+            forceStagedFile(target);
          }
       } catch (FileAlreadyExistsException existing) {
          throw existing;

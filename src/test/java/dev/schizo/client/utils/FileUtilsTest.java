@@ -24,6 +24,39 @@ class FileUtilsTest {
 
 
    @Test
+   void atomicallyReplacesBinaryContentWithoutLeavingStage() throws IOException {
+      Path target = temporaryDirectory.resolve("binary.dat");
+      Files.write(target, new byte[] {1, 2, 3, 4, 5});
+      byte[] replacement = {0, -1, 42};
+      FileUtils.writeBytesAtomically(target, replacement);
+      assertArrayEquals(replacement, Files.readAllBytes(target));
+      try (var files = Files.list(temporaryDirectory)) {
+         assertEquals(1L, files.count());
+      }
+   }
+
+   @Test
+   void malformedUtf16DoesNotReplaceValidUtf8OrLeaveStage() throws IOException {
+      Path target = temporaryDirectory.resolve("settings.json");
+      Files.writeString(target, "previous");
+      assertThrows(IOException.class, () -> FileUtils.writeUtf8Atomically(target, "invalid " + (char)0xD800));
+      assertEquals("previous", Files.readString(target));
+      try (var files = Files.list(temporaryDirectory)) {
+         assertEquals(1L, files.count());
+      }
+   }
+
+   @Test
+   void forcingStagePreservesBytesAndDoesNotCreateMissingFile() throws IOException {
+      Path stage = Files.write(temporaryDirectory.resolve("stage.tmp"), new byte[] {7, 8, 9});
+      FileUtils.forceStagedFile(stage);
+      assertArrayEquals(new byte[] {7, 8, 9}, Files.readAllBytes(stage));
+      Path missing = temporaryDirectory.resolve("missing.tmp");
+      assertThrows(IOException.class, () -> FileUtils.forceStagedFile(missing));
+      assertFalse(Files.exists(missing));
+   }
+
+   @Test
    void cleanupFailureIsSuppressedOntoPrimaryFailure() throws IOException {
       Path nonEmptyDirectory = Files.createDirectory(temporaryDirectory.resolve("primary.tmp"));
       Files.writeString(nonEmptyDirectory.resolve("child"), "keep");
