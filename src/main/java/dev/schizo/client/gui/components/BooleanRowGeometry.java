@@ -21,8 +21,13 @@ final class BooleanRowGeometry {
       return Math.max(0, limit - LEFT - GAP);
    }
 
+   /** The visible portion of a row is the only pointer target, including shared edges. */
+   static boolean hitRow(double x, double y, int left, int width, int top, int height, int clipTop, int clipBottom) {
+      return dev.schizo.client.gui.AnimatedRowClip.contains(x, y, left, width, top, height, clipTop, clipBottom);
+   }
+
    static Action action(int button, boolean group, boolean dependency, boolean refined, double localX, float width) {
-      if (!Double.isFinite(localX) || localX < 0 || localX >= width) return Action.NONE;
+      if (!Float.isFinite(width) || width <= 0 || !Double.isFinite(localX) || localX < 0 || localX >= width) return Action.NONE;
       if (button == 1) return dependency || group ? Action.EXPAND : Action.NONE;
       if (button != 0) return Action.NONE;
       if (group) return refined ? Action.EXPAND : Action.NONE;

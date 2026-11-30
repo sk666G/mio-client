@@ -42,13 +42,16 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> implement
          return;
       }
 
-      boolean enabled = this.setting.getValue();
-      if (!this.animationInitialized) {
-         this.enabledAnimation.setValue(enabled ? 1.0F : 0.0F);
-         this.animationInitialized = true;
+      float enabledProgress = 0.0F;
+      if (!this.setting.groupOnly) {
+         boolean enabled = this.setting.getValue();
+         if (!this.animationInitialized) {
+            this.enabledAnimation.setValue(enabled ? 1.0F : 0.0F);
+            this.animationInitialized = true;
+         }
+         this.enabledAnimation.setTarget(enabled, dev.schizo.client.gui.UiMotionPolicy.durationMillis(130L, this.getUiModule().getAnimationSpeed()));
+         enabledProgress = this.enabledAnimation.getValue();
       }
-      this.enabledAnimation.setTarget(enabled, dev.schizo.client.gui.UiMotionPolicy.durationMillis(130L, this.getUiModule().getAnimationSpeed()));
-      float enabledProgress = this.enabledAnimation.getValue();
       super.render(poseStack, mouseX, mouseY);
       if (this.refinedRow()) {
          renderRefinedRow(poseStack, enabledProgress);
@@ -179,6 +182,27 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> implement
          font.drawWithoutShadow(pose, indicator, center - font.getWidth(indicator) / 2,
             y + this.getTextYOffset(), accent);
       }
+   }
+
+   @Override
+   public boolean isMouseOver(double mouseX, double mouseY) {
+      if (!this.panel.isExpanded() || !this.parentCloseState.isOpen() || !this.setting.isVisible()) return false;
+      int panelY = this.panel.getY();
+      int clipTop = panelY + this.panel.getHeaderHeight();
+      int clipBottom = panelY + this.panel.getVisibleHeight();
+      if (this.parentCloseState instanceof ModuleComponent module) {
+         clipTop = Math.max(clipTop, panelY + module.getYOffset() + module.getBaseHeight());
+         clipBottom = Math.min(clipBottom, panelY + module.getYOffset() + module.getHeight());
+      }
+      return BooleanRowGeometry.hitRow(mouseX, mouseY, this.panel.getX(), this.panel.getWidth(),
+         panelY + this.yOffset, this.getBaseHeight(), clipTop, clipBottom);
+   }
+
+   @Override
+   public void cancelInput() {
+      super.cancelInput();
+      // Closed rows may not render for many frames; reopen at the actual value.
+      this.animationInitialized = false;
    }
 
    @Override
