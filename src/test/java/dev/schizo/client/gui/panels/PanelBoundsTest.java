@@ -42,4 +42,12 @@ class PanelBoundsTest {
       assertEquals(0.0, PanelBounds.clampScroll(-50, 80, 100));
       assertEquals(-20.0, PanelBounds.clampScroll(-200, 120, 100));
    }
+
+   @Test void revealRowScrollsOnlyAsFarAsRequired() {
+      assertEquals(-30.0, PanelBounds.revealRow(0, 110, 20, 20, 200, 100), 0.001);
+      assertEquals(-30.0, PanelBounds.revealRow(-30, 80, 20, 20, 200, 100), 0.001);
+      assertEquals(-10.0, PanelBounds.revealRow(-80, 30, 20, 20, 200, 100), 0.001);
+      assertEquals(-100.0, PanelBounds.revealRow(0, 180, 20, 20, 200, 100), 0.001);
+      assertEquals(0.0, PanelBounds.revealRow(0, 30, 20, 20, 90, 100), 0.001);
+   }
 }
