@@ -27,6 +27,13 @@ final class NumericControlInput {
       return Math.max(min,Math.min(max,value));
    }
 
+   /** Compare after conversion to the setting's storage type to avoid redundant float writes. */
+   static boolean changesValue(double proposed, Number current) {
+      if (!Double.isFinite(proposed)) return false;
+      if (current instanceof Float value) return Float.compare((float)proposed, value) != 0;
+      return Double.compare(proposed, current.doubleValue()) != 0;
+   }
+
    private static boolean validRange(double min,double max) {
       return Double.isFinite(min)&&Double.isFinite(max)&&min<=max;
    }
