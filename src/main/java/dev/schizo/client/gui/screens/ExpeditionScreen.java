@@ -50,7 +50,7 @@ public final class ExpeditionScreen extends StudioScreen {
    }
 
    public ExpeditionScreen(Screen returnScreen, int initialTab) {
-      super(Component.literal("Schizo Expedition"));
+      super(Component.literal("Expedition"));
       this.returnScreen = returnScreen;
       this.tab = Math.max(0, Math.min(TABS.length - 1, initialTab));
    }
@@ -392,7 +392,8 @@ public final class ExpeditionScreen extends StudioScreen {
       StudioScreenTheme theme = StudioScreenTheme.current();
       if (this.privacyAtRefresh != dev.schizo.client.utils.CoordinatePrivacy.isEnabled()) this.refresh();
       graphics.fill(0, 0, this.width, this.height, theme.backdrop());
-      graphics.drawString(this.font, this.fit("Schizo Expedition / " + TABS[this.tab], this.panelWidth), this.left, this.titleY, theme.accent());
+      dev.schizo.client.render.ClientEmblem.draw(graphics,this.left,this.titleY-2,12,dev.schizo.client.render.ClientEmblem.RED);
+      graphics.drawString(this.font, this.fit("Expedition / " + TABS[this.tab], Math.max(0,this.panelWidth-16)), this.left+16, this.titleY, theme.accent());
       int visible = Math.min(this.visibleRows, this.rows.size() - this.offset);
       for (int i = 0; i < visible; i++) {
          int index = this.offset + i, y = this.rowsTop + i * 34;
