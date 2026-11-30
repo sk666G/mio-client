@@ -1374,7 +1374,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    }
 
    private void openPositionEditor() {
-      if(this.selection.size()!=1) return;
+      if(this.layoutHistory.hasPendingEdit() || this.selection.size()!=1) return;
       HudWidgetRenderer widget=this.selection.getFirst();
       if(!widget.isEnabled()) return;
       var window=ClientAccess.schizoMinecraft.getWindow();
