@@ -174,7 +174,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
                this.cancelInput();
             }
             case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> this.commitHexEdit();
-            case GLFW.GLFW_KEY_A -> { if (control) this.hexDraft.selectAll(); else return; }
+            case GLFW.GLFW_KEY_A -> { if (control) { this.hexDraft.selectAll(); this.hexError = ""; } else return; }
             case GLFW.GLFW_KEY_C -> {
                if (control && this.hexDraft.hasSelection()) ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(this.hexDraft.selectedText());
                else return;
@@ -183,22 +183,23 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
                if (control && this.hexDraft.hasSelection()) {
                   ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(this.hexDraft.selectedText());
                   this.hexDraft.delete();
+                  this.hexError = "";
                } else return;
             }
             case GLFW.GLFW_KEY_V -> {
                if (!control) return;
                String pasted = ClientAccess.schizoMinecraft.keyboardHandler.getClipboard();
-               if (!ColorPickerInput.insertDraft(this.hexDraft, pasted)) this.hexError = "Invalid hexadecimal color.";
+               if (ColorPickerInput.insertDraft(this.hexDraft, pasted)) this.hexError = "";
+               else this.hexError = "Invalid hexadecimal color.";
             }
-            case GLFW.GLFW_KEY_BACKSPACE -> this.hexDraft.backspace();
-            case GLFW.GLFW_KEY_DELETE -> this.hexDraft.delete();
-            case GLFW.GLFW_KEY_HOME -> this.hexDraft.home(shift);
-            case GLFW.GLFW_KEY_END -> this.hexDraft.end(shift);
-            case GLFW.GLFW_KEY_LEFT -> this.hexDraft.left(shift);
-            case GLFW.GLFW_KEY_RIGHT -> this.hexDraft.right(shift);
+            case GLFW.GLFW_KEY_BACKSPACE -> { this.hexDraft.backspace(); this.hexError = ""; }
+            case GLFW.GLFW_KEY_DELETE -> { this.hexDraft.delete(); this.hexError = ""; }
+            case GLFW.GLFW_KEY_HOME -> { this.hexDraft.home(shift); this.hexError = ""; }
+            case GLFW.GLFW_KEY_END -> { this.hexDraft.end(shift); this.hexError = ""; }
+            case GLFW.GLFW_KEY_LEFT -> { this.hexDraft.left(shift); this.hexError = ""; }
+            case GLFW.GLFW_KEY_RIGHT -> { this.hexDraft.right(shift); this.hexError = ""; }
             default -> { return; }
          }
-         if (this.editing) this.hexError = "";
          return;
       }
       this.controls.forEach(control -> control.keyPressed(keyCode));
