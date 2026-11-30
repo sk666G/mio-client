@@ -24,7 +24,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 import java.util.Set;
 
-public class RegistrySetSettingComponent<E> extends SettingComponent<java.util.Set<E>> {
+public class RegistrySetSettingComponent<E> extends SettingComponent<java.util.Set<E>> implements KeyboardSettingControl {
 
    private final RegistrySetSetting<E> registrySetting;
 
@@ -68,4 +68,11 @@ public class RegistrySetSettingComponent<E> extends SettingComponent<java.util.S
       }
    }
 
+
+   @Override
+   public boolean keyboardAction(KeyboardSettingControl.Action action) {
+      if (action != KeyboardSettingControl.Action.ACTIVATE || this.isUnavailable() || !this.parentCloseState.isOpen()) return false;
+      new RegistrySetScreen<>(ClientAccess.schizoMinecraft.screen, this.registrySetting).open();
+      return true;
+   }
 }
