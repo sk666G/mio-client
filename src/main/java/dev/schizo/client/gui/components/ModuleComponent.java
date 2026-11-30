@@ -338,12 +338,12 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
    @Override
    public void render(PoseStack poseStack, double mouseX, double mouseY) {
       super.render(poseStack, mouseX, mouseY);
-      boolean enabled = this.module instanceof UIModule || this.module.isToggled();
+      boolean moduleEnabled = this.module instanceof UIModule || this.module.isToggled();
       if (!this.enabledAnimationInitialized) {
-         this.enabledAnimation.setValue(enabled ? 1.0F : 0.0F);
+         this.enabledAnimation.setValue(moduleEnabled ? 1.0F : 0.0F);
          this.enabledAnimationInitialized = true;
       }
-      this.enabledAnimation.setTarget(enabled, dev.schizo.client.gui.UiMotionPolicy.durationMillis(150L,
+      this.enabledAnimation.setTarget(moduleEnabled, dev.schizo.client.gui.UiMotionPolicy.durationMillis(150L,
          this.getUiModule().getAnimationSpeed()));
 
       boolean gradientEnabled = this.getUiModule()
