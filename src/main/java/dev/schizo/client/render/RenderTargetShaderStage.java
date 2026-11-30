@@ -93,12 +93,7 @@ public class RenderTargetShaderStage implements ClientAccess, ShaderStage {
 
    @Override
    public void apply(RenderTarget inputTarget) {
-      RenderUtils.clearColor(
-         this.outputTarget
-      );
-      RenderUtils.clearDepth(
-         this.outputTarget
-      );
+      RenderUtils.clearColorAndDepth(this.outputTarget);
       RenderTargetUtils.overrideRenderTargets(
          this.outputTarget
       );
