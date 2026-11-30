@@ -12,6 +12,23 @@ final class ColorPickerInput {
       return (float)Math.max(0, Math.min(1, (pointer - start) / Math.max(1, size - 1)));
    }
 
+   private static final java.util.regex.Pattern HEX_DRAFT =
+      java.util.regex.Pattern.compile("#?[0-9A-Fa-f]{0,8}");
+
+   /** Insert a valid partial hex value atomically, preserving the current selection on rejection. */
+   static boolean insertDraft(LegacyTextDraft draft, String input) {
+      if (draft == null || input == null || input.isEmpty()) return false;
+      String normalized = input.strip();
+      if (normalized.isEmpty() || normalized.length() > 9) return false;
+      int remaining = draft.text().length() - (draft.selectionEnd() - draft.selectionStart());
+      if (remaining + normalized.length() > 9) return false;
+      String candidate = draft.text().substring(0, draft.selectionStart()) + normalized
+         + draft.text().substring(draft.selectionEnd());
+      if (!HEX_DRAFT.matcher(candidate).matches()) return false;
+      draft.insert(normalized);
+      return true;
+   }
+
    static Color parse(String text, int currentAlpha, boolean opaque) {
       if (text == null) return null;
       String hex = text.strip();

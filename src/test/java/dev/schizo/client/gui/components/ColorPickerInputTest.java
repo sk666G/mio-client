@@ -20,6 +20,31 @@ class ColorPickerInputTest {
       assertEquals(new Color(255, 0, 0, 0), ColorPickerInput.parse("#00FF0000", 60, false));
    }
 
+   @Test void hexDraftSupportsSelectionReplacementAndPartialInput() {
+      var draft = new LegacyTextDraft("#FF0000");
+      draft.selectAll();
+      assertTrue(ColorPickerInput.insertDraft(draft, "#12ABEF"));
+      assertEquals("#12ABEF", draft.text());
+      draft.home();
+      draft.right();
+      draft.right(true);
+      assertEquals("12", draft.selectedText());
+      assertTrue(ColorPickerInput.insertDraft(draft, "34"));
+      assertEquals("#34ABEF", draft.text());
+      assertTrue(ColorPickerInput.insertDraft(draft, "a"));
+      assertEquals("#34aABEF", draft.text());
+   }
+
+   @Test void invalidOrOversizedHexPastePreservesSelection() {
+      var draft = new LegacyTextDraft("#123456");
+      draft.selectAll();
+      assertFalse(ColorPickerInput.insertDraft(draft, "#123456789"));
+      assertFalse(ColorPickerInput.insertDraft(draft, "#12GG56"));
+      assertFalse(ColorPickerInput.insertDraft(draft, "#12 56"));
+      assertEquals("#123456", draft.selectedText());
+      assertEquals("#123456", draft.text());
+   }
+
    @Test void invalidTextCannotBecomeAColor() {
       for (String invalid : new String[]{"", "#", "#12", "#12XYZ4", "0xFF0000", "#-12345", "#123456789"}) {
          assertNull(ColorPickerInput.parse(invalid, 255, false));

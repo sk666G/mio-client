@@ -12,6 +12,8 @@ package dev.schizo.client.gui.components;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.schizo.client.ClientAccess;
 import dev.schizo.client.gui.CloseState;
+import dev.schizo.client.gui.ScissorStack;
+import org.lwjgl.glfw.GLFW;
 import dev.schizo.client.gui.GuiElement;
 import dev.schizo.client.gui.panels.Panel;
 import dev.schizo.client.gui.screens.ClientScreen;
@@ -48,7 +50,8 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    private String storedHex = "";
    private static final Color HEX_SURFACE = new Color(32, 32, 35, 245);
    private Color hexOriginal;
-   private String hexDraft = "";
+   private LegacyTextDraft hexDraft;
+   private float hexScroll;
    private String hexError = "";
    private static final int[] HUE_COLORS = {
       0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF,
@@ -74,9 +77,28 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    private void beginHexEdit() {
       this.getClickGui().setEditingSetting(this);
       this.hexOriginal = this.storedColor();
-      this.hexDraft = ColorPickerInput.format(this.hexOriginal, this.setting.opaqueColor);
+      this.hexDraft = new LegacyTextDraft(ColorPickerInput.format(this.hexOriginal, this.setting.opaqueColor));
+      this.hexDraft.selectAll();
+      this.hexScroll = 0;
       this.hexError = "";
       this.editing = true;
+   }
+
+   private static boolean modifier(int left, int right) {
+      long window = ClientAccess.schizoMinecraft.getWindow().handle();
+      return GLFW.glfwGetKey(window, left) == GLFW.GLFW_PRESS || GLFW.glfwGetKey(window, right) == GLFW.GLFW_PRESS;
+   }
+
+   private void moveHexCaret(double mouseX, boolean extend) {
+      if (this.hexDraft == null || !Double.isFinite(mouseX)) return;
+      float left = this.panel.getX() + 8;
+      float width = Math.max(0, this.panel.getWidth() - 16);
+      float caret = TextEditorGeometry.width(this.hexDraft.text(), this.hexDraft.caret(), FontRenderer.INSTANCE::getWidth);
+      float total = TextEditorGeometry.width(this.hexDraft.text(), this.hexDraft.text().length(), FontRenderer.INSTANCE::getWidth);
+      this.hexScroll = TextEditorGeometry.scroll(this.hexScroll, caret, total, Math.max(0, width - 1));
+      int offset = TextEditorGeometry.caretAt(this.hexDraft.text(), mouseX - left + this.hexScroll,
+         FontRenderer.INSTANCE::getWidth);
+      this.hexDraft.moveTo(offset, extend);
    }
 
    private void commitHexEdit() {
@@ -84,7 +106,8 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          this.hexError = "Color changed externally. Escape and reopen.";
          return;
       }
-      Color color = ColorPickerInput.parse(this.hexDraft, this.hexOriginal.getAlpha(), this.setting.opaqueColor);
+      if (this.hexDraft == null || this.hexOriginal == null) return;
+      Color color = ColorPickerInput.parse(this.hexDraft.text(), this.hexOriginal.getAlpha(), this.setting.opaqueColor);
       if (color == null) {
          this.hexError = "Use #RGB, #RRGGBB or #AARRGGBB.";
          return;
@@ -142,27 +165,40 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          return;
       }
       if (this.editing) {
+         if (this.hexDraft == null) return;
+         boolean control = modifier(GLFW.GLFW_KEY_LEFT_CONTROL, GLFW.GLFW_KEY_RIGHT_CONTROL);
+         boolean shift = modifier(GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_KEY_RIGHT_SHIFT);
          switch (keyCode) {
-            case 256 -> this.cancelInput();
-            case 257, 335 -> this.commitHexEdit();
-            case 259 -> {
-               if (!this.hexDraft.isEmpty()) this.hexDraft = this.hexDraft.substring(0, this.hexDraft.length() - 1);
-               this.hexError = "";
+            case GLFW.GLFW_KEY_ESCAPE -> {
+               ClientContext.getClickGui().suppressEscapeClose();
+               this.cancelInput();
             }
-            case 65, 86 -> {
-               long window = ClientAccess.schizoMinecraft.getWindow().handle();
-               boolean control = org.lwjgl.glfw.GLFW.glfwGetKey(window, 341) == 1
-                  || org.lwjgl.glfw.GLFW.glfwGetKey(window, 345) == 1;
-               if (control && keyCode == 65) this.hexDraft = "";
-               if (control && keyCode == 86) {
-                  String pasted = ClientAccess.schizoMinecraft.keyboardHandler.getClipboard().strip();
-                  if (ColorPickerInput.parse(pasted, this.hexOriginal.getAlpha(), this.setting.opaqueColor) != null) {
-                     this.hexDraft = pasted;
-                     this.hexError = "";
-                  } else this.hexError = "Invalid hexadecimal color.";
-               }
+            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> this.commitHexEdit();
+            case GLFW.GLFW_KEY_A -> { if (control) this.hexDraft.selectAll(); else return; }
+            case GLFW.GLFW_KEY_C -> {
+               if (control && this.hexDraft.hasSelection()) ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(this.hexDraft.selectedText());
+               else return;
             }
+            case GLFW.GLFW_KEY_X -> {
+               if (control && this.hexDraft.hasSelection()) {
+                  ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(this.hexDraft.selectedText());
+                  this.hexDraft.delete();
+               } else return;
+            }
+            case GLFW.GLFW_KEY_V -> {
+               if (!control) return;
+               String pasted = ClientAccess.schizoMinecraft.keyboardHandler.getClipboard();
+               if (!ColorPickerInput.insertDraft(this.hexDraft, pasted)) this.hexError = "Invalid hexadecimal color.";
+            }
+            case GLFW.GLFW_KEY_BACKSPACE -> this.hexDraft.backspace();
+            case GLFW.GLFW_KEY_DELETE -> this.hexDraft.delete();
+            case GLFW.GLFW_KEY_HOME -> this.hexDraft.home(shift);
+            case GLFW.GLFW_KEY_END -> this.hexDraft.end(shift);
+            case GLFW.GLFW_KEY_LEFT -> this.hexDraft.left(shift);
+            case GLFW.GLFW_KEY_RIGHT -> this.hexDraft.right(shift);
+            default -> { return; }
          }
+         if (this.editing) this.hexError = "";
          return;
       }
       this.controls.forEach(control -> control.keyPressed(keyCode));
@@ -332,9 +368,35 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          HEX_SURFACE);
       if (this.editing) GuiDrawUtils.drawRectOutline(poses, hexLeft, hexY,
          hexLeft + hexWidth - 1, hexY + this.getBaseHeight() - 1, this.hexError.isEmpty() ? this.getAccentColor() : Color.ORANGE);
-      String hex = this.editing ? this.hexDraft + "_" : this.storedHex;
-      FontRenderer.INSTANCE.drawWithoutShadow(poses, StudioControlStyle.fitText(hex, hexWidth - 6),
-         hexLeft + 3, hexY + this.getTextYOffset(), Color.WHITE);
+      if (this.editing && this.hexDraft != null) {
+         float textLeft = hexLeft + 3, available = Math.max(0, hexWidth - 6);
+         String draftText = this.hexDraft.text();
+         float caret = TextEditorGeometry.width(draftText, this.hexDraft.caret(), FontRenderer.INSTANCE::getWidth);
+         float total = TextEditorGeometry.width(draftText, draftText.length(), FontRenderer.INSTANCE::getWidth);
+         this.hexScroll = TextEditorGeometry.scroll(this.hexScroll, caret, total, Math.max(0, available - 1));
+         GuiDrawUtils.flush();
+         ScissorStack.pushIntersection((int)textLeft, hexY, (int)available, this.getBaseHeight());
+         try {
+            float drawX = textLeft - this.hexScroll;
+            if (this.hexDraft.hasSelection()) {
+               float start = TextEditorGeometry.width(draftText, this.hexDraft.selectionStart(), FontRenderer.INSTANCE::getWidth);
+               float end = TextEditorGeometry.width(draftText, this.hexDraft.selectionEnd(), FontRenderer.INSTANCE::getWidth);
+               GuiDrawUtils.fillRect(poses, drawX + start, hexY + 2, drawX + end, hexY + this.getBaseHeight() - 2,
+                  ColorUtils.withAlpha(this.getAccentColor(), 115));
+               GuiDrawUtils.flush();
+            }
+            FontRenderer.INSTANCE.drawWithoutShadow(poses, draftText, drawX, hexY + this.getTextYOffset(), Color.WHITE);
+            GuiDrawUtils.flush();
+            GuiDrawUtils.fillRect(poses, drawX + caret, hexY + 2, drawX + caret + 1,
+               hexY + this.getBaseHeight() - 2, Color.WHITE);
+         } finally {
+            try { GuiDrawUtils.flush(); }
+            finally { ScissorStack.pop(); }
+         }
+      } else {
+         FontRenderer.INSTANCE.drawWithoutShadow(poses, StudioControlStyle.fitText(this.storedHex, hexWidth - 6),
+            hexLeft + 3, hexY + this.getTextYOffset(), Color.WHITE);
+      }
       if (inside(mouseX, mouseY, hexLeft, hexY, hexWidth, this.getBaseHeight())) {
          ClientScreen.cursor = CursorType.INPUT;
          this.getClickGui().setTooltipText(this.hexError.isEmpty()
@@ -396,6 +458,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       }
       if (button == 0 && inside(mouseX, mouseY, this.panel.getX() + 5, this.hexY(), this.pickerSize(), this.getBaseHeight())) {
          if (!this.editing) this.beginHexEdit();
+         else this.moveHexCaret(mouseX, modifier(GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_KEY_RIGHT_SHIFT));
          return;
       }
       if (this.editing) this.cancelInput();
@@ -433,11 +496,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          return;
       }
       if (this.editing) {
-         if (this.hexDraft.length() < 9 && ("0123456789abcdefABCDEF".indexOf(character) >= 0
-            || character == '#' && this.hexDraft.isEmpty())) {
-            this.hexDraft += character;
-            this.hexError = "";
-         }
+         if (this.hexDraft != null && ColorPickerInput.insertDraft(this.hexDraft, String.valueOf(character))) this.hexError = "";
          return;
       }
       this.controls.forEach(control -> control.charTyped(character));
@@ -451,7 +510,8 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       this.draggingHue=false;
       this.draggingAlpha=false;
       this.hexOriginal = null;
-      this.hexDraft = "";
+      this.hexDraft = null;
+      this.hexScroll = 0;
       this.hexError = "";
       this.controls.forEach(GuiElement::cancelInput);
    }
