@@ -37,59 +37,20 @@ public class RegistrySetSettingComponent<E> extends SettingComponent<java.util.S
    public void render(PoseStack poseStack, double mouseX, double mouseY) {
       if (!this.isUnavailable()) {
          super.render(poseStack, mouseX, mouseY);
-         GuiDrawUtils.fillRect(
-            poseStack,
-            this.panel
-                  .getX()
-               + this.getHorizontalPadding(),
-            this.panel
-                     .getY()
-                  + this.yOffset
-               + 0.5F,
-            this.panel
-                  .getX()
-               + this.panel
-                  .getWidth()
-               - 1,
-            this.panel
-                     .getY()
-                  + this.yOffset
-                  + this.getHeight()
-               - 0.5F,
-            this.getUiModule().colorSetting.getValue()
-         );
-         String settingName = this.setting.getName();
-         String selectionCount = "[%d]"
-            .formatted((this.setting.getValue()).size());
-         float textY = this.panel
-               .getY()
-            + this.getTextYOffset()
-            - this.getHoverAnimationValue()
-            + this.yOffset;
-         FontRenderer.INSTANCE
-            .drawWithShadow(
-               poseStack,
-               settingName,
-               this.panel
-                     .getX()
-                  + 4,
-               textY,
-               this.getUiModule().textColorSetting.getValue()
-            );
-         FontRenderer.INSTANCE
-            .drawWithShadow(
-               poseStack,
-               selectionCount,
-               this.panel
-                        .getX()
-                     + this.panel
-                        .getWidth()
-                  - FontRenderer.INSTANCE
-                     .getWidth(selectionCount)
-                  - 2.5F,
-               textY,
-               this.getUiModule().textColorSetting.getValue()
-            );
+         float x = this.panel.getX(), y = this.panel.getY() + this.yOffset;
+         float w = this.panel.getWidth(), h = this.getHeight();
+         Color accent = this.getUiModule().colorSetting.getValue();
+         FontRenderer font = FontRenderer.INSTANCE;
+         StudioControlStyle.softRect(poseStack, x + 3, y + 1, w - 6, h - 2,
+            dev.schizo.client.render.ColorUtils.withAlpha(Color.WHITE, 12));
+         String count = "[" + this.setting.getValue().size() + "]";
+         float countWidth = font.getWidth(count);
+         String label = StudioControlStyle.fitText(this.setting.getName(), Math.max(0, w - countWidth - 19));
+         font.drawWithoutShadow(poseStack, label, x + 6, y + this.getTextYOffset(),
+            this.getUiModule().textColorSetting.getValue());
+         if (countWidth <= w - 12) {
+            font.drawWithoutShadow(poseStack, count, x + w - 7 - countWidth, y + this.getTextYOffset(), accent);
+         }
       }
    }
 
