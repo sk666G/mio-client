@@ -22,4 +22,24 @@ class PanelBoundsTest {
    }
 
 
+   @Test
+   void animatedHeightAlwaysPreservesHeaderAndMatchesBodyProgress() {
+      assertEquals(20, PanelBounds.visibleHeight(20, 100, 0.0F));
+      assertEquals(40, PanelBounds.visibleHeight(20, 100, 0.25F));
+      assertEquals(100, PanelBounds.visibleHeight(20, 100, 1.0F));
+      assertEquals(20, PanelBounds.visibleHeight(20, 10, 0.5F));
+      assertEquals(20, PanelBounds.visibleHeight(20, 100, Float.NaN));
+      assertEquals(100, PanelBounds.visibleHeight(20, 100, 5.0F));
+   }
+
+   @Test
+   void scrollingRetainsFractionalInputAndStopsAtBothBounds() {
+      assertEquals(-0.5, PanelBounds.scrollBy(0, -0.025, 300, 100), 0.000001);
+      assertEquals(-1.0, PanelBounds.scrollBy(-0.5, -0.025, 300, 100), 0.000001);
+      assertEquals(-200.0, PanelBounds.scrollBy(0, -Double.MAX_VALUE, 300, 100));
+      assertEquals(0.0, PanelBounds.scrollBy(-200, Double.MAX_VALUE, 300, 100));
+      assertEquals(-50.0, PanelBounds.scrollBy(-50, Double.NaN, 300, 100));
+      assertEquals(0.0, PanelBounds.clampScroll(-50, 80, 100));
+      assertEquals(-20.0, PanelBounds.clampScroll(-200, 120, 100));
+   }
 }

@@ -9,6 +9,24 @@ final class PanelBounds {
       return Math.clamp(coordinate, 0, limit);
    }
 
+   static int visibleHeight(int headerHeight, int totalHeight, float expansion) {
+      int body = Math.max(0, totalHeight - headerHeight);
+      float progress = Float.isFinite(expansion) ? Math.clamp(expansion, 0.0F, 1.0F) : 0.0F;
+      return headerHeight + (int)(body * progress);
+   }
+
+   static double clampScroll(double offset, int contentHeight, int viewportHeight) {
+      if (!Double.isFinite(offset)) return 0.0;
+      return Math.clamp(offset, Math.min(0.0, (double)viewportHeight - contentHeight), 0.0);
+   }
+
+   static double scrollBy(double offset, double wheel, int contentHeight, int viewportHeight) {
+      if (!Double.isFinite(wheel)) return clampScroll(offset, contentHeight, viewportHeight);
+      // Bound the wheel before multiplication, retaining fractional trackpad steps.
+      double delta = Math.clamp(wheel, -1_000_000.0, 1_000_000.0) * 20.0;
+      return clampScroll(clampScroll(offset, contentHeight, viewportHeight) + delta, contentHeight, viewportHeight);
+   }
+
    static int ensureHeaderVisible(int computedLimit, int headerHeight) {
       return Math.max(computedLimit, Math.max(1, headerHeight + 1));
    }

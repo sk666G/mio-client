@@ -31,7 +31,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.util.Mth;
 
 public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    public final ArrayList<GuiElement> children = new ArrayList<>();
@@ -59,8 +58,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    private int height;
    private int contentHeight;
    private boolean heightLimitDisabled;
-   private int scrollOffset;
-   private int scrollRecoveryCounter;
+   private double scrollOffset;
    private int dockWidth;
    private int dockHeight;
 
@@ -76,18 +74,12 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    public void resetScroll() {
       this.scrollOffset = 0;
       this.scrollAnimation.setValue(0.0F);
-      this.scrollRecoveryCounter = 0;
       this.updateLayout();
    }
 
    public boolean isDocked() {
       return this.dockWidth > 0;
    }
-
-   private static final float SCROLL_RECOVERY_FPS_BASE = 200.0F;
-   private static final float SCROLL_RECOVERY_SPEED = 20.0F;
-   private static final int SLOW_FRAME_RATE = 40;
-   private static final int MAX_SCROLL_OVERSHOOT = 40;
 
    public void updateLayout() {
       int animatedScrollOffset = (int)this.scrollAnimation
@@ -106,12 +98,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       }
 
       int heightLimit = this.getHeightLimit();
-      this.contentHeight = this.expansionAnimation
-               .getValue()
-            == 0.0F
-         ? this.getHeaderHeight()
-            + 1
-         : nextYOffset - animatedScrollOffset;
+      this.contentHeight = nextYOffset - animatedScrollOffset;
       if (this.heightLimitDisabled && !this.isDocked()) {
          this.height = this.contentHeight;
       } else {
@@ -122,42 +109,11 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    }
 
    private void recoverScrollOffset() {
-      if (!this.heightLimitDisabled || this.isDocked()) {
-         int minimumOffset = Math.min(
-            -this.contentHeight
-               + this.height,
-            0
-         );
-         byte maximumOffset = 0;
-         int framesPerSecond = ClientContext.frameTiming.getFramesPerSecond();
-         float recoveryDivisor = framesPerSecond / SCROLL_RECOVERY_FPS_BASE
-            * SCROLL_RECOVERY_SPEED;
-         if (framesPerSecond <= SLOW_FRAME_RATE) {
-            recoveryDivisor /= 2.0F;
-         }
+      this.scrollOffset = PanelBounds.clampScroll(this.scrollOffset, this.contentHeight, this.height);
+   }
 
-         if (this.scrollOffset < minimumOffset) {
-            this.scrollOffset = this.scrollOffset
-               + (int)Math.min(
-                  this.scrollRecoveryCounter++ / recoveryDivisor,
-                  minimumOffset - this.scrollOffset
-               );
-         } else if (this.scrollOffset > maximumOffset) {
-            this.scrollOffset = this.scrollOffset
-               - (int)Math.min(
-                  this.scrollRecoveryCounter++ / recoveryDivisor,
-                  this.scrollOffset - maximumOffset
-               );
-         } else {
-            this.scrollRecoveryCounter = 0;
-         }
-
-         this.scrollOffset = Mth.clamp(
-            this.scrollOffset,
-            minimumOffset - MAX_SCROLL_OVERSHOOT,
-            maximumOffset + MAX_SCROLL_OVERSHOOT
-         );
-      }
+   public int getVisibleHeight() {
+      return PanelBounds.visibleHeight(this.getHeaderHeight(), this.height, this.getExpansionValue());
    }
 
    public void disableHeightLimit() {
@@ -239,7 +195,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
 
    public void placeWithinViewport(int x, int y, double width, double height) {
       this.setX(PanelBounds.clampPosition(x, width, this.getWidth()));
-      this.setY(PanelBounds.clampPosition(y, height, this.getHeight()));
+      this.setY(PanelBounds.clampPosition(y, height, this.getVisibleHeight()));
    }
 
    public float getExpansionValue() {
@@ -341,7 +297,8 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          endColor = ColorUtils.toArgb(uiColor, 0);
       }
 
-      if (fadeAmount != 0.0F) {
+      float fadeHeight = Math.min(10.0F, Math.max(0, this.getVisibleHeight() - this.getHeaderHeight()));
+      if (fadeAmount != 0.0F && fadeHeight > 0) {
          GuiDrawUtils.fillVerticalGradient(
             poseStack,
             this.x,
@@ -349,10 +306,10 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
                ? this.y
                   + this.getHeaderHeight()
                : this.y
-                  + this.height * expansionValue
-                  - 10.0F,
+                  + this.getVisibleHeight()
+                  - fadeHeight,
             this.getWidth(),
-            10.5F,
+            fadeHeight,
             startColor,
             endColor
          );
@@ -373,7 +330,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          .updateAndGet();
       this.scrollAnimation
          .setTarget(
-            this.scrollOffset
+            (float)this.scrollOffset
          );
       this.scrollAnimation
          .updateAndGet();
@@ -446,16 +403,15 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
             + headerVerticalOffset,
          this.applyHeaderAlpha(this.isDocked() || refined ? Color.WHITE : schizoStyle ? uiColor : Color.white)
       );
-      if (expansionValue != 0.0F) {
+      int visibleContent = Math.max(0, this.getVisibleHeight() - this.getHeaderHeight());
+      if (visibleContent > 0) {
          GuiDrawUtils.flush();
          ScissorStack.push(
             this.x - 1,
             this.y
                + this.getHeaderHeight(),
             this.getWidth() + 1,
-            (int)(this.height * expansionValue)
-               + 1
-               - this.getHeaderHeight()
+            visibleContent
          );
       }
 
@@ -463,7 +419,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          Color backgroundColor = UIModule.INSTANCE
             .backgroundSetting
             .getValue();
-         if (expansionValue > 0.0F && !this.children.isEmpty()) {
+         if (visibleContent > 0 && !this.children.isEmpty()) {
             GuiDrawUtils.fillRect(
                poseStack,
                this.x,
@@ -482,8 +438,8 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
                      if (this.isChildVisible(child)) {
                         child.update(mouseX, mouseY);
                         int childYOffset = child.getYOffset();
-                        if (childYOffset <= this.height
-                           && childYOffset + child.getHeight() >= 0) {
+                        if (childYOffset < this.getHeaderHeight() + visibleContent
+                           && childYOffset + child.getHeight() > this.getHeaderHeight()) {
                            child.render(poseStack, mouseX, mouseY);
                         }
                      }
@@ -491,7 +447,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
                );
          }
       } finally {
-         if (expansionValue != 0.0F) {
+         if (visibleContent > 0) {
             try {
                GuiDrawUtils.flush();
             } finally {
@@ -534,7 +490,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
             true
          );
          if (!this.isDocked() && UIModule.INSTANCE.lineSetting.getValue()) {
-            float outlineHeight = (int)(this.height * expansionValue)
+            float outlineHeight = this.getVisibleHeight()
                + 0.5F;
             if (outlineHeight
                <= this.getHeaderHeight()
@@ -555,8 +511,8 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       } finally {
          poseStack.popPose();
       }
-      this.recoverScrollOffset();
       this.updateLayout();
+      this.recoverScrollOffset();
       GuiDrawUtils.flush();
    }
 
@@ -593,19 +549,17 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          && mouseY >= this.y
          && mouseY
             <= this.y
-               + this.height;
+               + this.getVisibleHeight();
    }
 
    @Override
    public void mouseClicked(double mouseX, double mouseY, int button) {
-      if (!this.isDocked() && this.isMouseOverHeader(mouseX, mouseY)
-         && button == 1) {
-         this.setExpanded(
-            !this.expanded
-         );
+      if (this.isMouseOverHeader(mouseX, mouseY)) {
+         if (!this.isDocked() && button == 1) this.setExpanded(!this.expanded);
+         return;
       }
 
-      if (this.expanded) {
+      if (this.expanded && this.isMouseOver(mouseX, mouseY)) {
          for (GuiElement child : this.children) {
             if (this.isChildVisible(child)) {
                child.mouseClicked(mouseX, mouseY, button);
@@ -643,8 +597,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       if (this.expanded) {
          if (this.isMouseOver(mouseX, mouseY)
             && (!this.heightLimitDisabled || this.isDocked())) {
-            this.scrollOffset = this.scrollOffset
-               + (int)(scrollAmount * 20.0D);
+            this.scrollOffset = PanelBounds.scrollBy(this.scrollOffset, scrollAmount, this.contentHeight, this.height);
          }
 
          for (GuiElement child : this.children) {

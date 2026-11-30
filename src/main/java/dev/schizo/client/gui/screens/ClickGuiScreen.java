@@ -377,8 +377,15 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    }
 
    @Override
+   protected boolean usesExclusivePanelPointer() { return true; }
+
+   @Override
+   protected boolean isPanelPointerObscured(double x, double y) { return this.bar().contains(x, y); }
+
+   @Override
    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
       if (this.closing) return false;
+      if (this.hasPanelPointerCapture()) return true;
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
       double x = event.x() / scale, y = event.y() / scale;
       FloatingGuiBar l = this.bar();
@@ -423,6 +430,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+      if (this.hasPanelPointerCapture()) return true;
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
       if (this.bar().contains(mouseX / scale, mouseY / scale)) return true;
       return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
