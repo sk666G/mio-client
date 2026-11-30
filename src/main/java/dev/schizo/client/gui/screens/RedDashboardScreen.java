@@ -41,6 +41,17 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       return 1F-inverse*inverse*inverse*inverse;
    };
    private static final String[] TOOLS={"HUD","Performance","Profiles","Health","Appearance","Quick access"};
+   private enum Filter {
+      ALL("All"), ENABLED("Enabled"), FAVORITES("Saved");
+      final String label;
+      Filter(String label){this.label=label;}
+      boolean accepts(boolean enabled,boolean favorite){return this==ALL || (this==ENABLED?enabled:favorite);}
+   }
+   private Filter filter=Filter.ALL;
+   private final FloatAnimation filterSelection=new FloatAnimation();
+   private boolean filterGeometryReady;
+   private boolean filterGeometryHome;
+   private int filterGeometryY;
    private record Entry(Module module, Panel panel, ModuleComponent component, String metadata) {}
    private static final class CardMotion {
       final FloatAnimation hover=new FloatAnimation(), enabled=new FloatAnimation();
@@ -104,6 +115,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       if(ClientAccess.schizoMinecraft.screen==this) return;
       clearDetails();
       category=null;
+      filter=Filter.ALL;
       query="";
       if(searchBox!=null) searchBox.setValue("");
       super.open();
@@ -115,6 +127,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       super.init();
       layout=null;
       rendered=false;
+      filterGeometryReady=false;
       rebuildIndex();
       clearDetails();
       category=getPanels().contains(previousCategory)?previousCategory:null;
@@ -142,7 +155,18 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       if(ClientContext.configurationManager!=null) ClientContext.configurationManager.saveAsyncSnapshot();
    }
    @Override public void tick() {
-      if(!closing || getTransitionOpacity()>0F) return;
+      if(!closing) {
+         if(filter!=Filter.ALL && detailPanel==null) {
+            boolean changed=false;
+            for(Entry entry:index) {
+               boolean matches=(!query.isBlank()?PaletteMatcher.matchesModule(entry.module().getName(),entry.metadata(),query):category==null||entry.panel()==category);
+               if(matches && filter.accepts(entry.module().isToggled(),favorite(entry.module()))!=results.contains(entry)){changed=true;break;}
+            }
+            if(changed)refreshResults(false);
+         }
+         return;
+      }
+      if(getTransitionOpacity()>0F) return;
       var parent=getParentScreen();
       setParentScreen(null);
       if(parent==null) super.onClose();
@@ -176,6 +200,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
    private void refreshResults(boolean restartMotion) {
       List<Entry> next=new ArrayList<>();
       for(Entry entry:index) {
+         if(!filter.accepts(entry.module().isToggled(),favorite(entry.module()))) continue;
          if(!query.isBlank()) {
             if(PaletteMatcher.matchesModule(entry.module().getName(),entry.metadata(),query)) next.add(entry);
          } else if(category==null || entry.panel()==category) next.add(entry);
@@ -212,6 +237,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       clearDetails();
       if(searchBox!=null) searchBox.setValue("");
       category=panel;
+      filter=Filter.ALL;
       query="";
       if(panel!=null && !(panel instanceof ModuleCategoryPanel)) {
          detailPanel=panel;
@@ -243,6 +269,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
    @Override public boolean revealModule(Module module) {
       if(module==null || searchBox==null) return false;
       for(Entry entry:index) if(entry.module()==module) {
+         filter=Filter.ALL;
          searchBox.setValue(module.getName());
          showDetails(entry);
          return true;
@@ -257,6 +284,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       layout=next;
       if(resized) {
          renderedCards=null;
+         filterGeometryReady=false;
          navigation.setValue(layout.tab(Math.max(0,getPanels().indexOf(category)+1)).x());
          scrollTarget=Math.min(scrollTarget,layout.maxScroll(results.size(),home()));
          scroll.setValue(scrollTarget);
@@ -395,10 +423,38 @@ public final class RedDashboardScreen extends ClickGuiScreen {
          statsAt=now;
       }
       String name=ClientAccess.schizoMinecraft.getUser().getName();
-      large(pose,"Welcome back, "+name,x+12,y+7,w-24,WHITE,1.65F);
-      int statsY=y+9+(int)Math.ceil(layout.lineHeight()*1.65)+4;
-      text(pose,index.size()+" modules  /  "+enabledCount+" enabled  /  "+favoriteCount+" favorites",x+12,statsY,w-24,MUTED);
-      text(pose,"YOUR MODULES",x,y+h+3,w,accent());
+      large(pose,"Welcome back, "+name,x+10,y+5,w-20,WHITE,1.5F);
+      int statsY=y+7+(int)Math.ceil(layout.lineHeight()*1.5)+2;
+      text(pose,index.size()+" modules  /  "+enabledCount+" enabled  /  "+favoriteCount+" favorites",x+10,statsY,w-20,MUTED);
+      GuiDrawUtils.flush();
+   }
+   private void drawFilters(PoseStack pose,int mx,int my) {
+      boolean isHome=home();
+      var selected=layout.filter(filter.ordinal(),isHome);
+      if(!filterGeometryReady||filterGeometryHome!=isHome||filterGeometryY!=selected.y()) {
+         filterSelection.setValue(selected.x());
+         filterGeometryReady=true;
+         filterGeometryHome=isHome;
+         filterGeometryY=selected.y();
+      }
+      filterSelection.setTarget(selected.x(),duration(180));
+      int selectedX=Math.round(filterSelection.getValue(EASE));
+      for(int i=0;i<RedDashboardLayout.FILTERS;i++) {
+         var r=layout.filter(i,isHome);
+         rounded(pose,r,r.contains(mx,my)?0xff282828:SURFACE);
+      }
+      rounded(pose,selectedX,selected.y(),selected.w(),selected.h(),mix(SURFACE,opaque(accent()),0.27F));
+      GuiDrawUtils.fillRect(pose,selectedX+3,selected.bottom()-2,selectedX+selected.w()-3,selected.bottom()-1,opaque(accent()));
+      GuiDrawUtils.flush();
+      for(Filter option:Filter.values()) {
+         var r=layout.filter(option.ordinal(),isHome);
+         String label=option.label;
+         if(option==Filter.FAVORITES&&FontRenderer.INSTANCE.getWidth("Favorites")<=r.w()-8)label="Favorites";
+         centered(pose,label,r,option==filter?WHITE:MUTED);
+      }
+      String title=isHome?"MODULES":query.isBlank()?getSelectedPanelName():"Search results";
+      text(pose,title+"  /  "+results.size(),layout.left(),selected.y()+(selected.h()-layout.lineHeight())/2F,
+         layout.filter(0,isHome).x()-layout.left()-6,WHITE);
       GuiDrawUtils.flush();
    }
    private float reveal(int index) {
@@ -446,8 +502,8 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       Module module=entry.module();
       var settings=layout.settings(r);
       int sx=r.x()+8, line=layout.lineHeight();
-      text(pose,module.getName(),r.x()+8,r.y()+6,layout.favorite(r).x()-r.x()-12,faded(WHITE,visible));
-      text(pose,Objects.toString(module.getDescription(),""),r.x()+8,r.y()+9+line,r.w()-16,faded(MUTED,visible));
+      text(pose,module.getName(),r.x()+8,r.y()+5,layout.favorite(r).x()-r.x()-12,faded(WHITE,visible));
+      text(pose,Objects.toString(module.getDescription(),""),r.x()+8,r.y()+7+line,r.w()-16,faded(MUTED,visible));
       text(pose,module.isToggled()?"ON":"OFF",sx+31,(float)settings.centerY()-line/2F,
          Math.max(0,settings.x()-sx-35),faded(module.isToggled()?accent():MUTED,visible));
       centered(pose,"Settings",settings,faded(WHITE,visible));
@@ -463,7 +519,8 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       drawnPage=page.getValue();
       renderedCards=null;
       if(results.isEmpty()) {
-         text(pose,"No matching modules",area.x()+5,area.y()+8,area.w()-10,MUTED);
+         String message=filter==Filter.FAVORITES?"No saved modules. Bookmark a card to add it.":filter==Filter.ENABLED?"No enabled modules match.":"No matching modules";
+         text(pose,message,area.x()+5,area.y()+8,area.w()-10,MUTED);
          return;
       }
       int first=Math.max(0,(drawnScroll-13-layout.stride())/layout.stride())*layout.columns();
@@ -504,10 +561,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
          text(pose,title,layout.back().right()+10,layout.contentY()+5,layout.span()-84,WHITE);
       } else {
          if(home()) drawHome(pose);
-         else {
-            String title=query.isBlank()?getSelectedPanelName():"Search results";
-            text(pose,title+"  /  "+results.size()+" modules",layout.left(),layout.contentY()+4,layout.span(),WHITE);
-         }
+         drawFilters(pose,mx,my);
          drawCards(pose,mx,my);
       }
       for(int i=0;i<TOOLS.length;i++) {
@@ -555,6 +609,12 @@ public final class RedDashboardScreen extends ClickGuiScreen {
             return;
          }
          for(int i=0;i<TOOLS.length;i++)if(layout.tool(i).contains(mx,my)){openTool(i);return;}
+         if(detailPanel==null) for(Filter option:Filter.values()) {
+            if(layout.filter(option.ordinal(),home()).contains(mx,my)) {
+               if(filter!=option){filter=option;refreshResults(true);}
+               return;
+            }
+         }
          if(detailPanel!=null&&layout.back().contains(mx,my)) {
             clearDetails();refreshResults(true);return;
          }
@@ -576,7 +636,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       } else if(button==0&&layout.favorite(r).contains(mx,my)) {
          var prefs=ClientContext.modulePreferencesRegistry;
          if(prefs!=null){prefs.toggleFavorite(hit.module());refreshResults(false);}
-      } else if(button==0) {hit.module().toggle();statsAt=0L;}
+      } else if(button==0) {hit.module().toggle();statsAt=0L;if(filter==Filter.ENABLED)refreshResults(false); }
    }
    private void openTool(int tool) {
       setEditingSetting(null);
@@ -630,6 +690,9 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       return super.keyPressed(event);
    }
    // The tests click actual rendered geometry, not parallel mock controls.
+   public double filterPointerX(int i){return layout.filter(i,home()).centerX();}
+   public double filterPointerY(){return layout.filter(0,home()).centerY();}
+   public int getVisibleModuleCount(){return results.size();}
    public double categoryPointerX(int i){return layout.tab(i+1).centerX();}
    public double categoryPointerY(){return layout.tab(0).centerY();}
    public double searchPointerX(){return layout.search().x()+15;}

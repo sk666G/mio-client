@@ -37,6 +37,21 @@ class RedDashboardLayoutTest {
       assertTrue(moving.card(1,0,0,false).contains(moving.card(1,0,0,false).centerX(),moving.card(1,0,0,false).centerY()));
    }
 
+   @Test void filterControlsStayInsideTheirOwnRowAndOutsideCards() {
+      for(int w:new int[]{340,440,650,960,1800}) {
+         var l=new RedDashboardLayout(w,320,9,12,0);
+         for(boolean home:new boolean[]{false,true}) {
+            for(int i=0;i<RedDashboardLayout.FILTERS;i++) {
+               var r=l.filter(i,home);
+               assertTrue(r.x()>=l.left()&&r.right()<=l.right());
+               assertTrue(r.bottom()<l.list(home).y());
+               assertTrue(r.contains(r.centerX(),r.centerY()));
+               if(i>0)assertTrue(l.filter(i-1,home).right()<r.x());
+            }
+         }
+      }
+   }
+
    @Test void scrollingReachesLastRowWithoutOvershoot() {
       var l=new RedDashboardLayout(440,300,9);
       for(boolean home:new boolean[]{false,true}) {

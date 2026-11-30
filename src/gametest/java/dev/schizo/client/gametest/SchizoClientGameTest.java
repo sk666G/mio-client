@@ -301,6 +301,25 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                throw new IllegalStateException("Red dashboard did not start on Home");
             }
             double scale = dev.schizo.client.render.GuiScaleUtils.calculateScaleMultiplier(dashboard.getGuiScale());
+            int all = dashboard.getVisibleModuleCount();
+            int enabled=0, saved=0;
+            for(var panel:dashboard.getPanels()) for(var child:panel.children) {
+               if(child instanceof dev.schizo.client.gui.components.ModuleComponent row) {
+                  if(row.getModule().isToggled()) enabled++;
+                  if(ClientContext.modulePreferencesRegistry.isFavorite(row.getModule())) saved++;
+               }
+            }
+            int[] counts={enabled,saved,all};
+            int[] filters={1,2,0};
+            for(int i=0;i<filters.length;i++) {
+               var filterClick = new MouseButtonEvent(dashboard.filterPointerX(filters[i])*scale,
+                  dashboard.filterPointerY()*scale,new MouseButtonInfo(0,0));
+               dashboard.mouseClicked(filterClick,false);
+               dashboard.mouseReleased(filterClick);
+               if(dashboard.getVisibleModuleCount()!=counts[i]) {
+                  throw new IllegalStateException("Dashboard filter mismatch: "+filters[i]);
+               }
+            }
             var categoryClick = new MouseButtonEvent(dashboard.categoryPointerX(1)*scale,
                dashboard.categoryPointerY()*scale, new MouseButtonInfo(0,0));
             dashboard.mouseClicked(categoryClick,false);

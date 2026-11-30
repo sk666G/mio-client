@@ -2,7 +2,7 @@ package dev.schizo.client.gui.screens;
 
 /** Responsive geometry shared by the rendered frame and every pointer path. */
 record RedDashboardLayout(int width, int height, int tabs, int lineHeight, int offsetY) {
-   static final int GAP=8, TOOLS=6;
+   static final int GAP=7, TOOLS=6, FILTERS=3;
    record Rect(int x,int y,int w,int h) {
       int right(){return x+w;}
       int bottom(){return y+h;}
@@ -31,16 +31,22 @@ record RedDashboardLayout(int width, int height, int tabs, int lineHeight, int o
    int span(){return Math.max(1,right()-left());}
    int logoY(){return frame().y()+9;}
    int logoSubtitleY(){return logoY()+Math.max(17,(int)Math.ceil(lineHeight*1.7)+3);}
-   int navY(){return Math.max(logoSubtitleY()+lineHeight+7,search().bottom()+7);}
+   int navY(){return Math.max(logoSubtitleY()+lineHeight+4,search().bottom()+4);}
    int navHeight(){return Math.max(24,lineHeight+9);}
-   int contentY(){return navY()+navHeight()+12;}
-   int heroHeight(){return Math.max(52,16+(int)Math.ceil(lineHeight*1.65)+lineHeight+6);}
-   int listY(boolean home){return contentY()+(home?heroHeight()+lineHeight+8:Math.max(24,lineHeight+13));}
+   int contentY(){return navY()+navHeight()+9;}
+   int heroHeight(){return Math.max(39,10+(int)Math.ceil(lineHeight*1.5)+lineHeight+4);}
+   int filterHeight(){return Math.max(18,lineHeight+7);}
+   int filterY(boolean home){return contentY()+(home?heroHeight()+5:0);}
+   int listY(boolean home){return filterY(home)+filterHeight()+6;}
+   Rect filter(int i,boolean home){
+      int w=Math.min(64,Math.max(42,span()/7));
+      return new Rect(right()-FILTERS*(w+3)+i*(w+3)+3,filterY(home),w,filterHeight());
+   }
    int toolHeight(){return Math.max(22,lineHeight+10);}
    int toolY(){return frame().bottom()-toolHeight()-8;}
    int listBottom(){return toolY()-9;}
    int controlHeight(){return Math.max(16,lineHeight+6);}
-   int cardHeight(){return Math.max(53,21+2*lineHeight+controlHeight());}
+   int cardHeight(){return Math.max(48,17+2*lineHeight+controlHeight());}
    int stride(){return cardHeight()+GAP;}
    Rect search(){
       int w=Math.min(290,Math.max(108,span()*43/100));
