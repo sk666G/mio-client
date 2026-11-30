@@ -690,6 +690,9 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          panel.setY(saved.restoreY(this.positionSpanY(panel)));
       }
       panel.restoreExpanded(!dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.isCollapsed(floatingId(panel)));
+      for (Object child : panel.getChildren()) {
+         if (child instanceof ModuleComponent component) component.synchronizeLayoutHeight();
+      }
       panel.updateLayout();
    }
 
