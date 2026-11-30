@@ -155,7 +155,9 @@ public final class RecentSettingsScreen extends StudioScreen {
       else {
          graphics.fill(left-4,top,left+panelWidth+4,Math.min(height,panelBottom),theme.panel());
          graphics.fill(left-4,top,left+panelWidth+4,top+1,theme.accent());
-         line(graphics,"SCHIZO / VISITED SETTINGS",top+6,theme.accent());
+         dev.schizo.client.render.ClientEmblem.draw(graphics, left + 2, top + 3, 13, dev.schizo.client.render.ClientEmblem.RED);
+         graphics.drawString(font, font.plainSubstrByWidth("VISITED SETTINGS", Math.max(0, panelWidth - 21)),
+            left + 19, top + 6, theme.accent(), false);
          line(graphics,"Session only | Explicit inspector selections",top+18,0xffb8b9c7);
          if(rows.isEmpty())line(graphics,"No matching visited settings.",rowsY+2,0xffb8b9c7);
          for(int i=0;i<rowCount && offset+i<rows.size();i++) {
