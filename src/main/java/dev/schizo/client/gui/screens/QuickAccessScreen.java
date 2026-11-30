@@ -30,7 +30,7 @@ public final class QuickAccessScreen extends StudioScreen {
    private boolean compact;
 
    public QuickAccessScreen(ClickGuiScreen parent) {
-      super(Component.literal("Schizo Quick Access"));
+      super(Component.literal("Quick Access"));
       this.parent = parent;
    }
 
@@ -202,7 +202,8 @@ public final class QuickAccessScreen extends StudioScreen {
       } else {
          graphics.fill(left-4,top,left+panelWidth+4,Math.min(height,footerY+66),theme.panel());
          graphics.fill(left-4,top,left+panelWidth+4,top+1,theme.accent());
-         line(graphics,"SCHIZO / QUICK ACCESS",left,top+6,panelWidth,theme.accent());
+         dev.schizo.client.render.ClientEmblem.draw(graphics,left,top+3,11,dev.schizo.client.render.ClientEmblem.RED);
+         line(graphics,"QUICK ACCESS",left+15,top+6,panelWidth-15,theme.accent());
          line(graphics,view.name()+" | "+rows.size()+" modules",left,top+15,panelWidth,0xffb8b9c7);
          if(rows.isEmpty()) line(graphics,"No matching modules. Browse All modules to add favorites.",left,rowsY+2,panelWidth,0xffb8b9c7);
          var prefs=preferences();
