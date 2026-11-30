@@ -426,6 +426,26 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       this.openModuleComponents.removeIf((java.util.function.Predicate<ModuleComponent>)component -> !component.isOpen());
    }
 
+   private static final String[] TOOL_HELP = {
+      "HUD editor\nArrange, resize and anchor your HUD widgets.",
+      "Performance\nInspect frame timing and optional profiling.",
+      "Profiles\nManage context rules and saved presets.",
+      "Health\nView local diagnostics and client status.",
+      "Themes\nCustomize the client palette.",
+      "Quick access\nOpen favorite and recently used modules."
+   };
+
+   @Override
+   protected void prepareTooltip(int mouseX, int mouseY) {
+      if (this.hasPanelPointerCapture() || this.closing || this.searchBox == null
+         || !UIModule.INSTANCE.descriptionsSetting.getValue()) return;
+      var bar = this.bar();
+      int tool = bar.toolIndex(mouseX, mouseY);
+      if (tool >= 0) this.setTooltipText(TOOL_HELP[tool]);
+      else if (bar.searchHit(mouseX, mouseY) && !this.searchBox.getValue().isEmpty()
+         && mouseX >= bar.right() - 28) this.setTooltipText("Clear search");
+   }
+
    @Override
    protected boolean usesExclusivePanelPointer() { return true; }
 
