@@ -244,6 +244,13 @@ class StudioViewportLayoutsTest {
          assertTrue(l.left()>=0&&l.left()+l.buttonWidth()<=w);
          assertTrue(l.buttonY()>=0&&l.buttonY()+20<=h);
          assertTrue(l.stripBottom()<=h);
+         assertTrue(l.surfaceLeft()>=0 && l.surfaceLeft()<=l.left());
+         assertTrue(l.surfaceRight(w)<=w && l.surfaceRight(w)>=l.left()+l.buttonWidth());
+         if (!l.compact()) assertTrue(l.surfaceRight(w)>=w/2+2+l.buttonWidth());
+         if (w>=320) {
+            assertTrue(l.surfaceLeft()>0);
+            assertTrue(l.surfaceRight(w)<w);
+         }
          if(!l.compact()) {
             assertTrue(w/2+2+l.buttonWidth()<=w);
             assertTrue(l.left()+l.buttonWidth()<w/2+2);
@@ -252,5 +259,12 @@ class StudioViewportLayoutsTest {
       assertTrue(StudioViewportLayouts.hudPreview(159,100).compact());
       assertTrue(StudioViewportLayouts.hudPreview(300,57).compact());
       assertFalse(StudioViewportLayouts.hudPreview(160,58).compact());
+   }
+
+   @Test void hudPreviewLeavesCornersVisibleAtStandardLogicalViewport() {
+      var layout=StudioViewportLayouts.hudPreview(427,240);
+      assertEquals(107,layout.surfaceLeft());
+      assertEquals(319,layout.surfaceRight(427));
+      assertEquals(55,layout.stripBottom());
    }
 }
