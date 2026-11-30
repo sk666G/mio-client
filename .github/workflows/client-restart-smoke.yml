@@ -96,7 +96,7 @@ jobs:
               return 1
             fi
 
-            if grep -E 'MixinApplyError|InvalidMixinException|InjectionError|MixinTransformerError|Minecraft has crashed|Crash report saved' "$log" "$out"; then
+            if grep -E 'MixinApplyError|InvalidMixinException|InjectionError|MixinTransformerError|Minecraft has crashed|Crash report saved|No active custom font atlas' "$log" "$out"; then
               echo "Fatal mixin/crash signature detected during restart pass $pass" >&2
               return 1
             fi
@@ -178,6 +178,10 @@ jobs:
             grep -Fq 'Schizo client initialization completed.' "$log"
             if grep -E '\[.*(WARN|ERROR).*\] \(Schizo\)|\(Schizo\).*\[(WARN|ERROR)\]' "$log"; then
               echo "Schizo emitted WARN/ERROR diagnostics during Safe Mode pass $mode" >&2
+              exit 1
+            fi
+            if grep -Fq 'No active custom font atlas' "$log" "$out"; then
+              echo "Invalid custom font access during Safe Mode pass $mode" >&2
               exit 1
             fi
             if [ "$mode" = 1 ]; then
