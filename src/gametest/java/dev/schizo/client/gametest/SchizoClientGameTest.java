@@ -301,6 +301,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          awaitClientScreenEntry(context);
          context.takeScreenshot("schizo-clickgui");
          verifyFloatingScaleGeometry(context);
+         verifyFloatingWindowResize(context);
          verifyFontLifecycle(context);
 
          context.runOnClient(minecraft -> {
@@ -816,6 +817,94 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          }
       });
       context.waitTicks(2);
+   }
+
+   /** Resize through Fabric's supported GameTest window API; native size is diagnostic only. */
+   private static void verifyFloatingWindowResize(ClientGameTestContext context) {
+      int[] originalWidth = new int[1], originalHeight = new int[1];
+      var originalLayout = new AtomicReference<com.google.gson.JsonElement>();
+      var originalGui = new AtomicReference<ClickGuiScreen>();
+      context.runOnClient(minecraft -> {
+         originalWidth[0] = minecraft.getWindow().getWidth();
+         originalHeight[0] = minecraft.getWindow().getHeight();
+         if (originalWidth[0] <= 0 || originalHeight[0] <= 0) {
+            throw new IllegalStateException("GameTest resize could not read initial game-visible dimensions");
+         }
+         originalGui.set((ClickGuiScreen)minecraft.screen);
+         originalLayout.set(dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.toJson().deepCopy());
+      });
+      try {
+         for (int[] size : new int[][]{{640, 360}, {1024, 576}}) {
+            resizeGameTestWindow(context, size[0], size[1]);
+            awaitClientScreenEntry(context);
+            context.runOnClient(minecraft -> {
+               if (minecraft.screen != originalGui.get()) {
+                  throw new IllegalStateException("Native resize replaced the active floating GUI");
+               }
+               ClickGuiScreen gui = originalGui.get();
+               double scale = dev.schizo.client.render.GuiScaleUtils.calculateScaleMultiplier(gui.getGuiScale());
+               if (!Double.isFinite(scale) || scale <= 0) {
+                  throw new IllegalStateException("Native resize produced invalid GUI scale");
+               }
+               double viewportWidth = minecraft.getWindow().getGuiScaledWidth() / scale;
+               double viewportHeight = minecraft.getWindow().getGuiScaledHeight() / scale;
+               double searchTop = gui.searchBarY() - 10;
+               for (var panel : gui.getPanels()) {
+                  if (panel.getX() < 0 || panel.getY() < 0
+                     || panel.getX() + panel.getWidth() > viewportWidth + 1
+                     || panel.getY() + panel.getHeaderHeight() > searchTop + 1) {
+                     throw new IllegalStateException("Panel outside viewport after native resize: " + panel.getName());
+                  }
+               }
+               double previous = -1;
+               for (int tool = 0; tool < 6; tool++) {
+                  double x = gui.studioToolX(tool), y = gui.studioToolY();
+                  if (x <= previous || x < 0 || x >= viewportWidth || y < 0 || y >= viewportHeight) {
+                     throw new IllegalStateException("Toolbar target outside viewport after native resize");
+                  }
+                  previous = x;
+               }
+               if (!originalLayout.get().equals(dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.toJson())) {
+                  throw new IllegalStateException("Native resize rewrote saved floating layout");
+               }
+            });
+            context.takeScreenshot("schizo-clickgui-resize-" + size[0] + "x" + size[1]);
+         }
+      } finally {
+         resizeGameTestWindow(context, originalWidth[0], originalHeight[0]);
+         awaitClientScreenEntry(context);
+      }
+   }
+
+   private static void resizeGameTestWindow(ClientGameTestContext context, int width, int height) {
+      context.getInput().resizeWindow(width, height);
+      var ready = new java.util.concurrent.atomic.AtomicBoolean();
+      var observed = new AtomicReference<String>("not sampled");
+      for (int tick = 0; tick < 60; tick++) {
+         context.waitTicks(1);
+         context.runOnClient(minecraft -> {
+            var window = minecraft.getWindow();
+            int[] actualWidth = new int[1], actualHeight = new int[1];
+            int[] framebufferWidth = new int[1], framebufferHeight = new int[1];
+            GLFW.glfwGetWindowSize(window.handle(), actualWidth, actualHeight);
+            GLFW.glfwGetFramebufferSize(window.handle(), framebufferWidth, framebufferHeight);
+            boolean screenReady = minecraft.screen instanceof ClickGuiScreen gui
+               && gui.width == window.getGuiScaledWidth() && gui.height == window.getGuiScaledHeight();
+            observed.set("native=" + actualWidth[0] + "x" + actualHeight[0]
+               + ", native framebuffer=" + framebufferWidth[0] + "x" + framebufferHeight[0]
+               + ", game=" + window.getWidth() + "x" + window.getHeight()
+               + ", scaled=" + window.getGuiScaledWidth() + "x" + window.getGuiScaledHeight()
+               + ", screen=" + (minecraft.screen == null ? "null" : minecraft.screen.width + "x" + minecraft.screen.height));
+            ready.set(window.getWidth() == width && window.getHeight() == height && screenReady);
+         });
+         if (ready.get()) {
+            context.runOnClient(minecraft -> dev.schizo.client.ClientAccess.logger.info(
+               "GameTest resize {}x{}: {}", width, height, observed.get()));
+            return;
+         }
+      }
+      throw new IllegalStateException("GameTest resize did not reach requested game-visible geometry: "
+         + width + "x" + height + "; " + observed.get());
    }
 
    private record FontState(boolean enabled, int size,
