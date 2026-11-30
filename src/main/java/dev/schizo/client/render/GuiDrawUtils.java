@@ -127,9 +127,8 @@ public final class GuiDrawUtils implements ClientAccess {
          }
 
          poseStack.pushPose();
-         poseStack.translate(x + 8.0F, y + 8.0F, 150.0F + z);
-
          try {
+            poseStack.translate(x + 8.0F, y + 8.0F, 150.0F + z);
             poseStack.scale(16.0F, -16.0F, depthScale);
             renderState.submit(
                poseStack,
@@ -144,9 +143,9 @@ public final class GuiDrawUtils implements ClientAccess {
             }
          } catch (Throwable failure) {
             throw new ReportedException(CrashReport.forThrowable(failure, "Rendering item"));
+         } finally {
+            poseStack.popPose();
          }
-
-         poseStack.popPose();
       }
    }
 
@@ -156,14 +155,18 @@ public final class GuiDrawUtils implements ClientAccess {
       if (stack.isBarVisible()) {
          float barX = x + 2.0F;
          float barY = y + 13.0F;
-         poseStack.translate(0.0F, 0.0F, 1.0F);
-         fillRect(
-            poseStack, barX, barY, barX + 13.0F, barY + 2.0F, Color.black
-         );
-         fillRect(
-            poseStack, barX, barY, barX + stack.getBarWidth(), barY + 1.0F, ARGB.opaque(stack.getBarColor())
-         );
-         poseStack.translate(0.0F, 0.0F, -1.0F);
+         poseStack.pushPose();
+         try {
+            poseStack.translate(0.0F, 0.0F, 1.0F);
+            fillRect(
+               poseStack, barX, barY, barX + 13.0F, barY + 2.0F, Color.black
+            );
+            fillRect(
+               poseStack, barX, barY, barX + stack.getBarWidth(), barY + 1.0F, ARGB.opaque(stack.getBarColor())
+            );
+         } finally {
+            poseStack.popPose();
+         }
       }
    }
 
@@ -211,10 +214,6 @@ public final class GuiDrawUtils implements ClientAccess {
    public static void drawText(
       PoseStack poseStack, String text, int x, int y, int color, boolean shadow
    ) {
-      if (shadow) {
-
-         FontRenderer initializedFontRenderer = FontRenderer.INSTANCE;
-      }
       ClientAccess.schizoMinecraft.font
          .drawInBatch(
             text,
@@ -223,9 +222,7 @@ public final class GuiDrawUtils implements ClientAccess {
             color,
             shadow,
             poseStack.last().pose(),
-            FontRenderer.INSTANCE
-               .getRenderer()
-               .getBufferSource(),
+            AtlasTextRenderer.sharedBufferSource(),
             DisplayMode.NORMAL,
             0,
             15728880
