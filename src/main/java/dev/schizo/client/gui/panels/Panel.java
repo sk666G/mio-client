@@ -276,8 +276,8 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    public int getHeaderHeight() {
       UIModule ui = this.getUiModule();
       int standard = ui.styleSetting.getValue().getHeaderHeight();
-      if (!(this instanceof ModuleCategoryPanel) || this.isDocked() || !ui.compactSetting.getValue()) return standard;
-      return dev.schizo.client.gui.FloatingPanelDensity.headerHeight(standard, FontRenderer.INSTANCE.getHeight(), true);
+      boolean compact = this instanceof ModuleCategoryPanel && !this.isDocked() && ui.compactSetting.getValue();
+      return dev.schizo.client.gui.FloatingPanelDensity.headerHeight(standard, FontRenderer.INSTANCE.getHeight(), compact);
    }
 
    @Override
