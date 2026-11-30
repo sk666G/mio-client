@@ -15,6 +15,38 @@ import org.junit.jupiter.api.Test;
 
 class ModuleLifecycleTest {
    @Test
+   void failedSubscriptionRestoresDisabledStateAndAllowsRetry() {
+      TestModule module = new TestModule();
+      AtomicInteger priorityCalls = new AtomicInteger();
+      dev.schizo.client.events.bus.EventListener poison = new dev.schizo.client.events.bus.EventListener() {
+         public boolean isStatic() { return false; }
+         public Class<?> getEventType() { return ProbeEvent.class; }
+         public int getPriority() { return 0; }
+         public boolean equals(Object other) {
+            if (other == this) return true;
+            priorityCalls.incrementAndGet();
+            throw new IllegalStateException("listener comparison failure");
+         }
+         public void call(Object event) {}
+      };
+      ClientAccess.eventBus.subscribeListener(poison);
+      try {
+         assertThrows(IllegalStateException.class, module::enable);
+         assertFalse(module.isToggled());
+         assertEquals(0, module.enableCalls.get());
+      } finally {
+         ClientAccess.eventBus.unsubscribeListener(poison);
+      }
+      module.enable();
+      try {
+         ClientAccess.eventBus.post(new ProbeEvent());
+         assertEquals(1, module.eventCalls.get());
+      } finally {
+         module.disable();
+      }
+   }
+
+   @Test
    void selfDisableDuringToggleDoesNotRunEnableHookAfterCleanup() {
       TestModule module = new TestModule();
       module.disableOnToggle = true;
@@ -40,6 +72,21 @@ class ModuleLifecycleTest {
       assertEquals(1, module.disableCalls.get());
       assertFalse(module.toggledDuringDisable);
 
+      ClientAccess.eventBus.post(new ProbeEvent());
+      assertEquals(0, module.eventCalls.get());
+   }
+
+   @Test
+   void cleanupFailureIsSuppressedOnOriginalEnableFailure() {
+      TestModule module = new TestModule();
+      module.failEnable = true;
+      module.failDisable = true;
+
+      IllegalStateException failure = assertThrows(IllegalStateException.class, module::enable);
+      assertEquals("enable failure", failure.getMessage());
+      assertEquals(1, failure.getSuppressed().length);
+      assertEquals("disable failure", failure.getSuppressed()[0].getMessage());
+      assertFalse(module.isToggled());
       ClientAccess.eventBus.post(new ProbeEvent());
       assertEquals(0, module.eventCalls.get());
    }

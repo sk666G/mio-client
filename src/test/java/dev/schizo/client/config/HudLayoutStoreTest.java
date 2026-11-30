@@ -37,6 +37,18 @@ class HudLayoutStoreTest {
    }
 
    @Test
+   void rejectsMalformedUtf8WithoutChangingTheFile() throws IOException {
+      HudLayoutStore store = new HudLayoutStore(this.temporaryDirectory.resolve("hud-layouts"));
+      Files.createDirectories(store.getDirectory());
+      Path file = store.getDirectory().resolve("invalid.json");
+      byte[] invalid = new byte[] {'{', '"', 'x', '"', ':', '"', (byte)0xC3, '"', '}'};
+      Files.write(file, invalid);
+
+      assertThrows(IOException.class, () -> store.load("invalid"));
+      assertArrayEquals(invalid, Files.readAllBytes(file));
+   }
+
+   @Test
    void savesListsLoadsRenamesAndDeletesLayouts() throws IOException {
       Path directory = this.temporaryDirectory.resolve("hud-layouts");
       HudLayoutStore store = new HudLayoutStore(directory);

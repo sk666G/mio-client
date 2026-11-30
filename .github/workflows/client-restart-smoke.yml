@@ -2,7 +2,7 @@ name: Schizo client restart smoke
 
 on:
   push:
-    branches: [zio-rebuild-v7, 'lunyx/runtime-*', 'lunyx/final-*', lunyx/studio-final-gui-completion-v1]
+    branches: [zio-rebuild-v7, 'lunyx/runtime-*', 'lunyx/final-*', lunyx/studio-final-gui-completion-v1, codex/genesis-ii-client-completion]
   workflow_dispatch:
 
 permissions:
@@ -135,7 +135,51 @@ jobs:
           run_pass 1
           run_pass 2
 
-          printf '%s\n' 'Two client launches passed and the UI favorite survived restart.'
+          printf '%s\n' 'Two client launches passed. The UI favorite and reduced motion setting survived restart.'
+
+          # The run directory is isolated CI state. Preserve the module file while starting
+          # with Safe Mode armed, then verify disarming takes effect in a new process.
+          safe_root="build/run/clientGameTest/schizo"
+          marker="$safe_root/.safe-mode"
+          modules="$safe_root/modules.json"
+          test -f "$modules"
+          if [ -e "$marker" ] || [ -L "$marker" ]; then
+            echo 'Unexpected existing Safe Mode marker' >&2
+            exit 1
+          fi
+          python3 - "$modules" <<'PY'
+          import json, pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          config = json.loads(path.read_text(encoding="utf-8"))
+          config["Crosshair"]["enabled"] = True
+          path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+          PY
+          before=$(sha256sum "$modules" | cut -d ' ' -f 1)
+          : > "$marker"
+          trap 'rm -f -- "$marker"' EXIT
+          for mode in 1 verify-disarmed; do
+            out="$evidence/safe-mode-${mode}-gradle.out"
+            set +e
+            SCHIZO_SAFE_MODE_SMOKE="$mode" ./gradlew --no-daemon runClientGameTest -x deleteGameTestRunDir 2>&1 | tee "$out"
+            status=${PIPESTATUS[0]}
+            set -e
+            log="build/run/clientGameTest/logs/latest.log"
+            if [ -f "$log" ]; then cp "$log" "$evidence/safe-mode-${mode}-latest.log"; fi
+            if [ "$status" -ne 0 ]; then exit "$status"; fi
+            test -s "$log"
+            grep -Fq 'Schizo client initialization completed.' "$log"
+            if grep -E '\[.*(WARN|ERROR).*\] \(Schizo\)|\(Schizo\).*\[(WARN|ERROR)\]' "$log"; then
+              echo "Schizo emitted WARN/ERROR diagnostics during Safe Mode pass $mode" >&2
+              exit 1
+            fi
+            if [ "$mode" = 1 ]; then
+              test ! -e "$marker"
+              after=$(sha256sum "$modules" | cut -d ' ' -f 1)
+              test "$before" = "$after"
+            fi
+          done
+          trap - EXIT
+          printf '%s\n' 'Safe Mode activation, module preservation, and next-process disarming passed.'
 
       - name: Upload restart evidence
         if: always()
