@@ -66,10 +66,9 @@ public abstract class HudWidgetRenderer implements ClientAccess, GuiElement {
 
    public void setSelected(boolean selected) {
       if (this.selected != selected) {
-         this.selectionAnimation
-            .setTarget(
-               selected ? 1.0F : 0.0F, 250L
-            );
+         var ui = dev.schizo.client.modules.client.UIModule.INSTANCE;
+         this.selectionAnimation.setTarget(selected,
+            dev.schizo.client.gui.UiMotionPolicy.durationMillis(180L, ui == null ? 1F : ui.getAnimationSpeed()));
          this.selected = selected;
       }
    }
@@ -158,8 +157,8 @@ public abstract class HudWidgetRenderer implements ClientAccess, GuiElement {
    @Override
    public void render(PoseStack poses, double mouseX, double mouseY) {
       float[] size = this.getDimensions();
-      if (this.isMouseOver(mouseX, mouseY)
-         && !this.selected) {
+      boolean hovered = !renderingHud && this.isMouseOver(mouseX, mouseY);
+      if (hovered && !this.selected) {
          if (this.hoverDelay.hasElapsed(System.nanoTime())) {
             float labelX = this.getHorizontalDirection() == 1
                ? this.getX()
@@ -184,7 +183,7 @@ public abstract class HudWidgetRenderer implements ClientAccess, GuiElement {
       }
 
       if (!renderingHud) {
-         if (this.isMouseOver(mouseX, mouseY)) {
+         if (hovered) {
             ClientScreen.cursor = CursorType.POINTER;
          }
 

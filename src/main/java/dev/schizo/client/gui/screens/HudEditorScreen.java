@@ -71,7 +71,8 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    public static final HudHoverLabel hoverLabel = new HudHoverLabel();
    private final HudMarginController marginController = new HudMarginController();
    private final ClampedInterpolatedFloat hoverLabelOpacity = new ClampedInterpolatedFloat(
-      2.0F, true
+      () -> dev.schizo.client.modules.client.UIModule.INSTANCE == null ? 1F
+         : dev.schizo.client.modules.client.UIModule.INSTANCE.getAnimationSpeed(), true, 150L
    );
    private final HudModulePanel modulePanel = new HudModulePanel();
    private HudWidgetRenderer draggedWidget;
@@ -731,8 +732,13 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    private void snapWidgetAxis(
       PoseStack poseStack, HudWidgetRenderer widget, float widgetSize, float screenSize, float margin, boolean horizontal
    ) {
-      float position = horizontal ? widget.getX() : widget.getY();
-      HudWidgetSnap.Target target = HudWidgetSnap.resolve(position, widgetSize, screenSize, margin, 5.0F);
+      this.renderScreenSnapAxis(poseStack, horizontal ? widget.getX() : widget.getY(),
+         widgetSize, screenSize, margin, horizontal);
+   }
+
+   private void renderScreenSnapAxis(PoseStack poseStack, float position, float widgetSize,
+                                     float screenSize, float margin, boolean horizontal) {
+      HudWidgetSnap.Target target = HudWidgetSnap.alignedTarget(position, widgetSize, screenSize, margin);
       if (target == HudWidgetSnap.Target.NONE) {
          return;
       }
@@ -741,8 +747,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       if(!Float.isFinite(snappedPosition)||Math.abs(position-snappedPosition)>0.01F) return;
       switch (target) {
          case CENTER -> {
-            this.renderSnapGuide(poseStack, snappedPosition - 0.5F, horizontal);
-            this.renderSnapGuide(poseStack, snappedPosition + widgetSize, horizontal);
+            this.renderSnapGuide(poseStack, screenSize / 2F - 0.25F, horizontal);
          }
          case LEADING -> this.renderSnapGuide(poseStack, snappedPosition - 0.5F, horizontal);
          case TRAILING -> this.renderSnapGuide(poseStack, snappedPosition + widgetSize, horizontal);
@@ -767,7 +772,8 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    private void renderSnapGuide(PoseStack poseStack, double position, boolean vertical) {
       int screenWidth = ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth();
       int screenHeight = ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight();
-      float coordinate = (float)position;
+      float coordinate = HudWidgetSnap.guideStart((float)position, vertical ? screenWidth : screenHeight, 0.5F);
+      if (!Float.isFinite(coordinate) || screenWidth <= 0 || screenHeight <= 0) return;
       Color guideColor = ColorUtils.withAlpha(ColorUtils.getThemeColor(), 190);
       if (vertical) {
          GuiDrawUtils.fillRect(
@@ -1256,12 +1262,12 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          mouseX,
          mouseY
       );
-      if (this.draggedWidget != null && this.dragGridStep == 0) {
+      if (this.draggedWidget != null && this.singleDragMoved && this.dragGridStep == 0) {
          HudWidgetRenderer widget = this.draggedWidget;
          this.snapWidget(graphics, poseStack, widget, widget.getDimensions());
       }
 
-      if(groupDrag!=null && groupDrag.gridStep()==0 && (peerGuideX!=null || peerGuideY!=null)) {
+      if(groupDrag!=null && groupDragMoved && groupDrag.gridStep()==0) {
          List<HudGroupMove.Bounds> live=new ArrayList<>();
          for(HudWidgetRenderer member:groupDrag.targets()) {
             float[] size=member.getDimensions();
@@ -1269,8 +1275,14 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          }
          var bounds=HudGroupMove.envelope(live);
          if(bounds!=null) {
-            if(!renderPeerGuide(poseStack,bounds.x(),bounds.width(),peerGuideX,graphics.guiWidth(),true)) peerGuideX=null;
-            if(!renderPeerGuide(poseStack,bounds.y(),bounds.height(),peerGuideY,graphics.guiHeight(),false)) peerGuideY=null;
+            if(!renderPeerGuide(poseStack,bounds.x(),bounds.width(),peerGuideX,graphics.guiWidth(),true)) {
+               peerGuideX=null;
+               this.renderScreenSnapAxis(poseStack,bounds.x(),bounds.width(),graphics.guiWidth(),hud.getSafeX(),true);
+            }
+            if(!renderPeerGuide(poseStack,bounds.y(),bounds.height(),peerGuideY,graphics.guiHeight(),false)) {
+               peerGuideY=null;
+               this.renderScreenSnapAxis(poseStack,bounds.y(),bounds.height(),graphics.guiHeight(),hud.getSafeY(),false);
+            }
          } else peerGuideX=peerGuideY=null;
       }
       this.pruneSelection();
@@ -1284,12 +1296,9 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          GuiDrawUtils.fillRect(poseStack, x, y, x + 0.5F, y + size[1], edge);
          GuiDrawUtils.fillRect(poseStack, x + size[0] - 0.5F, y, x + size[0], y + size[1], edge);
       }
-      float labelOpacity = this.hoverLabelOpacity
-         .updateAndGet();
-      this.hoverLabelOpacity
-         .setTarget(hoverLabel.isVisible());
-      if (hoverLabel.isVisible()
-         || labelOpacity > 0.1D) {
+      this.hoverLabelOpacity.setTarget(hoverLabel.isVisible());
+      float labelOpacity = this.hoverLabelOpacity.updateAndGet();
+      if (labelOpacity > 0F && hoverLabel.getText() != null) {
          FontRenderer.INSTANCE
             .drawWithShadow(
                poseStack,
@@ -1300,7 +1309,8 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
                         1.0F
                            - labelOpacity
                      )
-                     * hoverLabel.getHorizontalDirection(),
+                     * hoverLabel.getHorizontalDirection()
+                     * (dev.schizo.client.gui.UiMotionPolicy.isReducedMotion() ? 0F : 1F),
                hoverLabel.getY(),
                ColorUtils.withAlpha(
                   Color.white,

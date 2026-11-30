@@ -5,6 +5,17 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
 class HudWidgetSnapTest {
+   @Test void guidesRequireActualAlignmentAndRemainInsideViewport() {
+      assertEquals(HudWidgetSnap.Target.CENTER, HudWidgetSnap.alignedTarget(45F,10F,100F,44F));
+      assertEquals(HudWidgetSnap.Target.LEADING, HudWidgetSnap.alignedTarget(44F,10F,100F,44F));
+      assertEquals(HudWidgetSnap.Target.NONE, HudWidgetSnap.alignedTarget(43F,10F,100F,44F));
+      assertEquals(HudWidgetSnap.Target.NONE, HudWidgetSnap.alignedTarget(-10F,120F,100F,0F));
+      assertEquals(0F, HudWidgetSnap.guideStart(-0.5F,100F,0.5F));
+      assertEquals(99.5F, HudWidgetSnap.guideStart(100F,100F,0.5F));
+      assertEquals(49.75F, HudWidgetSnap.guideStart(49.75F,100F,0.5F));
+      assertTrue(Float.isNaN(HudWidgetSnap.guideStart(Float.NaN,100F,0.5F)));
+   }
+
    @Test
    void resolvesCenterBeforeOtherTargets() {
       assertEquals(HudWidgetSnap.Target.CENTER, HudWidgetSnap.resolve(45.0F, 10.0F, 100.0F, 45.0F, 5.0F));
