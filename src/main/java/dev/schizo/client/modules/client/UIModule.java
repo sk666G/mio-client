@@ -202,6 +202,20 @@ public final class UIModule extends Module {
    }
 
 
+   private static PaletteTransaction.Step colorStep(Setting<Color> setting, Color next) {
+      Color previous = setting instanceof ColorSetting color ? color.getStoredColor() : setting.getValue();
+      return new PaletteTransaction.Step(() -> setting.setValue(next), () -> setting.setValue(previous));
+   }
+
+   private void appendPaletteSteps(java.util.List<PaletteTransaction.Step> steps, UiPalette palette) {
+      steps.add(colorStep(this.colorSetting, palette.accent()));
+      steps.add(colorStep(this.backgroundSetting, palette.background()));
+      steps.add(colorStep(this.buttonSetting, palette.button()));
+      steps.add(colorStep(this.enabledSetting, palette.enabled()));
+      steps.add(colorStep(this.tintSetting, palette.tint()));
+      steps.add(colorStep(this.gradientColorSetting, palette.gradient()));
+   }
+
    private void applySelectedPalette() {
       if (this.applyingPalette) {
          return;
@@ -214,12 +228,8 @@ public final class UIModule extends Module {
 
       this.applyingPalette = true;
       try {
-         this.colorSetting.setValue(palette.accent());
-         this.backgroundSetting.setValue(palette.background());
-         this.buttonSetting.setValue(palette.button());
-         this.enabledSetting.setValue(palette.enabled());
-         this.tintSetting.setValue(palette.tint());
-         this.gradientColorSetting.setValue(palette.gradient());
+         var steps = new ArrayList<PaletteTransaction.Step>(8);
+         this.appendPaletteSteps(steps, palette);
 
          NotificationsModule notifications = ClientContext.getModule(NotificationsModule.class);
          if (notifications != null) {
@@ -228,9 +238,10 @@ public final class UIModule extends Module {
                palette.accent().getGreen(),
                palette.accent().getBlue()
             );
-            notifications.watermarkSetting.setValue(accent);
-            notifications.bracketsSetting.setValue(accent);
+            steps.add(colorStep(notifications.watermarkSetting, accent));
+            steps.add(colorStep(notifications.bracketsSetting, accent));
          }
+         PaletteTransaction.apply(steps);
       } finally {
          this.applyingPalette = false;
       }
@@ -259,13 +270,12 @@ public final class UIModule extends Module {
          || this.paletteSetting.getValue() != expectedChoice || !this.snapshotPalette().equals(expectedColors)) return false;
       this.applyingPalette = true;
       try {
-         this.paletteSetting.setValue(targetChoice);
-         this.colorSetting.setValue(palette.accent());
-         this.backgroundSetting.setValue(palette.background());
-         this.buttonSetting.setValue(palette.button());
-         this.enabledSetting.setValue(palette.enabled());
-         this.tintSetting.setValue(palette.tint());
-         this.gradientColorSetting.setValue(palette.gradient());
+         var steps = new ArrayList<PaletteTransaction.Step>(7);
+         PaletteChoice previous = this.paletteSetting.getValue();
+         steps.add(new PaletteTransaction.Step(() -> this.paletteSetting.setValue(targetChoice),
+            () -> this.paletteSetting.setValue(previous)));
+         this.appendPaletteSteps(steps, palette);
+         PaletteTransaction.apply(steps);
          return true;
       } finally {
          this.applyingPalette = false;
