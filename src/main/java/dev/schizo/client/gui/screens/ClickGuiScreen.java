@@ -56,6 +56,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    private static final Color BAR_MUTED = new Color(170, 170, 174);
    private static final int SEARCH_TEXT_INSET = 28;
    private final FloatingBarCache barCache = new FloatingBarCache();
+   private final DiscreteKeyLatch discreteKeys = new DiscreteKeyLatch();
    private static final Color BAR_SURFACE = new Color(24, 24, 27, 245);
    private static final Color TOOL_SURFACE = new Color(29, 29, 32, 235);
    private final dev.schizo.client.utils.FloatAnimation searchFocus = new dev.schizo.client.utils.FloatAnimation();
@@ -467,6 +468,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public void renderContents(GuiGraphics graphics, PoseStack poseStack, int mouseX, int mouseY, float partialTick) {
+      this.reconcileDiscreteKeys();
       FloatingGuiBar l = this.bar();
       if (this.searchBox == null) return;
       FontRenderer font = FontRenderer.INSTANCE;
@@ -661,6 +663,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public void init() {
+      this.reconcileDiscreteKeys();
       this.clearKeyboardFocus();
       super.resetPanelPositions();
       this.positionsInitialized = true;
@@ -732,17 +735,42 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       this.addRenderableWidget(this.searchBox);
    }
 
+   private void reconcileDiscreteKeys() {
+      long window = ClientAccess.schizoMinecraft.getWindow().handle();
+      this.discreteKeys.reconcile(key -> GLFW.glfwGetKey(window, key) == GLFW.GLFW_PRESS);
+   }
+
+   @Override
+   public boolean keyReleased(KeyEvent event) {
+      boolean consumed = this.discreteKeys.release(event.key());
+      return consumed || super.keyReleased(event);
+   }
+
    @Override
    public boolean keyPressed(KeyEvent event) {
       if (this.closing) {
          return true;
       }
-      if (this.getKeybindCapture() != null) return super.keyPressed(event);
+      int key = event.key();
+      if (this.discreteKeys.blocks(key)) return true;
+      if (this.getKeybindCapture() != null) {
+         if (key >= GLFW.GLFW_KEY_SPACE && key <= GLFW.GLFW_KEY_LAST) this.discreteKeys.hold(key);
+         return super.keyPressed(event);
+      }
+      boolean textFocused = this.searchBox.isFocused() || this.editingSetting != null;
+      if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_ESCAPE
+         || (!textFocused && key == GLFW.GLFW_KEY_SPACE)) {
+         this.discreteKeys.hold(key);
+      }
       if (this.searchBox.isFocused()) {
          this.handleFocusedSearchKey(event);
          return true;
       }
-      if (this.editingSetting == null && this.handleModuleNavigation(event.key())) return true;
+      boolean moduleLevel = this.keyboardSetting == null;
+      if (this.editingSetting == null && this.handleModuleNavigation(key)) {
+         if (moduleLevel && (key == GLFW.GLFW_KEY_LEFT || key == GLFW.GLFW_KEY_RIGHT)) this.discreteKeys.hold(key);
+         return true;
+      }
       if (!this.searchBox.getValue().isEmpty() && event.key() == GLFW.GLFW_KEY_ESCAPE && this.editingSetting == null) {
          this.clearSearch();
          return true;
@@ -773,6 +801,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public boolean charTyped(CharacterEvent event) {
+      if (this.discreteKeys.blocks(GLFW.GLFW_KEY_SPACE) && " ".equals(event.codepointAsString())) return true;
       if (this.closing) {
          return true;
       }
