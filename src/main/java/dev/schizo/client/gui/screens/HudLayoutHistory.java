@@ -21,13 +21,15 @@ final class HudLayoutHistory<T> {
    private boolean restoring;
    private Object scope = new Object();
 
-   Object scope() { return this.scope; }
-
-   /** Starting a new preview supersedes older handles without discarding history. */
-   Object beginPreview() {
+   /** Starting a detached layout draft supersedes older handles without discarding history. */
+   Object beginDraft() {
       this.requireNotRestoring();
       this.scope = new Object();
       return this.scope;
+   }
+
+   boolean ownsDraft(Object token) {
+      return token == this.scope && !this.restoring && !this.hasPendingEdit();
    }
    private final Deque<T> undoStates = new ArrayDeque<>();
    private final Deque<T> redoStates = new ArrayDeque<>();

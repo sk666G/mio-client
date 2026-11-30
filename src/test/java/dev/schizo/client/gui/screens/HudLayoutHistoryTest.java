@@ -143,6 +143,54 @@ class HudLayoutHistoryTest {
    }
 
    @Test
+   void detachedDraftIsSupersededWithoutDiscardingHistory() {
+      var history = new HudLayoutHistory<String>(10);
+      history.record("previous");
+      Object position = history.beginDraft();
+      assertTrue(history.ownsDraft(position));
+      Object scale = history.beginDraft();
+      assertFalse(history.ownsDraft(position));
+      assertTrue(history.ownsDraft(scale));
+      assertTrue(history.canUndo());
+      assertFalse(history.canRedo());
+   }
+
+   @Test
+   void detachedDraftCannotRegainAuthorityAfterUndoRedoRoundTrip() {
+      var history = new HudLayoutHistory<String>(10);
+      history.record("previous");
+      Object draft = history.beginDraft();
+      assertEquals("previous", history.undo("current", ignored -> {}));
+      assertEquals("current", history.redo("previous", ignored -> {}));
+      assertFalse(history.ownsDraft(draft));
+      assertTrue(history.ownsDraft(history.beginDraft()));
+   }
+
+   @Test
+   void canceledGestureAndRegistryChangesInvalidateDetachedDraft() {
+      var history = new HudLayoutHistory<String>(10);
+      Object draft = history.beginDraft();
+      history.beginEdit("current");
+      assertFalse(history.ownsDraft(draft));
+      history.cancelEdit();
+      assertFalse(history.ownsDraft(draft));
+      Object replacement = history.beginDraft();
+      history.clear();
+      assertFalse(history.ownsDraft(replacement));
+   }
+
+   @Test
+   void previewAndPropertyDraftCannotBothOwnLayout() {
+      var history = new HudLayoutHistory<String>(10);
+      Object property = history.beginDraft();
+      var preview = new HudLayoutPreview<>("before", "current", history);
+      assertFalse(history.ownsDraft(property));
+      Object replacement = history.beginDraft();
+      assertNull(preview.cancel("current"));
+      assertTrue(history.ownsDraft(replacement));
+   }
+
+   @Test
    void rejectsAnInvalidCapacity() {
       assertThrows(IllegalArgumentException.class, () -> new HudLayoutHistory<>(0));
    }
