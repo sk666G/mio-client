@@ -11,6 +11,7 @@ package dev.schizo.client.gui.components;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.schizo.client.ClientAccess;
+import dev.schizo.client.ClientContext;
 import dev.schizo.client.gui.CloseState;
 import dev.schizo.client.gui.ScissorStack;
 import org.lwjgl.glfw.GLFW;
