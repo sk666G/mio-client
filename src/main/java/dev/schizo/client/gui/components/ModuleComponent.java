@@ -554,7 +554,17 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
             try {
                boolean bodyHover = this.acceptsBodyPress(mouseX, mouseY);
                double childMouseX = bodyHover ? mouseX : -1, childMouseY = bodyHover ? mouseY : -1;
+               int clipTop = Math.max(this.panel.getHeaderHeight(), this.yOffset + baseHeight);
+               int clipBottom = Math.min(this.panel.getVisibleHeight(), this.yOffset + (int)this.animatedHeight);
                for (GuiElement child : this.children) {
+                  if (this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel
+                     && child instanceof SettingComponent<?> settingRow
+                     && settingRow.canSkipClippedRender()
+                     && dev.schizo.client.gui.AnimatedRowClip.outsideWithBleed(
+                        child.getYOffset(), child.getHeight(), clipTop, clipBottom, 2)) {
+                     settingRow.resetClippedHover();
+                     continue;
+                  }
                   child.render(poseStack, childMouseX, childMouseY);
                   if (ClientContext.getClickGui().isKeyboardSettingFocused(this, child) && child instanceof AbstractComponent row) {
                      float left = this.panel.getX() + 3, top = this.panel.getY() + child.getYOffset() + 1;

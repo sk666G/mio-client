@@ -25,6 +25,15 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> implement
    private final FloatAnimation enabledAnimation = new FloatAnimation();
    private boolean animationInitialized;
 
+   @Override protected boolean canSkipClippedRender() {
+      return this.getClass() == BooleanSettingComponent.class;
+   }
+
+   @Override protected void resetClippedHover() {
+      super.resetClippedHover();
+      this.animationInitialized = false;
+   }
+
    private boolean refinedRow() {
       return (this.panel.isDocked() || this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel
          && this.getUiModule().styleSetting.getValue() == UIModule.StyleChoice.SCHIZO)

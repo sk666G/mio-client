@@ -9,6 +9,13 @@ public final class AnimatedRowClip {
          && top < clipBottom && (long)top + height > clipTop;
    }
 
+   /** Conservative draw culling: shadows and hover offsets can extend beyond a row. */
+   public static boolean outsideWithBleed(int top, int height, int clipTop, int clipBottom, int bleed) {
+      if (height <= 0 || clipBottom <= clipTop) return true;
+      long margin = Math.max(0, bleed);
+      return (long)top + height + margin <= clipTop || (long)top - margin >= clipBottom;
+   }
+
    public static boolean contains(double x, double y, int left, int width,
                                   int top, int height, int clipTop, int clipBottom) {
       return Double.isFinite(x) && Double.isFinite(y) && width > 0

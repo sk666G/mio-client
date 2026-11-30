@@ -65,6 +65,17 @@ public abstract class SettingComponent<T> extends AbstractComponent {
       if(gui!=null && gui.getEditingSetting()==this) gui.setEditingSetting(null);
    }
 
+   /** Opt in only for controls whose rendering has no required hidden side effects. */
+   protected boolean canSkipClippedRender() { return false; }
+
+   protected void resetClippedHover() {
+      this.hovered = false;
+      this.hoverAnimation.setValue(0F);
+      this.wasHoveredForTextScroll = false;
+      this.textScrollHoverStartedNanos = 0L;
+      this.textScrollAnimation.setValue(0F);
+   }
+
    public Setting<T> getSetting() {
       return this.setting;
    }

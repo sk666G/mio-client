@@ -12,6 +12,17 @@ class AnimatedRowClipTest {
       assertFalse(AnimatedRowClip.intersects(25, 20, 30, 30));
    }
 
+   @Test void renderCullingRetainsPartiallyVisibleRowsAndShadowBleed() {
+      assertTrue(AnimatedRowClip.outsideWithBleed(0, 10, 20, 50, 2));
+      assertTrue(AnimatedRowClip.outsideWithBleed(8, 10, 20, 50, 2));
+      assertFalse(AnimatedRowClip.outsideWithBleed(9, 10, 20, 50, 2));
+      assertFalse(AnimatedRowClip.outsideWithBleed(51, 10, 20, 50, 2));
+      assertTrue(AnimatedRowClip.outsideWithBleed(52, 10, 20, 50, 2));
+      assertFalse(AnimatedRowClip.outsideWithBleed(10, 20, 20, 50, 2));
+      assertTrue(AnimatedRowClip.outsideWithBleed(25, 0, 20, 50, 2));
+      assertTrue(AnimatedRowClip.outsideWithBleed(25, 10, 30, 30, 2));
+   }
+
    @Test void pressesRespectPanelAndAnimatedBodyClip() {
       assertTrue(AnimatedRowClip.contains(5, 20, 0, 100, 10, 30, 20, 35));
       assertFalse(AnimatedRowClip.contains(5, 19.9, 0, 100, 10, 30, 20, 35));

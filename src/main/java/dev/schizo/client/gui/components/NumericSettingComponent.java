@@ -43,6 +43,10 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
    private double lastSelectionX = Double.NaN;
    private String inputError="";
 
+   @Override protected boolean canSkipClippedRender() {
+      return this.getClass() == NumericSettingComponent.class && !this.dragging && !this.selecting && !this.editing;
+   }
+
    private String getBlinkingCursor() {
       if (this.cursorBlinkTimer
          .hasElapsed(500L)) {
@@ -396,7 +400,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          this.sliderInitialized = false;
          return;
       }
-      if(this.dragging) {
+      if(this.dragging && !(mouseX == -1 && mouseY == -1)) {
          this.applyPointer(mouseX);
       }
 
@@ -432,7 +436,8 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       }
       boolean wasDragging = this.dragging;
       this.dragging = false;
-      if (wasDragging && !this.isUnavailable() && this.parentCloseState.isOpen()) this.applyPointer(mouseX);
+      if (wasDragging && !(mouseX == -1 && mouseY == -1)
+         && !this.isUnavailable() && this.parentCloseState.isOpen()) this.applyPointer(mouseX);
    }
 
    @Override public void textTyped(String text) {
