@@ -96,6 +96,11 @@ public final class ConfigurationManager implements ClientAccess {
    }
 
    public void load() {
+      // Reject snapshots throughout the entire reload, including between config files.
+      this.saveGate.invalidatePendingAndRun(this::loadCurrentStateLocked);
+   }
+
+   private void loadCurrentStateLocked() {
       directories.clear();
       directories.addAll(List.of(ROOT_DIRECTORY, PRESETS_DIRECTORY, SPAMMER_DIRECTORY, KILLSAY_DIRECTORY,
          TEXTURES_DIRECTORY, MAPS_DIRECTORY, SOUNDS_DIRECTORY, SHADERS_DIRECTORY, CHUNKS_DIRECTORY));
