@@ -67,6 +67,23 @@ class PanelBoundsTest {
       }
    }
 
+   @Test void scrollFadeSkipsTransparentAndCollapsedGeometry() {
+      assertEquals(0, PanelBounds.scrollFadeAlpha(0F, 1F, 100));
+      assertEquals(0, PanelBounds.scrollFadeAlpha(0.001F, 1F, 100));
+      assertEquals(0, PanelBounds.scrollFadeAlpha(1F, 0F, 100));
+      assertEquals(0, PanelBounds.scrollFadeAlpha(1F, 1F, 0));
+      assertEquals(0, PanelBounds.scrollFadeAlpha(Float.NaN, 1F, 100));
+      assertEquals(76, PanelBounds.scrollFadeAlpha(1F, 1F, 100));
+      assertEquals(38, PanelBounds.scrollFadeAlpha(1F, 0.5F, 100));
+      for (int i = 0; i <= 100; i++) {
+         float amount = i / 100F;
+         for (float expansion : new float[]{0F, 0.25F, 0.5F, 1F}) {
+            assertEquals((int)(0.3F * (amount * expansion) * 255F),
+               PanelBounds.scrollFadeAlpha(amount, expansion, 100));
+         }
+      }
+   }
+
    @Test void contentShrinkClampsBothDisplayedSampleAndRequestedTarget() {
       assertEquals(-20.0, PanelBounds.clampScroll(-75.5, 120, 100), 0.001);
       assertEquals(-20.0, PanelBounds.clampScroll(-150, 120, 100), 0.001);

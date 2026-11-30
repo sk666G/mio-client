@@ -342,42 +342,17 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       return this.x;
    }
 
-   private void renderScrollFade(PoseStack poseStack, float fadeAmount, boolean top) {
-      float expansionValue = this.getExpansionValue();
-      if (expansionValue
-         < 1.0F) {
-         fadeAmount *= expansionValue;
-      }
-
-      Color uiColor = UIModule.INSTANCE.colorSetting.getValue();
-      int startColor = ColorUtils.toArgb(uiColor, 0);
-      int endColor = ColorUtils.toArgb(
-         uiColor,
-         0.3F
-            * fadeAmount
-      );
-      if (top) {
-         startColor = endColor;
-         endColor = ColorUtils.toArgb(uiColor, 0);
-      }
-
-      float fadeHeight = Math.min(10.0F, Math.max(0, this.getVisibleHeight() - this.getHeaderHeight()));
-      if (fadeAmount != 0.0F && fadeHeight > 0) {
-         GuiDrawUtils.fillVerticalGradient(
-            poseStack,
-            this.x,
-            top
-               ? this.y
-                  + this.getHeaderHeight()
-               : this.y
-                  + this.getVisibleHeight()
-                  - fadeHeight,
-            this.getWidth(),
-            fadeHeight,
-            startColor,
-            endColor
-         );
-      }
+   private boolean renderScrollFade(PoseStack poseStack, float fadeAmount, boolean top,
+                                    int headerHeight, int visibleContent, float expansionValue, Color uiColor) {
+      int alpha = PanelBounds.scrollFadeAlpha(fadeAmount, expansionValue, visibleContent);
+      if (alpha == 0) return false;
+      int transparent = ColorUtils.toArgb(uiColor, 0);
+      int opaque = ColorUtils.toArgb(uiColor, alpha);
+      float fadeHeight = Math.min(10F, visibleContent);
+      GuiDrawUtils.fillVerticalGradient(poseStack, this.x,
+         top ? this.y + headerHeight : this.y + headerHeight + visibleContent - fadeHeight,
+         this.getWidth(), fadeHeight, top ? opaque : transparent, top ? transparent : opaque);
+      return true;
    }
 
    public void addChildren(GuiElement... children) {
@@ -570,6 +545,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          }
       }
 
+      boolean overlayDrawn = false;
       poseStack.pushPose();
       try {
          poseStack.translate(
@@ -592,19 +568,12 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
                this.displayedScrollOffset < 0,
                dev.schizo.client.gui.UiMotionPolicy.durationMillis(200L, this.getUiModule().getAnimationSpeed())
             );
-         this.renderScrollFade(
-            poseStack,
-            this.bottomScrollFadeAnimation
-               .getValue(),
-            false
-         );
-         this.renderScrollFade(
-            poseStack,
-            this.topScrollFadeAnimation
-               .getValue(),
-            true
-         );
+         overlayDrawn = this.renderScrollFade(poseStack, this.bottomScrollFadeAnimation.getValue(),
+            false, headerHeight, visibleContent, expansionValue, uiColor);
+         overlayDrawn |= this.renderScrollFade(poseStack, this.topScrollFadeAnimation.getValue(),
+            true, headerHeight, visibleContent, expansionValue, uiColor);
          if (!this.isDocked() && UIModule.INSTANCE.lineSetting.getValue()) {
+            overlayDrawn = true;
             float outlineHeight = this.getVisibleHeight()
                + 0.5F;
             if (outlineHeight
@@ -628,7 +597,9 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       }
       // Keep the category's displayed row positions until the next layout pass.
       if (!coherentCategory) this.updateLayout();
-      GuiDrawUtils.flush();
+      // The body flush already submitted the header and all clipped geometry.
+      // Keep the final flush for collapsed panels and any newly drawn overlay.
+      if (!coherentCategory || visibleContent <= 0 || overlayDrawn) GuiDrawUtils.flush();
    }
 
    public boolean acceptsModuleInput(ModuleComponent module) {

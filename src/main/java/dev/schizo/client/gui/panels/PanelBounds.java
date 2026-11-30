@@ -15,6 +15,14 @@ final class PanelBounds {
       return headerHeight + (int)(body * progress);
    }
 
+   /** Match the existing 8-bit alpha truncation and skip entirely transparent fades. */
+   static int scrollFadeAlpha(float amount, float expansion, int visibleContent) {
+      if (visibleContent <= 0 || !Float.isFinite(amount) || !Float.isFinite(expansion)) return 0;
+      float fade = Math.clamp(amount, 0F, 1F);
+      if (expansion < 1F) fade *= Math.max(0F, expansion);
+      return (int)(0.3F * fade * 255F);
+   }
+
    static double clampScroll(double offset, int contentHeight, int viewportHeight) {
       if (!Double.isFinite(offset)) return 0.0;
       return Math.clamp(offset, Math.min(0.0, (double)viewportHeight - contentHeight), 0.0);
