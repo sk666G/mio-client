@@ -44,6 +44,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    private final FloatAnimation bottomScrollFadeAnimation = new FloatAnimation();
    private final FloatAnimation headerAlphaAnimation = new FloatAnimation();
    private final FloatAnimation headerHoverAnimation = new FloatAnimation();
+   private static final dev.schizo.client.gui.components.FittedLabelCache HEADER_LABELS = new dev.schizo.client.gui.components.FittedLabelCache(64);
    private final String name;
    protected final int baseWidth;
    public int dragOffsetX;
@@ -449,10 +450,10 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          float hover = this.headerHoverAnimation.getValue();
          if (hover > 0) GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + this.getWidth(),
             this.y + this.getHeaderHeight(), ColorUtils.withAlpha(uiColor, Math.round(24 * hover)));
-         GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + this.getWidth(), this.y + 1,
-            this.applyHeaderAlpha(uiColor));
-         GuiDrawUtils.fillRect(poseStack, this.x + 5, this.y + this.getHeaderHeight() - 1,
-            this.x + this.getWidth() - 5, this.y + this.getHeaderHeight(), ColorUtils.withAlpha(uiColor, 90));
+         if (!this.getUiModule().lineSetting.getValue()) {
+            GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + this.getWidth(), this.y + 1,
+               this.applyHeaderAlpha(uiColor));
+         }
          float cx = this.x + this.getWidth() - 9, cy = this.y + this.getHeaderHeight() / 2.0F;
          GuiDrawUtils.fillRect(poseStack, cx - 3, cy - 0.5F, cx + 3, cy + 0.5F, this.applyHeaderAlpha(Color.WHITE));
          float vertical = 3.0F * (1.0F - expansionValue);
@@ -478,10 +479,14 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          );
       }
 
-      FontRenderer.INSTANCE.drawWithShadow(
+      FontRenderer headerFont = FontRenderer.INSTANCE;
+      float titleInset = schizoStyle || refined ? 7.0F : 2.0F;
+      String title = HEADER_LABELS.fit(this.name, this.getWidth() - titleInset - (refined ? 16 : 3),
+         headerFont.measurementIdentity(), headerFont::getWidth);
+      headerFont.drawWithShadow(
          poseStack,
-         this.name,
-         this.x + (schizoStyle || refined ? 7.0F : 2.0F),
+         title,
+         this.x + titleInset,
          this.y
             + this.getHeaderHeight() / 2.0F
             - FontRenderer.INSTANCE.getHeight() / 2.0F

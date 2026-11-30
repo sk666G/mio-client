@@ -4,18 +4,18 @@ import java.util.LinkedHashMap;
 import java.util.function.ToDoubleFunction;
 
 /** Bounded fitted-label cache scoped to one stable font measurement identity. */
-final class FittedLabelCache {
+public final class FittedLabelCache {
    private static final int MAX_TEXT_LENGTH = 256;
    private final int capacity;
    private final LinkedHashMap<Key, String> labels = new LinkedHashMap<>(16, 0.75F, true);
    private Object identity;
 
-   FittedLabelCache(int capacity) {
+   public FittedLabelCache(int capacity) {
       if (capacity <= 0) throw new IllegalArgumentException("Positive cache capacity required");
       this.capacity = capacity;
    }
 
-   synchronized String fit(String text, float width, Object fontIdentity, ToDoubleFunction<String> measure) {
+   public synchronized String fit(String text, float width, Object fontIdentity, ToDoubleFunction<String> measure) {
       if (fontIdentity != this.identity || fontIdentity == null) {
          this.labels.clear();
          this.identity = fontIdentity;
