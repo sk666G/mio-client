@@ -26,6 +26,7 @@ public final class MipmapFontTexture extends AbstractTexture {
    private NativeImage[] mipImages;
    private final int mipLevelCount;
    private boolean closed;
+   private boolean uploaded;
 
    public MipmapFontTexture(Supplier<String> label, NativeImage[] mipImages) {
       this.mipImages = validateMipImages(mipImages);
@@ -83,11 +84,22 @@ public final class MipmapFontTexture extends AbstractTexture {
       if (this.mipImages == null || this.texture == null) {
          return;
       }
+      this.uploaded = false;
       CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
       for (int level = 0; level < this.mipImages.length; level++) {
          NativeImage image = this.mipImages[level];
          encoder.writeToTexture(this.texture, image, level, 0, 0, 0, image.getWidth(), image.getHeight(), 0, 0);
       }
+      this.uploaded = true;
+   }
+
+   /** Immutable atlas only: retain GPU storage, retire the already-uploaded CPU copy. */
+   void discardUploadedPixels() {
+      RenderSystem.assertOnRenderThread();
+      if (this.closed || !this.uploaded) throw new IllegalStateException("Texture must be uploaded and open");
+      NativeImage[] images = this.mipImages;
+      this.mipImages = null;
+      ResourceRetirement.rethrow(ResourceRetirement.retireAll(images, NativeImage::close));
    }
 
    public NativeImage getPixels() {
@@ -101,9 +113,10 @@ public final class MipmapFontTexture extends AbstractTexture {
     * state. Like upload and close, this operation requires exclusive render-side access.
     */
    public void setPixels(NativeImage image) {
-      if (this.closed || this.mipLevelCount != 1) {
+      if (this.closed || this.mipImages == null || this.mipLevelCount != 1) {
          throw new IllegalStateException("Single-level replacement requires an open single-level texture");
       }
+      if (image != this.mipImages[0]) this.uploaded = false;
       replaceSingleLevelImage(this.mipImages, image, NativeImage::close);
    }
 
@@ -149,25 +162,12 @@ public final class MipmapFontTexture extends AbstractTexture {
       this.closed = true;
       NativeImage[] images = this.mipImages;
       this.mipImages = null;
-      Throwable failure = null;
-      if (images != null) {
-         for (NativeImage image : images) {
-            if (image == null) continue;
-            try {
-               image.close();
-            } catch (RuntimeException | Error cleanupFailure) {
-               if (failure == null) failure = cleanupFailure;
-               else if (failure != cleanupFailure) failure.addSuppressed(cleanupFailure);
-            }
-         }
-      }
+      Throwable failure = ResourceRetirement.retireAll(images, NativeImage::close);
       try {
          this.closeGpuResources();
       } catch (RuntimeException | Error cleanupFailure) {
-         if (failure == null) failure = cleanupFailure;
-         else if (failure != cleanupFailure) failure.addSuppressed(cleanupFailure);
+         failure = ResourceRetirement.combine(failure, cleanupFailure);
       }
-      if (failure instanceof RuntimeException runtime) throw runtime;
-      if (failure instanceof Error error) throw error;
+      ResourceRetirement.rethrow(failure);
    }
 }
