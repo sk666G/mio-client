@@ -383,6 +383,17 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
                || this.isMouseOverHeader(mouseX, mouseY),
             200L
          );
+      // Docked module rows must be drawn from the same height/scroll snapshot.
+      // Update each visible row once, then refresh offsets before rendering.
+      boolean docked = this.isDocked();
+      if (docked) {
+         if (expansionValue > 0.0F) {
+            for (GuiElement child : this.children) {
+               if (this.isChildVisible(child)) child.update(mouseX, mouseY);
+            }
+         }
+         this.updateLayout();
+      }
       UIModule.StyleChoice style = this.getUiModule().styleSetting.getValue();
       boolean schizoStyle = this.isDocked() || style == UIModule.StyleChoice.SCHIZO;
       Color headerSurface = schizoStyle
@@ -463,7 +474,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
                .forEach(
                   child -> {
                      if (this.isChildVisible(child)) {
-                        child.update(mouseX, mouseY);
+                        if (!docked) child.update(mouseX, mouseY);
                         int childYOffset = child.getYOffset();
                         if (childYOffset <= this.height
                            && childYOffset + child.getHeight() >= 0) {
@@ -539,7 +550,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          poseStack.popPose();
       }
       this.recoverScrollOffset();
-      this.updateLayout();
+      if (!docked) this.updateLayout();
       GuiDrawUtils.flush();
    }
 

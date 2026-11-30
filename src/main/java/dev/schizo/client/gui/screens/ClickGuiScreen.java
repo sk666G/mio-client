@@ -57,7 +57,15 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    private static final Color STUDIO_NAV = new Color(12, 13, 17, 250);
    private static final Color STUDIO_EDGE = new Color(55, 56, 64, 200);
    private static final Color STUDIO_MUTED = new Color(159, 162, 173);
+   private static final Color TOOL_IDLE = new Color(33, 34, 42, 230);
    private final FloatAnimation selectionAnimation = new FloatAnimation();
+   private final FloatAnimation[] toolHoverAnimations = createToolHoverAnimations();
+
+   private static FloatAnimation[] createToolHoverAnimations() {
+      FloatAnimation[] animations = new FloatAnimation[TOOL_LABELS.length];
+      for (int i = 0; i < animations.length; i++) animations[i] = new FloatAnimation();
+      return animations;
+   }
    private StudioLayout studioLayout;
    private Panel selectedPanel;
 
@@ -351,7 +359,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       GuiDrawUtils.fillRect(poseStack, l.contentX(), l.contentY(), l.contentX() + l.contentWidth(), l.contentY() + l.contentHeight(), UIModule.INSTANCE.backgroundSetting.getValue());
       int index = this.panels.indexOf(this.selectedPanel);
       if (index >= 0) {
-         this.selectionAnimation.setTarget((float)l.navY(index), 180L);
+         this.selectionAnimation.setTarget((float)l.navY(index), StudioMotionTiming.durationMillis(180L, UIModule.INSTANCE.getAnimationSpeed()));
          float position = this.selectionAnimation.getValue(progress -> {
             float inverse = 1.0F - (Float)progress;
             return 1.0F - inverse * inverse * inverse;
@@ -429,11 +437,13 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       int hoveredTool = l.toolIndex(mouseX, mouseY);
       for (int i = 0; i < TOOL_LABELS.length; i++) {
          int tx = l.toolX(i);
-         boolean hover = hoveredTool == i;
-         GuiDrawUtils.fillRect(poseStack, tx, l.toolsY(), tx + l.toolWidth(), l.toolsY() + 21,
-            hover ? ColorUtils.withAlpha(accent, 52) : new Color(33, 34, 42, 230));
-         GuiDrawUtils.fillRect(poseStack, tx, l.toolsY() + 20, tx + l.toolWidth(), l.toolsY() + 21,
-            hover ? accent : STUDIO_EDGE);
+         FloatAnimation motion = this.toolHoverAnimations[i];
+         motion.setTarget(hoveredTool == i, StudioMotionTiming.durationMillis(120L, UIModule.INSTANCE.getAnimationSpeed()));
+         float hover = motion.getValue();
+         Color surface = hover <= 0.0F ? TOOL_IDLE : ColorUtils.blend(ColorUtils.withAlpha(accent, 52), TOOL_IDLE, hover);
+         Color edge = hover <= 0.0F ? STUDIO_EDGE : ColorUtils.blend(accent, STUDIO_EDGE, hover);
+         GuiDrawUtils.fillRect(poseStack, tx, l.toolsY(), tx + l.toolWidth(), l.toolsY() + 21, surface);
+         GuiDrawUtils.fillRect(poseStack, tx, l.toolsY() + 20, tx + l.toolWidth(), l.toolsY() + 21, edge);
          GuiDrawUtils.flush();
          String label = font.getWidth(TOOL_LABELS[i]) + 6 <= l.toolWidth() ? TOOL_LABELS[i] : SHORT_TOOL_LABELS[i];
          if (font.getWidth(label) > l.toolWidth() - 2) label = label.substring(0, 1);
