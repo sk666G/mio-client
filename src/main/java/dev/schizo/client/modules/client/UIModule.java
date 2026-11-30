@@ -154,7 +154,7 @@ public final class UIModule extends Module {
          return;
       }
       ClickGuiScreen screen = ClientContext.getClickGui();
-      screen.resetPanelPositions();
+      screen.reflowPanelPositions();
       this.resetSetting.setValue(true);
       this.panelResetPending.set(false);
    }
