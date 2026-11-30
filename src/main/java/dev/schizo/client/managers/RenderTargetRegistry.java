@@ -28,9 +28,11 @@ public final class RenderTargetRegistry implements ClientAccess {
    }
 
    public static RenderTarget createRenderTarget(String name, int scale) {
+      RenderTargetSizing.requireScale(scale);
       Window window = ClientAccess.schizoMinecraft.getWindow();
-      TextureTarget target = new TextureTarget(name, Math.max(1, window.getWidth() / scale), Math.max(1, window.getHeight() / scale), true);
-      renderTargets.add(new ScaledTarget(target, scale));
+      RenderTargetSizing sizing = new RenderTargetSizing(scale, window.getWidth(), window.getHeight());
+      TextureTarget target = new TextureTarget(name, sizing.width(), sizing.height(), true);
+      renderTargets.add(new ScaledTarget(target, sizing));
       return target;
    }
 
@@ -39,6 +41,7 @@ public final class RenderTargetRegistry implements ClientAccess {
    }
 
    public static Supplier<RenderTarget> createLazyRenderTarget(String name, int scale) {
+      RenderTargetSizing.requireScale(scale);
       return new Supplier<>() {
          private volatile RenderTarget cachedTarget;
 
@@ -63,8 +66,18 @@ public final class RenderTargetRegistry implements ClientAccess {
    }
 
    public static void resizeRenderTargets(int width, int height) {
-      renderTargets.forEach(entry -> entry.target.resize(Math.max(1, width / entry.scale), Math.max(1, height / entry.scale)));
+      RuntimeException failure = null;
+      for (ScaledTarget entry : renderTargets) {
+         try {
+            entry.sizing().resizeIfNeeded(width, height, entry.target()::resize);
+         } catch (RuntimeException resizeFailure) {
+            // Try the remaining targets, but preserve failure visibility for the caller.
+            if (failure == null) failure = resizeFailure;
+            else if (failure != resizeFailure) failure.addSuppressed(resizeFailure);
+         }
+      }
+      if (failure != null) throw failure;
    }
 
-   private record ScaledTarget(RenderTarget target, int scale) {}
+   private record ScaledTarget(RenderTarget target, RenderTargetSizing sizing) {}
 }
