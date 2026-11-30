@@ -22,7 +22,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 import java.util.function.Function;
 
-public class KeybindComponent extends AbstractComponent {
+public class KeybindComponent extends AbstractComponent implements KeyboardSettingControl {
    private final ModuleComponent moduleRow;
    private final Setting<Keybind> bindingSetting;
    private boolean listening;
@@ -180,5 +180,20 @@ public class KeybindComponent extends AbstractComponent {
       } else if (button == 1) {
          this.modifyKeybind(KeybindCapturePolicy::nextMode);
       }
+   }
+
+   @Override
+   public boolean keyboardAction(KeyboardSettingControl.Action action) {
+      if (!this.captureAvailable()) return false;
+      if (action == KeyboardSettingControl.Action.ACTIVATE) {
+         ClientContext.getClickGui().setKeybindCapture(this);
+         this.listening = true;
+         return true;
+      }
+      if (action == KeyboardSettingControl.Action.SECONDARY) {
+         this.modifyKeybind(KeybindCapturePolicy::nextMode);
+         return true;
+      }
+      return false;
    }
 }
