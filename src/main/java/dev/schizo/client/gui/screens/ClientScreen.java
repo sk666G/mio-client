@@ -165,6 +165,9 @@ public class ClientScreen extends Screen implements ClientAccess {
       return this.guiScale;
    }
 
+   /** Decorative legacy effects are optional for independent screen front ends. */
+   protected boolean usesLegacyDecorations() { return true; }
+
    protected boolean isPanelVisible(Panel panel) {
       return true;
    }
@@ -531,7 +534,7 @@ public class ClientScreen extends Screen implements ClientAccess {
       );
       cursor.apply();
       cursor = CursorType.STANDARD;
-      if (this.winterSeason && !UiMotionPolicy.isReducedMotion()) {
+      if (this.usesLegacyDecorations() && this.winterSeason && !UiMotionPolicy.isReducedMotion()) {
          this.seasonalParticles.removeIf(SnowflakeParticle::isExpired);
          if (this.seasonalParticles.size() < MAX_SEASONAL_PARTICLES) {
             this.seasonalParticles.add(new SnowflakeParticle());
@@ -558,12 +561,12 @@ public class ClientScreen extends Screen implements ClientAccess {
       hoverY /= scale;
       this.tooltipText = "";
       this.renderBackgroundOverlay(poseStack);
-      if (uiModule.aeroSetting.getValue()) {
+      if (this.usesLegacyDecorations() && uiModule.aeroSetting.getValue()) {
          this.renderAeroPanels(poseStack);
       }
 
       float blurStrength = blurModule == null ? 0.0F : blurModule.getRadius() * transitionOpacity;
-      if (!this.isClosing()
+      if (this.usesLegacyDecorations() && !this.isClosing()
          && blurModule != null
          && blurModule.isToggled()) {
          GuiDrawUtils.flush();
@@ -596,7 +599,7 @@ public class ClientScreen extends Screen implements ClientAccess {
          );
       }
 
-      if (this.winterSeason && !UiMotionPolicy.isReducedMotion()) {
+      if (this.usesLegacyDecorations() && this.winterSeason && !UiMotionPolicy.isReducedMotion()) {
          for (SnowflakeParticle particle : this.seasonalParticles) {
             particle.render(poseStack);
          }

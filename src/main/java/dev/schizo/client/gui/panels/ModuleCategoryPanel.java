@@ -59,6 +59,7 @@ public class ModuleCategoryPanel extends Panel implements ClientAccess {
 
    @Override
    protected boolean isChildVisible(GuiElement child) {
+      if (child instanceof ModuleComponent row && !ClientContext.getClickGui().acceptsModuleRow(row.getModule())) return false;
       String query = ClientContext.getClickGui().getNormalizedSearchQuery();
       if (query.isEmpty()) {
          this.searchMatches.clearIfPresent();

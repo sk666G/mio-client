@@ -14,6 +14,15 @@ class UiPaletteMigrationTest {
       assertEquals(UiPaletteMigration.Action.KEEP, UiPaletteMigration.resolve(PaletteChoice.CUSTOM, old));
    }
 
+   @Test void migratesFormerCrimsonOnlyWhenStillUnchanged() {
+      var old = UiPaletteMigration.FORMER_CRIMSON;
+      assertEquals(UiPaletteMigration.Action.MIGRATE_LEGACY, UiPaletteMigration.resolve(PaletteChoice.SCHIZO, old));
+      assertEquals(UiPaletteMigration.Action.KEEP, UiPaletteMigration.resolve(PaletteChoice.CUSTOM, old));
+      var customized = new UiPalette(old.accent(), Color.BLUE, old.button(), old.enabled(), old.tint(), old.gradient());
+      assertEquals(UiPaletteMigration.Action.PRESERVE_CUSTOM, UiPaletteMigration.resolve(PaletteChoice.SCHIZO, customized));
+      assertEquals(Color.RED, PaletteChoice.SCHIZO.getPalette().accent());
+   }
+
    @Test void keepsNamedPalettesAndPreservesMismatchedColors() {
       for (var choice : PaletteChoice.values()) {
          if (choice == PaletteChoice.CUSTOM) continue;

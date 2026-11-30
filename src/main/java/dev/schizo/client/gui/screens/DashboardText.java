@@ -7,6 +7,9 @@ import java.util.function.ToDoubleFunction;
 /** Bounded, font-identity-aware measured labels for the legacy dashboard. */
 final class DashboardText {
    private static final int LIMIT=256;
+   private final String ellipsis;
+   DashboardText() { this("…"); }
+   DashboardText(String ellipsis) { this.ellipsis=java.util.Objects.requireNonNull(ellipsis); }
    private final Map<String,Fitted> cache=new HashMap<>();
    private Object fontIdentity;
    private long refreshedAt;
@@ -32,10 +35,9 @@ final class DashboardText {
       return result;
    }
 
-   private static Fitted measure(String text,float available,ToDoubleFunction<String> measure) {
+   private Fitted measure(String text,float available,ToDoubleFunction<String> measure) {
       float full=(float)measure.applyAsDouble(text);
       if(Float.isFinite(full) && full>=0 && full<=available) return new Fitted(text,full,available);
-      final String ellipsis="…";
       float dots=(float)measure.applyAsDouble(ellipsis);
       if(!Float.isFinite(dots) || dots<0 || dots>available) return new Fitted("",0,available);
       int low=0,high=Math.min(4096,text.codePointCount(0,text.length()));

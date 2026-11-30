@@ -10,6 +10,7 @@
 package dev.schizo.client;
 
 import dev.schizo.client.gui.screens.ClickGuiScreen;
+import dev.schizo.client.gui.screens.RedDashboardScreen;
 import dev.schizo.client.gui.screens.HudEditorScreen;
 import dev.schizo.client.integrations.baritone.BaritoneBridge;
 import dev.schizo.client.integrations.xaero.WaypointAdapter;
@@ -112,7 +113,7 @@ public final class ClientContext {
 
    public static ClickGuiScreen getClickGui() {
       if (clickGui == null) {
-         clickGui = new ClickGuiScreen();
+         clickGui = new RedDashboardScreen();
       }
 
       return clickGui;
