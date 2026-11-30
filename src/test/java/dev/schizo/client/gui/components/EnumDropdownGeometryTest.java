@@ -1,0 +1,39 @@
+package dev.schizo.client.gui.components;
+
+import org.junit.jupiter.api.Test;
+import java.util.List;
+import static org.junit.jupiter.api.Assertions.*;
+
+class EnumDropdownGeometryTest {
+   @Test void rowOffsetsFollowCurrentFontHeight() {
+      assertEquals(16, EnumDropdownGeometry.offset(0, 16));
+      assertEquals(48, EnumDropdownGeometry.offset(2, 16));
+      assertEquals(63, EnumDropdownGeometry.offset(2, 21));
+   }
+
+   @Test void clippedRowsAndSharedEdgesHaveSingleHitTarget() {
+      assertFalse(EnumDropdownGeometry.hit(20, 39, 10, 100, 30, 16, 40, 60));
+      assertTrue(EnumDropdownGeometry.hit(20, 40, 10, 100, 30, 16, 40, 60));
+      assertFalse(EnumDropdownGeometry.hit(20, 46, 10, 100, 30, 16, 40, 60));
+      assertTrue(EnumDropdownGeometry.hit(20, 46, 10, 100, 46, 16, 40, 60));
+      assertFalse(EnumDropdownGeometry.hit(20, 60, 10, 100, 46, 16, 40, 60));
+      assertFalse(EnumDropdownGeometry.hit(Double.NaN, 50, 10, 100, 46, 16, 40, 60));
+   }
+
+   @Test void visibleIndicesAndCyclingDoNotDependOnEnumOrdinals() {
+      List<String> visible = List.of("first", "third");
+      assertEquals(1, EnumDropdownGeometry.selectedIndex(visible, "third"));
+      assertEquals(-1, EnumDropdownGeometry.selectedIndex(visible, "hidden"));
+      assertEquals("third", EnumDropdownGeometry.next(visible, "first"));
+      assertEquals("first", EnumDropdownGeometry.next(visible, "third"));
+      assertEquals("first", EnumDropdownGeometry.next(visible, "hidden"));
+      assertEquals("current", EnumDropdownGeometry.next(List.of(), "current"));
+   }
+
+   @Test void chevronAndRightClickOpenWithoutCycling() {
+      assertTrue(EnumDropdownGeometry.expandHeader(0, true, 85, 100));
+      assertFalse(EnumDropdownGeometry.expandHeader(0, true, 60, 100));
+      assertFalse(EnumDropdownGeometry.expandHeader(0, false, 85, 100));
+      assertTrue(EnumDropdownGeometry.expandHeader(1, false, 60, 100));
+   }
+}

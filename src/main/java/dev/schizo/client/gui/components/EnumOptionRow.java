@@ -41,7 +41,7 @@ public class EnumOptionRow<E extends Enum<E> & NamedEntry> extends AbstractCompo
    public void render(PoseStack poseStack, double mouseX, double mouseY) {
       if(dev.schizo.client.utils.ExperimentalFeatures.isEnumConstantHidden(this.value)) return;
       super.render(poseStack, mouseX, mouseY);
-      if (this.panel.isDocked()) {
+      if (this.enumComponent.refinedRow()) {
          FontRenderer.INSTANCE.drawWithoutShadow(poseStack,
             StudioControlStyle.fitText(this.label, this.panel.getWidth() - 28),
             this.panel.getX() + 16, this.enumComponent.getY() + this.yOffset + this.getTextYOffset(),
@@ -94,18 +94,8 @@ public class EnumOptionRow<E extends Enum<E> & NamedEntry> extends AbstractCompo
 
    @Override
    public boolean isMouseOver(double mouseX, double mouseY) {
-      return mouseX
-            > this.enumComponent
-               .getX()
-         && mouseX
-            < this.enumComponent
-                  .getX()
-               + this.getPanel()
-                  .getWidth()
-         && mouseY
-            > this.clampYToPanel(this.enumComponent.getY() + this.yOffset)
-         && mouseY
-            < this.clampYToPanel(this.enumComponent.getY() + this.getBaseHeight() + this.yOffset);
+      return this.enumComponent.isExpanded()
+         && !dev.schizo.client.utils.ExperimentalFeatures.isEnumConstantHidden(this.value)
+         && this.enumComponent.hitRow(mouseX, mouseY, this.yOffset);
    }
-
 }
