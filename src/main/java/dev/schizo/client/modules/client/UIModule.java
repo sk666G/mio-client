@@ -313,7 +313,7 @@ public final class UIModule extends Module {
    public UIModule() {
       super("UI", "Displays the client's click gui.", ModuleCategory.CLIENT, new String[0]);
       this.resetSetting = this.add(new BooleanSetting(("Reset"), true));
-      this.styleSetting = this.add(new EnumSetting<>(("Style"), UIModule.StyleChoice.SCHIZO));
+      this.styleSetting = this.add(new EnumSetting<>(("Style"), UIModule.StyleChoice.SLIM));
       this.animSpeedSetting = this.add(new NumberSetting<>("AnimSpeed", 1.0F, 0.5F, 2.5F));
       this.reducedMotionSetting = this.add(new BooleanSetting("ReducedMotion", false));
       this.reducedMotionSetting.setChangeCallback(
@@ -379,27 +379,27 @@ public final class UIModule extends Module {
       textOption.markVisibilityDependency();
       this.textSetting = this.add(textOption);
       String textColorKey = "TextColor";
-      this.textColorSetting = this.add(new ColorSetting(textColorKey, new Color(-1973791, true))
+      this.textColorSetting = this.add(new ColorSetting(textColorKey, new Color(159, 0, 0, 255))
          .dependsOn(this.textSetting));
-      this.enabledColorSetting = this.add(new ColorSetting("EnabledColor", new Color(-1, true))
+      this.enabledColorSetting = this.add(new ColorSetting("EnabledColor", new Color(126, 0, 0, 255))
          .dependsOn(this.textSetting));
-      this.paletteSetting = this.add(new EnumSetting<>("Palette", PaletteChoice.SCHIZO));
+      this.paletteSetting = this.add(new EnumSetting<>("Palette", PaletteChoice.MIO));
       BooleanSetting colorsOption = new BooleanSetting("Colors", false);
       colorsOption.markAsGroup();
       colorsOption.markVisibilityDependency();
       this.colorsSetting = this.add(colorsOption);
       Predicate<Object> colorVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.colorSetting = this.add(new ColorSetting("Color", new Color(255, 0, 0, 255), colorVisibility));
+      this.colorSetting = this.add(new ColorSetting("Color", new Color(138, 0, 0, 130), colorVisibility));
       Predicate<Object> backgroundVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.backgroundSetting = this.add(new ColorSetting("Background", new Color(18, 18, 20, 240), backgroundVisibility));
+      this.backgroundSetting = this.add(new ColorSetting("Background", new Color(12, 12, 12, 180), backgroundVisibility));
       Predicate<Object> buttonVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.buttonSetting = this.add(new ColorSetting("Button", new Color(29, 29, 32, 235), buttonVisibility));
+      this.buttonSetting = this.add(new ColorSetting("Button", new Color(255, 0, 0, 255), buttonVisibility));
       Predicate<Object> enabledVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.enabledSetting = this.add(new ColorSetting("Enabled", new Color(175, 0, 0, 150), enabledVisibility));
+      this.enabledSetting = this.add(new ColorSetting("Enabled", new Color(93, 0, 0, 90), enabledVisibility));
       Predicate<Object> tintVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.tintSetting = this.add(new ColorSetting("Tint", new Color(8, 8, 10, 125), tintVisibility));
+      this.tintSetting = this.add(new ColorSetting("Tint", new Color(0, 0, 0, 122), tintVisibility));
       Predicate<Object> gradientColorVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.gradientColorSetting = this.add(new ColorSetting("Gradient", new Color(130, 0, 0, 24), gradientColorVisibility));
+      this.gradientColorSetting = this.add(new ColorSetting("Gradient", new Color(128, 0, 0, 87), gradientColorVisibility));
 
       this.paletteSetting.setChangeCallback(this::applySelectedPalette);
       Runnable customPaletteCallback = this::markPaletteCustom;
@@ -511,6 +511,14 @@ public final class UIModule extends Module {
    }
 
    public enum PaletteChoice implements NamedEntry {
+      MIO("Mio", new UiPalette(
+         new Color(138, 0, 0, 130),
+         new Color(12, 12, 12, 180),
+         new Color(255, 0, 0, 255),
+         new Color(93, 0, 0, 90),
+         new Color(0, 0, 0, 122),
+         new Color(128, 0, 0, 87)
+      )),
       SCHIZO("Schizo", new UiPalette(
          new Color(255, 0, 0, 255),
          new Color(18, 18, 20, 240),
