@@ -93,6 +93,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    private SettingComponent<?> editingSetting = null;
    private KeybindComponent keybindCapture;
    private ModuleComponent keyboardFocus;
+   private dev.schizo.client.gui.GuiElement keyboardSetting;
    private int secretSequenceIndex = 0;
    private boolean gamePanelUnlocked;
    private boolean searchCursorVisible;
@@ -324,12 +325,37 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       PresetImportScreen.openForDroppedFiles(this, paths);
    }
 
-   public boolean isKeyboardFocused(ModuleComponent component) {
-      return this.keyboardFocus == component && !this.closing
+   private boolean hasKeyboardOwner(ModuleComponent component) {
+      return component != null && this.keyboardFocus == component && !this.closing
          && ClientAccess.schizoMinecraft.screen == this
          && component.getPanel().canFocusModule(component)
          && this.editingSetting == null && this.keybindCapture == null
          && this.searchBox != null && !this.searchBox.isFocused();
+   }
+
+   public boolean isKeyboardFocused(ModuleComponent component) {
+      return this.keyboardSetting == null && this.hasKeyboardOwner(component);
+   }
+
+   public boolean isKeyboardSettingFocused(ModuleComponent module, dev.schizo.client.gui.GuiElement child) {
+      return this.keyboardSetting == child && this.hasKeyboardOwner(module) && module.canFocusSetting(child);
+   }
+
+   private void clearKeyboardFocus() {
+      this.keyboardSetting = null;
+      this.keyboardFocus = null;
+   }
+
+   private void moveSettingFocus(int direction) {
+      this.keyboardSetting = ModuleKeyboardNavigation.move(this.keyboardFocus.keyboardSettings(), this.keyboardSetting, direction);
+      this.revealKeyboardRow();
+   }
+
+   private void revealKeyboardRow() {
+      if (this.keyboardFocus == null) return;
+      var panel = this.keyboardFocus.getPanel();
+      if (this.keyboardSetting != null && !this.keyboardFocus.canFocusSetting(this.keyboardSetting)) this.keyboardSetting = null;
+      panel.revealModuleRow(this.keyboardFocus, this.keyboardSetting == null ? this.keyboardFocus : this.keyboardSetting);
    }
 
    private java.util.List<ModuleComponent> keyboardRows() {
@@ -349,25 +375,49 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    private boolean handleModuleNavigation(int key) {
       if (this.hasPanelPointerCapture()) return false;
+      if (this.keyboardFocus != null && !this.hasKeyboardOwner(this.keyboardFocus)) this.clearKeyboardFocus();
+      if (this.keyboardSetting != null && !this.keyboardFocus.canFocusSetting(this.keyboardSetting)) this.keyboardSetting = null;
       if (key == GLFW.GLFW_KEY_ESCAPE && this.keyboardFocus != null) {
-         this.keyboardFocus = null;
+         if (this.keyboardSetting != null) {
+            this.keyboardSetting = null;
+            this.revealKeyboardRow();
+         } else this.clearKeyboardFocus();
          return true;
       }
-      if (key == GLFW.GLFW_KEY_TAB && !isControlDown()) {
-         long window = ClientAccess.schizoMinecraft.getWindow().handle();
-         boolean shift = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
-            || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+      if (isControlDown()) return false;
+      long window = ClientAccess.schizoMinecraft.getWindow().handle();
+      boolean shift = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
+         || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+      if (this.keyboardSetting instanceof dev.schizo.client.gui.components.KeyboardSettingControl control) {
+         switch (key) {
+            case GLFW.GLFW_KEY_TAB -> this.moveSettingFocus(shift ? -1 : 1);
+            case GLFW.GLFW_KEY_UP -> this.moveSettingFocus(-1);
+            case GLFW.GLFW_KEY_DOWN -> this.moveSettingFocus(1);
+            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER, GLFW.GLFW_KEY_SPACE ->
+               control.keyboardAction(shift ? dev.schizo.client.gui.components.KeyboardSettingControl.Action.SECONDARY :
+                  dev.schizo.client.gui.components.KeyboardSettingControl.Action.ACTIVATE);
+            case GLFW.GLFW_KEY_LEFT -> control.keyboardAction(dev.schizo.client.gui.components.KeyboardSettingControl.Action.DECREASE);
+            case GLFW.GLFW_KEY_RIGHT -> control.keyboardAction(dev.schizo.client.gui.components.KeyboardSettingControl.Action.INCREASE);
+            default -> { return false; }
+         }
+         if (this.keyboardFocus != null && ClientAccess.schizoMinecraft.screen == this) this.revealKeyboardRow();
+         return true;
+      }
+      if (key == GLFW.GLFW_KEY_TAB) {
          this.moveKeyboardFocus(shift ? -1 : 1);
          return true;
       }
-      if (this.keyboardFocus == null || !this.isKeyboardFocused(this.keyboardFocus)) {
-         this.keyboardFocus = null;
-         return false;
-      }
-      if (isControlDown()) return false;
+      if (this.keyboardFocus == null) return false;
       switch (key) {
          case GLFW.GLFW_KEY_UP -> this.moveKeyboardFocus(-1);
          case GLFW.GLFW_KEY_DOWN -> this.moveKeyboardFocus(1);
+         case GLFW.GLFW_KEY_RIGHT -> {
+            if (!this.keyboardFocus.isOpen()) this.keyboardFocus.toggleOpen();
+            this.moveSettingFocus(1);
+         }
+         case GLFW.GLFW_KEY_LEFT -> {
+            if (this.keyboardFocus.isOpen()) this.keyboardFocus.toggleOpen();
+         }
          case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> this.keyboardFocus.toggleOpen();
          case GLFW.GLFW_KEY_SPACE -> this.keyboardFocus.activateKeyboard();
          default -> { return false; }
@@ -376,6 +426,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    }
 
    private void moveKeyboardFocus(int direction) {
+      this.keyboardSetting = null;
       this.keyboardFocus = ModuleKeyboardNavigation.move(this.keyboardRows(), this.keyboardFocus, direction);
       if (this.keyboardFocus == null) return;
       Panel panel = this.keyboardFocus.getPanel();
@@ -396,11 +447,9 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       if(keybindCapture==owner) return;
       setEditingSetting(null);
       keybindCapture=owner;
-      this.keyboardFocus = null;
    }
 
    public void setEditingSetting(SettingComponent<?> component) {
-      if (component != null) this.keyboardFocus = null;
       if(keybindCapture!=null) {
          var previous=keybindCapture;
          keybindCapture=null;
@@ -522,7 +571,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       if (this.closing) return false;
       if (this.hasPanelPointerCapture()) return true;
       if (this.routeKeybindMouseCapture(event.button())) return true;
-      this.keyboardFocus = null;
+      this.clearKeyboardFocus();
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
       double x = event.x() / scale, y = event.y() / scale;
       FloatingGuiBar l = this.bar();
@@ -607,7 +656,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public void init() {
-      this.keyboardFocus = null;
+      this.clearKeyboardFocus();
       super.resetPanelPositions();
       this.positionsInitialized = true;
       super.init();
@@ -635,7 +684,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
             searchText -> {
                String normalizedQuery = TextUtils.normalizeKeyboardLayout(searchText);
                this.normalizedSearchQuery = normalizedQuery;
-               this.keyboardFocus = null;
+               this.clearKeyboardFocus();
                for (Panel panel : this.panels) panel.resetScroll();
                if (!normalizedQuery.isEmpty()) {
                   Panel exactMatch = null;
@@ -799,7 +848,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public void closeWithTransition() {
-      this.keyboardFocus = null;
+      this.clearKeyboardFocus();
       super.closeWithTransition();
       ClientContext.configurationManager.saveAsyncSnapshot();
    }
