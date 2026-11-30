@@ -55,6 +55,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    private static final Color BAR_EDGE = new Color(65, 65, 69, 220);
    private static final Color BAR_MUTED = new Color(170, 170, 174);
    private static final int SEARCH_TEXT_INSET = 28;
+   private final FloatingBarCache barCache = new FloatingBarCache();
    private static final Color BAR_SURFACE = new Color(24, 24, 27, 245);
    private static final Color TOOL_SURFACE = new Color(29, 29, 32, 235);
    private final dev.schizo.client.utils.FloatAnimation searchFocus = new dev.schizo.client.utils.FloatAnimation();
@@ -304,7 +305,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    private FloatingGuiBar bar() {
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
       var window = ClientAccess.schizoMinecraft.getWindow();
-      return FloatingGuiBar.fit((int)(window.getGuiScaledWidth() / scale), (int)(window.getGuiScaledHeight() / scale));
+      return this.barCache.geometry((int)(window.getGuiScaledWidth() / scale), (int)(window.getGuiScaledHeight() / scale));
    }
 
    @Override
@@ -470,14 +471,13 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       if (this.searchBox == null) return;
       FontRenderer font = FontRenderer.INSTANCE;
       Color accent = UIModule.INSTANCE.colorSetting.getValue();
-      long duration = Math.max(1L, Math.round(140.0F / UIModule.INSTANCE.getAnimationSpeed()));
+      long duration = dev.schizo.client.gui.UiMotionPolicy.durationMillis(140L, UIModule.INSTANCE.getAnimationSpeed());
       this.searchFocus.setTarget(this.searchBox.isFocused(), duration);
       float focus = this.searchFocus.getValue(BAR_EASING);
       GuiDrawUtils.fillRect(poseStack, l.x(), l.searchY(), l.right(), l.searchY() + 22, BAR_SURFACE);
       GuiDrawUtils.drawRectOutline(poseStack, l.x(), l.searchY(), l.right() - 1, l.searchY() + 21, BAR_EDGE);
       if (focus > 0) GuiDrawUtils.drawRectOutline(poseStack, l.x(), l.searchY(), l.right() - 1, l.searchY() + 21,
          ColorUtils.withAlpha(accent, Math.round(180 * focus)));
-      GuiDrawUtils.flush();
       String query = this.searchBox.getValue();
       dev.schizo.client.render.ClientEmblem.draw(poseStack, l.x() + 5, l.searchY() + 3, 16,
          dev.schizo.client.render.ClientEmblem.RED);
@@ -534,12 +534,13 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
             ColorUtils.withAlpha(accent, Math.round(accent.getAlpha() * hover)));
       }
       GuiDrawUtils.flush();
-      for (int i = 0; i < TOOL_LABELS.length; i++) {
-         int tx = l.toolX(i);
-         String label = font.getWidth(TOOL_LABELS[i]) + 6 <= l.toolWidth() ? TOOL_LABELS[i] : SHORT_TOOL_LABELS[i];
-         if (font.getWidth(label) > l.toolWidth() - 2) label = label.substring(0, 1);
-         font.drawWithoutShadow(poseStack, label, tx + (l.toolWidth() - font.getWidth(label)) / 2,
-            l.toolsY() + (21 - font.getHeight()) / 2, Color.WHITE);
+      Object fontIdentity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
+      var labels = this.barCache.labels(l.toolWidth(), fontIdentity, TOOL_LABELS, SHORT_TOOL_LABELS, font::getWidth);
+      int toolTextY = l.toolsY() + (21 - font.getHeight()) / 2;
+      for (int i = 0; i < labels.length; i++) {
+         var label = labels[i];
+         font.drawWithoutShadow(poseStack, label.text(), l.toolX(i) + (l.toolWidth() - label.width()) / 2,
+            toolTextY, Color.WHITE);
       }
       this.openModuleComponents.removeIf((java.util.function.Predicate<ModuleComponent>)component -> !component.isOpen());
    }
