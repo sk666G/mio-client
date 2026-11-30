@@ -118,7 +118,7 @@ public abstract class LoadingOverlayMixin extends Overlay {
       if (this.loadingTheme == LoadingOverlayTheme.DEFAULT) {
          encoder.clearColorTexture(
             texture,
-            1644825
+            LoadingOverlayRenderer.BACKGROUND
          );
          return false;
       } else {
@@ -223,18 +223,6 @@ public abstract class LoadingOverlayMixin extends Overlay {
       GuiGraphics graphics, int left, int top, int right, int bottom, float opacity, CallbackInfo callback
    ) {
       if (this.loadingTheme == LoadingOverlayTheme.DEFAULT) {
-         int width = graphics.guiWidth(), height = graphics.guiHeight();
-         if (width > 0 && height > 0) {
-            int railWidth = Math.min(240, Math.max(1, width - 24));
-            int railLeft = (width - railWidth) / 2;
-            int railY = Math.max(0, height - 17);
-            float alpha = LoadingMotion.unit(opacity);
-            int track = replaceAlpha(0xff33343e, Math.round(alpha * 255));
-            int fill = replaceAlpha(0xffe7394d, Math.round(alpha * 255));
-            int progressWidth = LoadingMotion.progressWidth(railWidth, this.currentProgress);
-            graphics.fill(railLeft, railY, railLeft + railWidth, Math.min(height, railY + 3), track);
-            if (progressWidth > 0) graphics.fill(railLeft, railY, railLeft + progressWidth, Math.min(height, railY + 3), fill);
-         }
          callback.cancel();
       }
    }
