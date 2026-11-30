@@ -43,9 +43,9 @@ public final class HudMarginController implements ClientAccess {
       int screenHeight = ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight();
       // Input must not depend on the opacity or ordering of visual overlays.
       if (this.drag.horizontal()) {
-         hud.setSafeX((float)this.drag.distance(mouseX, screenWidth));
+         hud.setSafeX(this.drag.distance(mouseX, screenWidth));
       } else if (this.drag.vertical()) {
-         hud.setSafeY((float)this.drag.distance(mouseY, screenHeight));
+         hud.setSafeY(this.drag.distance(mouseY, screenHeight));
       }
       boolean showHorizontalMargin = this.isOverHorizontalMargin(mouseX)
          || this.drag.horizontal();
