@@ -300,7 +300,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       private LayoutPreview(HudLayoutPreview<LayoutSnapshot> preview) { this.preview = preview; }
       public boolean commit() { return this.preview.commit(captureLayout(), layoutHistory); }
       public void cancel() {
-         LayoutSnapshot previous = this.preview.cancel(captureLayout());
+         LayoutSnapshot previous = this.preview.cancel(captureLayout(), layoutHistory);
          if (previous != null) restoreLayout(previous);
       }
    }

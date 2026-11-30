@@ -22,9 +22,17 @@ final class HudLayoutPreview<T> {
    boolean commit(T current, HudLayoutHistory<T> history) {
       if (this.finished) return false;
       this.finished = true;
-      if (!this.equivalent.test(this.expected, current)) return false;
+      if (history.hasPendingEdit() || !this.equivalent.test(this.expected, current)) return false;
       if (!this.equivalent.test(this.before, current)) history.record(this.before);
       return true;
+   }
+
+   T cancel(T current, HudLayoutHistory<T> history) {
+      if (history.hasPendingEdit()) {
+         this.finished = true;
+         return null;
+      }
+      return this.cancel(current);
    }
 
    T cancel(T current) {

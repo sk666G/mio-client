@@ -19,6 +19,34 @@ class HudLayoutPreviewTest {
    }
 
    @Test
+   void pendingGestureRejectsPreviewCommitWithoutTouchingHistory() {
+      var history = new HudLayoutHistory<String>(100);
+      history.record("older");
+      history.undo("original", ignored -> {});
+      var preview = new HudLayoutPreview<>("original", "preview");
+      history.beginEdit("preview");
+      assertFalse(preview.commit("preview", history));
+      assertTrue(history.hasPendingEdit());
+      assertFalse(history.canUndo());
+      assertTrue(history.canRedo());
+      assertEquals("preview", history.cancelEdit());
+      assertFalse(preview.commit("preview", history));
+      assertEquals("original", history.redo("older", ignored -> {}));
+   }
+
+   @Test
+   void pendingGestureRejectsPreviewRollbackEvenWhenGeometryMatches() {
+      var history = new HudLayoutHistory<String>(100);
+      var preview = new HudLayoutPreview<>("original", "preview");
+      history.beginEdit("preview");
+      assertNull(preview.cancel("preview", history));
+      assertTrue(history.hasPendingEdit());
+      assertEquals("preview", history.cancelEdit());
+      assertNull(preview.cancel("preview", history));
+      assertFalse(history.canUndo());
+   }
+
+   @Test
    void commitIsOneHistoryEditAndCancelPreservesAnExternalChange() {
       var history = new HudLayoutHistory<String>(100);
       var preview = new HudLayoutPreview<>("before", "preview");
