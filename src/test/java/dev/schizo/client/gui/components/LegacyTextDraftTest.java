@@ -42,4 +42,44 @@ class LegacyTextDraftTest {
       assertEquals("",draft.text());
       assertFalse(draft.changed());
    }
+
+   @Test void shiftSelectionReplacesCompleteCodePointsInEitherDirection() {
+      var draft = new LegacyTextDraft("A😀B");
+      draft.home();
+      draft.right();
+      draft.right(true);
+      assertEquals("😀", draft.selectedText());
+      draft.insert("🌙");
+      assertEquals("A🌙B", draft.text());
+      assertFalse(draft.hasSelection());
+      draft.left(true);
+      assertEquals("🌙", draft.selectedText());
+      draft.delete();
+      assertEquals("AB", draft.text());
+      assertEquals(1, draft.caret());
+   }
+
+   @Test void selectAllAndArrowCollapseAreNonDestructive() {
+      var draft = new LegacyTextDraft("abc");
+      draft.selectAll();
+      assertEquals("abc", draft.selectedText());
+      draft.left();
+      assertEquals(0, draft.caret());
+      assertFalse(draft.hasSelection());
+      draft.selectAll();
+      draft.right();
+      assertEquals(3, draft.caret());
+      draft.selectAll();
+      draft.backspace();
+      assertEquals("", draft.text());
+   }
+
+   @Test void pointerOffsetInsideSurrogatePairSnapsToBoundary() {
+      var draft = new LegacyTextDraft("a😀b");
+      draft.moveTo(2, false);
+      assertEquals(1, draft.caret());
+      draft.moveTo(3, true);
+      assertEquals("😀", draft.selectedText());
+      assertTrue(draft.matchesLive("a😀b"));
+   }
 }
