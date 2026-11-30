@@ -376,18 +376,19 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          float width = this.panel.getWidth() - 4.0F;
          float progress = Math.max(0.0F, Math.min(1.0F, enabledProgress));
          float hover = Math.max(0.0F, Math.min(1.0F, this.getHoverAnimationValue()));
-         Color surface = this.getUiModule().backgroundSetting.getValue();
          Color accent = this.getUiModule().colorSetting.getValue();
          Color enabled = this.getUiModule().enabledSetting.getValue();
-         GuiDrawUtils.fillRect(poseStack, x + 2, y + 1, x + 2 + width, y + baseHeight - 1,
-            ColorUtils.withAlpha(surface, Math.round(surface.getAlpha() * (0.12F + 0.22F * hover))));
+         if (hover > 0.001F) {
+            GuiDrawUtils.fillRect(poseStack, x + 2, y + 1, x + 2 + width, y + baseHeight - 1,
+               ColorUtils.withAlpha(accent, Math.round(accent.getAlpha() * 0.28F * hover)));
+         }
          if (progress > 0.001F) {
             int alpha = Math.round(enabled.getAlpha() * progress);
             if (gradientEnabled) {
                GuiDrawUtils.fillHorizontalGradient(poseStack, x + 2, y + 1, width, baseHeight - 2,
                   ColorUtils.withAlpha(enabled, alpha).getRGB(), ColorUtils.withAlpha(enabled, alpha / 4).getRGB());
             } else {
-               GuiDrawUtils.fillRect(poseStack, x + 2, y + 1, x + 2 + width * progress,
+               GuiDrawUtils.fillRect(poseStack, x + 2, y + 1, x + 2 + width,
                   y + baseHeight - 1, ColorUtils.withAlpha(enabled, alpha));
             }
             GuiDrawUtils.fillRect(poseStack, x + 2, y + 2, x + 3.5F, y + baseHeight - 2,
