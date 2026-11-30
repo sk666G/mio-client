@@ -9,7 +9,8 @@ class TooltipPresentationTest {
       long start = 1_000_000_000L;
       assertEquals(0F, presentation.opacity("Module\nReady", start, false, false));
       assertEquals(0F, presentation.opacity("Module\nReady", start + 179_000_000L, false, false));
-      assertEquals(0.5F, presentation.opacity("Module\nUpdated", start + 235_000_000L, false, false), 0.0001F);
+      assertEquals(TooltipPresentation.MIN_VISIBLE_OPACITY, presentation.opacity("Module\nReady", start + 180_000_000L, false, false), 0.0001F);
+      assertEquals(0.97F, presentation.opacity("Module\nUpdated", start + 235_000_000L, false, false), 0.0001F);
       assertEquals(1F, presentation.opacity("Module\nUpdated again", start + 290_000_000L, false, false));
       assertEquals(0F, presentation.opacity("Other", start + 300_000_000L, false, false));
    }
