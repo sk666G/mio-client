@@ -20,7 +20,6 @@ import dev.schizo.client.settings.JsonConfigurable;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import java.util.ArrayList;
 import java.util.List;
 
 /** Stores user module favorites and the most recently enabled modules. */
@@ -136,8 +135,13 @@ public final class ModulePreferencesRegistry implements ClientAccess, JsonConfig
       }
       JsonObject root = json.getAsJsonObject();
 
-      List<String> favorites = this.loadKnownNames(root.get("favorites"), MAX_FAVORITES, false);
-      List<String> recent = this.loadKnownNames(root.get("recent"), MAX_RECENT, true);
+      // Resolve the registry once so both collections use the same known-name snapshot.
+      var known = new java.util.HashSet<String>();
+      for (Object entry : ClientContext.moduleRegistry.getRegistry()) {
+         if (entry instanceof Module module) known.add(module.getConfigName());
+      }
+      List<String> favorites = loadKnownNames(root.get("favorites"), MAX_FAVORITES, known);
+      List<String> recent = loadKnownNames(root.get("recent"), MAX_RECENT, known);
       this.state.replace(favorites, recent);
    }
 
@@ -159,34 +163,17 @@ public final class ModulePreferencesRegistry implements ClientAccess, JsonConfig
       return root;
    }
 
-   private List<String> loadKnownNames(JsonElement value, int limit, boolean allowDuplicates) {
-      List<String> names = new ArrayList<>();
-      if (value == null || !value.isJsonArray() || ClientContext.moduleRegistry == null) {
-         return names;
-      }
-      for (JsonElement element : value.getAsJsonArray()) {
-         if (names.size() >= limit) {
-            break;
-         }
-         if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
-            continue;
-         }
+   /** Persisted recent entries are newest-first: the first occurrence wins. */
+   static List<String> loadKnownNames(JsonElement value, int limit, java.util.Set<String> known) {
+      if (!(value instanceof JsonArray values) || limit <= 0) return List.of();
+      var names = new java.util.LinkedHashSet<String>();
+      for (JsonElement element : values) {
+         if (names.size() >= limit) break;
+         if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) continue;
          String name = element.getAsString().strip();
-         if (name.isEmpty() || name.length() > 128 || name.chars().anyMatch(Character::isISOControl)) {
-            continue;
-         }
-
-         boolean known = false;
-         for (Object moduleElement : ClientContext.moduleRegistry.getRegistry()) {
-            if (moduleElement instanceof Module module && module.getConfigName().equals(name)) {
-               known = true;
-               break;
-            }
-         }
-         if (known && (allowDuplicates || !names.contains(name))) {
-            names.add(name);
-         }
+         if (name.isEmpty() || name.length() > 128 || name.chars().anyMatch(Character::isISOControl)) continue;
+         if (known.contains(name)) names.add(name);
       }
-      return names;
+      return List.copyOf(names);
    }
 }

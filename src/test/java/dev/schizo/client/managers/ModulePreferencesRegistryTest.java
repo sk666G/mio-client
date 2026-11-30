@@ -105,4 +105,47 @@ class ModulePreferencesRegistryTest {
       field.setAccessible(true);
       return (ModuleQuickAccessState)field.get(registry);
    }
+
+   @Test
+   void duplicateRecentsCannotConsumeTheUniqueEntryBudget() {
+      JsonArray entries = new JsonArray();
+      for (int i = 0; i < 50; i++) entries.add("Newest");
+      entries.add("Older");
+      entries.add("Oldest");
+      assertEquals(java.util.List.of("Newest", "Older", "Oldest"),
+         ModulePreferencesRegistry.loadKnownNames(entries, 3,
+            java.util.Set.of("Newest", "Older", "Oldest")));
+   }
+
+   @Test
+   void persistedNewestFirstOrderKeepsFirstOccurrence() {
+      JsonArray entries = new JsonArray();
+      entries.add("Newest");
+      entries.add("Older");
+      entries.add("Newest");
+      entries.add("Oldest");
+      var names = ModulePreferencesRegistry.loadKnownNames(entries, 3,
+         java.util.Set.of("Newest", "Older", "Oldest"));
+      var state = new ModuleQuickAccessState();
+      state.replace(java.util.List.of(), names);
+      assertEquals(java.util.List.of("Newest", "Older", "Oldest"), state.getRecentlyUsed());
+      assertThrows(UnsupportedOperationException.class, () -> names.clear());
+   }
+
+   @Test
+   void unknownAndMalformedEntriesDoNotConsumeCapacity() {
+      JsonArray entries = new JsonArray();
+      entries.add("Unknown");
+      entries.add(42);
+      entries.add(com.google.gson.JsonNull.INSTANCE);
+      entries.add("Bad\u0001Name");
+      entries.add("  Known  ");
+      entries.add("Other");
+      entries.add("Third");
+      assertEquals(java.util.List.of("Known", "Other"),
+         ModulePreferencesRegistry.loadKnownNames(entries, 2,
+            java.util.Set.of("Known", "Other", "Third", "Bad\u0001Name")));
+      assertEquals(java.util.List.of(),
+         ModulePreferencesRegistry.loadKnownNames(entries, 0, java.util.Set.of("Known")));
+   }
 }
