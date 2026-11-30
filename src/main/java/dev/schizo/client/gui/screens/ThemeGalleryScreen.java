@@ -56,10 +56,10 @@ final class ThemeGalleryScreen extends StudioScreen {
          labels.add(String.format(Locale.ROOT,"%.2f:1 / %.1f %s",ratio,p.target(),meets[i]?"OK":"LOW"));
       }
       scores=List.copyOf(labels);
-      mode.setMessage(Component.literal(chrome?"Show palette samples":"Show Studio chrome"));
+      mode.setMessage(Component.literal(chrome?"Show palette samples":"Show interface chrome"));
       backdrop.setMessage(Component.literal(light?"Light backdrop":"Dark backdrop"));
       backdrop.active=!chrome;
-      backdrop.help(chrome?"Studio chrome is opaque. Backdrop affects only palette samples.":"Change the reference backdrop, not the saved palette.");
+      backdrop.help(chrome?"interface chrome is opaque. Backdrop affects only palette samples.":"Change the reference backdrop, not the saved palette.");
    }
 
    private void line(GuiGraphics graphics,String text,int x,int y,int available,int color) {
