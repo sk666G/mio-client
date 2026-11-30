@@ -131,8 +131,10 @@ public final class PerformanceCenterScreen extends ClientScreen {
 
       FontRenderer font = FontRenderer.INSTANCE;
       fittedText.begin(font.measurementIdentity(),System.nanoTime());
-      drawFitted(font,poseStack,this.panelWidth<420?"PERFORMANCE":"SCHIZO / PERFORMANCE CENTER",
-         panelLeft+16,panelTop+12,panelWidth-122,accent);
+      dev.schizo.client.render.ClientEmblem.draw(poseStack, panelLeft+16,panelTop+8,15,dev.schizo.client.render.ClientEmblem.RED);
+      GuiDrawUtils.flush();
+      drawFitted(font,poseStack,this.panelWidth<420?"PERFORMANCE":"PERFORMANCE CENTER",
+         panelLeft+35,panelTop+12,panelWidth-141,accent);
       this.drawButton(poseStack, font, this.panelLeft + this.panelWidth - 100.0F, this.panelTop + 5.0F,
          84.0F, 20.0F, "BENCHMARKS", accent, false);
       String subtitle = this.panelWidth < 590.0F
