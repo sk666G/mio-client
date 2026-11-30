@@ -33,6 +33,33 @@ class NumericControlInputTest {
       assertEquals(5e-310, NumericControlInput.slider(50, 0, 100, 0, 1e-309, false), 1e-320);
    }
 
+   @Test void numericDraftSupportsReplacementSelectionAndScientificNotation() {
+      var draft = new LegacyTextDraft("12.0");
+      draft.selectAll();
+      assertTrue(NumericControlInput.insertDraft(draft, "0,025"));
+      assertEquals("0.025", draft.text());
+      draft.home();
+      assertTrue(NumericControlInput.insertDraft(draft, "-"));
+      assertEquals("-0.025", draft.text());
+      draft.end();
+      assertTrue(NumericControlInput.insertDraft(draft, "e-2"));
+      assertEquals(-0.00025, NumericControlInput.parse(draft.text(), -1, 1, false), 1e-12);
+      assertFalse(NumericControlInput.insertDraft(draft, "."));
+      assertFalse(NumericControlInput.insertDraft(draft, "invalid"));
+      assertEquals("-0.025e-2", draft.text());
+   }
+
+   @Test void numericDraftRejectsOversizeOrMultilinePasteWithoutDeletingSelection() {
+      var draft = new LegacyTextDraft("4");
+      draft.selectAll();
+      assertFalse(NumericControlInput.insertDraft(draft, "9".repeat(49)));
+      assertFalse(NumericControlInput.insertDraft(draft, "1\n2"));
+      assertTrue(draft.hasSelection());
+      assertEquals("4", draft.text());
+      assertTrue(NumericControlInput.insertDraft(draft, "3"));
+      assertEquals("3", draft.text());
+   }
+
    @Test void narrowSliderIsMonotonicAndBounded() {
       double previous = -0.025;
       for (int i = 0; i <= 100; i++) {

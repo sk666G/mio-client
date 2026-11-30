@@ -3,6 +3,20 @@ package dev.schizo.client.gui.components;
 /** Pure numeric input policy for legacy and docked slider controls. */
 final class NumericControlInput {
    private NumericControlInput() {}
+   private static final java.util.regex.Pattern DECIMAL_DRAFT =
+      java.util.regex.Pattern.compile("[+-]?(?:[0-9]*(?:\\.[0-9]*)?)(?:[eE][+-]?[0-9]*)?");
+
+   /** Accept editable decimal prefixes, normalize comma input and reject invalid paste atomically. */
+   static boolean insertDraft(LegacyTextDraft draft, String input) {
+      if (input == null || input.isEmpty() || input.length() > 48) return false;
+      String normalized = input.replace(',', '.');
+      String text = draft.text();
+      if (text.length() - (draft.selectionEnd() - draft.selectionStart()) + normalized.length() > 48) return false;
+      String candidate = text.substring(0, draft.selectionStart()) + normalized + text.substring(draft.selectionEnd());
+      if (!DECIMAL_DRAFT.matcher(candidate).matches()) return false;
+      draft.insert(normalized);
+      return true;
+   }
 
    static Double parse(String input,double min,double max,boolean whole) {
       if(!validRange(min,max)) return null;
