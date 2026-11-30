@@ -51,6 +51,22 @@ class PanelBoundsTest {
       assertEquals(0.0, PanelBounds.revealRow(0, 30, 20, 20, 90, 100), 0.001);
    }
 
+   @Test void scrollTranslationMatchesFullLayoutAcrossFractionalAndClampedSamples() {
+      assertEquals(0, PanelBounds.scrollPixelDelta(-0.25F, -0.75F));
+      assertEquals(-1, PanelBounds.scrollPixelDelta(-0.75F, -1.25F));
+      assertEquals(1, PanelBounds.scrollPixelDelta(-1.25F, -0.75F));
+      float bounded = (float)PanelBounds.clampScroll(-75.5F, 120, 100);
+      assertEquals(55, PanelBounds.scrollPixelDelta(-75.5F, bounded));
+      for (float previous : new float[]{0F, -0.25F, -1.75F, -25.5F, -100F}) {
+         for (float next : new float[]{0F, -0.75F, -2F, -20.25F, -100F}) {
+            for (int unscrolledTop : new int[]{13, 30, 75, 120, 240}) {
+               assertEquals(unscrolledTop + (int)next,
+                  unscrolledTop + (int)previous + PanelBounds.scrollPixelDelta(previous, next));
+            }
+         }
+      }
+   }
+
    @Test void contentShrinkClampsBothDisplayedSampleAndRequestedTarget() {
       assertEquals(-20.0, PanelBounds.clampScroll(-75.5, 120, 100), 0.001);
       assertEquals(-20.0, PanelBounds.clampScroll(-150, 120, 100), 0.001);

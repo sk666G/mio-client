@@ -137,12 +137,15 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       if (bounded != this.displayedScrollOffset) {
          this.displayedScrollOffset = bounded;
          this.scrollAnimation.setValue(bounded);
-         int shift = (int)bounded - animatedScrollOffset;
-         if (shift != 0) {
-            for (GuiElement child : this.children) {
-               if (this.isChildVisible(child)) child.setYOffset(child.getYOffset() + shift);
-            }
-         }
+         this.shiftVisibleRows((int)bounded - animatedScrollOffset);
+      }
+   }
+
+   /** Translate the freshly laid-out rows without measuring panel content a second time. */
+   private void shiftVisibleRows(int shift) {
+      if (shift == 0) return;
+      for (GuiElement child : this.children) {
+         if (this.isChildVisible(child)) child.setYOffset(child.getYOffset() + shift);
       }
    }
 
@@ -239,9 +242,12 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          double width = ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth() / guiScale;
          double height = ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight() / guiScale;
          if (ClientAccess.schizoMinecraft.screen instanceof dev.schizo.client.gui.screens.ClickGuiScreen clickGui) {
+            int previousY = this.y;
             this.setX(PanelBounds.clampPosition(mouseX - this.dragOffsetX, width, this.getWidth()));
             this.setY(PanelBounds.clampPosition(mouseY - this.dragOffsetY, clickGui.panelPositionBottom(this), this.getHeaderHeight()));
-            this.updateLayout();
+            // The category prepass already laid out rows at the old Y. Only a
+            // vertical move can change its available viewport height.
+            if (!(this instanceof ModuleCategoryPanel) || this.y != previousY) this.updateLayout();
          } else {
             this.placeWithinViewport(mouseX - this.dragOffsetX, mouseY - this.dragOffsetY, width, height);
          }
@@ -409,10 +415,18 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          dev.schizo.client.gui.UiMotionPolicy.durationMillis(140L, this.getUiModule().getAnimationSpeed()));
       float sampled = this.scrollAnimation.getValue();
       if (sampled != this.displayedScrollOffset) {
-         int previousPixel = (int)this.displayedScrollOffset;
-         this.displayedScrollOffset = sampled;
-         // Only a pixel change requires an extra layout before drawing.
-         if ((int)sampled != previousPixel) this.updateLayout();
+         float previous = this.displayedScrollOffset;
+         // Category geometry is current because updateLayout ran above.
+         // Keep the new sample within the measured viewport and reuse that layout.
+         float bounded = coherentCategory
+            ? (float)PanelBounds.clampScroll(sampled, this.contentHeight, this.height) : sampled;
+         this.displayedScrollOffset = bounded;
+         if (bounded != sampled) this.scrollAnimation.setValue(bounded);
+         int shift = PanelBounds.scrollPixelDelta(previous, bounded);
+         if (shift != 0) {
+            if (coherentCategory) this.shiftVisibleRows(shift);
+            else this.updateLayout();
+         }
       }
    }
 

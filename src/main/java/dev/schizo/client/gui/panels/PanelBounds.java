@@ -20,6 +20,11 @@ final class PanelBounds {
       return Math.clamp(offset, Math.min(0.0, (double)viewportHeight - contentHeight), 0.0);
    }
 
+   /** Row positions use truncation toward zero, including fractional negative scroll. */
+   static int scrollPixelDelta(float previous, float next) {
+      return (int)next - (int)previous;
+   }
+
    static double scrollBy(double offset, double wheel, int contentHeight, int viewportHeight) {
       if (!Double.isFinite(wheel)) return clampScroll(offset, contentHeight, viewportHeight);
       // Bound the wheel before multiplication, retaining fractional trackpad steps.
