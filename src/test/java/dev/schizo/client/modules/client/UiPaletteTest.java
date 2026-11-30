@@ -30,11 +30,11 @@ class UiPaletteTest {
    }
 
    @Test
-   void schizoPaletteUsesCrimsonAndGraphite() {
+   void schizoPaletteUsesPureRedAndNeutralBlack() {
       UiPalette palette = UIModule.PaletteChoice.SCHIZO.getPalette();
 
-      assertEquals(new Color(231, 57, 77, 235), palette.accent());
-      assertEquals(new Color(19, 20, 26, 250), palette.background());
-      assertEquals(new Color(33, 34, 42, 220), palette.button());
+      assertEquals(Color.RED, palette.accent());
+      assertEquals(new Color(15, 15, 15, 250), palette.background());
+      assertEquals(new Color(28, 28, 28, 240), palette.button());
    }
 }

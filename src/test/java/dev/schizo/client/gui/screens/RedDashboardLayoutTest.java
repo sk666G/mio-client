@@ -24,6 +24,19 @@ class RedDashboardLayoutTest {
          assertTrue(l.list(false).bottom()<l.tool(0).y());
       }
    }
+   @Test void largerFontsAndEntryOffsetAffectBothLayoutAndHitGeometry() {
+      var standard=new RedDashboardLayout(440,340,8,9,0);
+      var large=new RedDashboardLayout(440,340,8,16,0);
+      var moving=new RedDashboardLayout(440,340,8,16,9);
+      assertTrue(large.cardHeight()>standard.cardHeight());
+      assertTrue(large.navY()>standard.navY());
+      assertTrue(large.sameSize(moving));
+      assertEquals(9,moving.tab(0).y()-large.tab(0).y());
+      assertEquals(9,moving.card(1,0,0,false).y()-large.card(1,0,0,false).y());
+      assertEquals(9,moving.tool(0).y()-large.tool(0).y());
+      assertTrue(moving.card(1,0,0,false).contains(moving.card(1,0,0,false).centerX(),moving.card(1,0,0,false).centerY()));
+   }
+
    @Test void scrollingReachesLastRowWithoutOvershoot() {
       var l=new RedDashboardLayout(440,300,9);
       for(boolean home:new boolean[]{false,true}) {

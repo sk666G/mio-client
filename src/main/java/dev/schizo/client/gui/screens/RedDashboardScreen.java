@@ -50,14 +50,20 @@ public final class RedDashboardScreen extends ClickGuiScreen {
    private final List<Entry> index=new ArrayList<>();
    private List<Entry> results=List.of();
    private final IdentityHashMap<Module,CardMotion> motions=new IdentityHashMap<>();
-   private final DashboardText labels=new DashboardText();
+   private final DashboardText labels=new DashboardText("...");
+   private final FloatAnimation searchFocus=new FloatAnimation();
+   private final FloatAnimation[] toolHovers=java.util.stream.IntStream.range(0,TOOLS.length).mapToObj(i->new FloatAnimation()).toArray(FloatAnimation[]::new);
+   private List<Entry> renderedCards;
+   private float drawnPage;
+   private long statsAt;
+   private int enabledCount, favoriteCount;
    private final FloatAnimation opening=new FloatAnimation(), navigation=new FloatAnimation(),
       page=new FloatAnimation(), scroll=new FloatAnimation();
    private RedDashboardLayout layout;
    private Panel category, detailPanel;
    private Entry detail;
    private String query="";
-   private int scrollTarget, drawnScroll, drawnOffset;
+   private int scrollTarget, drawnScroll;
    private boolean rendered;
 
    private static long duration(long millis) {
@@ -92,6 +98,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       // Also called during the superclass constructor.
       layout=null;
       rendered=false;
+      renderedCards=null;
    }
    @Override public void open() {
       if(ClientAccess.schizoMinecraft.screen==this) return;
@@ -178,11 +185,13 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       else if(category==null) next.sort(Comparator.comparing((Entry e)->!favorite(e.module()))
          .thenComparing(e->e.module().getName(),String.CASE_INSENSITIVE_ORDER));
       results=List.copyOf(next);
+      renderedCards=null;
+      statsAt=0L;
       if(restartMotion) {
          scrollTarget=drawnScroll=0;
          scroll.setValue(0F);
          page.setValue(0F);
-         page.setTarget(1F,duration(240));
+         page.setTarget(1F,duration(360));
       } else if(layout!=null) {
          scrollTarget=Math.min(scrollTarget,layout.maxScroll(results.size(),home()));
          scroll.setTarget(scrollTarget,duration(160));
@@ -197,6 +206,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       }
       detail=null;
       detailPanel=null;
+      renderedCards=null;
    }
    private void selectCategory(Panel panel) {
       clearDetails();
@@ -240,9 +250,13 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       return false;
    }
    private void ensureLayout() {
-      RedDashboardLayout next=new RedDashboardLayout(GuiScaleUtils.getScaledWidth(),GuiScaleUtils.getScaledHeight(),getPanels().size()+1);
-      if(!next.equals(layout)) {
-         layout=next;
+      if(category!=null&&!getPanels().contains(category)) selectCategory(null);
+      RedDashboardLayout next=new RedDashboardLayout(GuiScaleUtils.getScaledWidth(),GuiScaleUtils.getScaledHeight(),
+         getPanels().size()+1,FontRenderer.INSTANCE.getHeight(),RedDashboardMotion.openingOffset(getTransitionOpacity()));
+      boolean resized=!next.sameSize(layout);
+      layout=next;
+      if(resized) {
+         renderedCards=null;
          navigation.setValue(layout.tab(Math.max(0,getPanels().indexOf(category)+1)).x());
          scrollTarget=Math.min(scrollTarget,layout.maxScroll(results.size(),home()));
          scroll.setValue(scrollTarget);
@@ -297,30 +311,46 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       ensureLayout();
       labels.begin(FontRenderer.INSTANCE.measurementIdentity(),System.nanoTime());
       Color red=accent();
-      GuiDrawUtils.fillVerticalGradient(pose,0,0,layout.width(),layout.height(),mix(BLACK,opaque(red),0.10F),BLACK);
-      GuiDrawUtils.fillRect(pose,0,0,layout.width(),2,opaque(red));
+      GuiDrawUtils.fillRect(pose,0,0,layout.width(),layout.height(),0xc0000000);
+      var frame=layout.frame();
+      rounded(pose,frame.x()-2,frame.y()+3,frame.w()+4,frame.h(),0x80000000);
+      rounded(pose,frame,mix(EDGE,opaque(red),0.37F));
+      rounded(pose,frame.x()+1,frame.y()+1,frame.w()-2,frame.h()-2,BLACK);
+      if(frame.w()>10&&frame.h()>12) {
+         GuiDrawUtils.fillVerticalGradient(pose,frame.x()+2,frame.y()+5,frame.w()-4,
+            Math.max(1,frame.h()/3),mix(BLACK,opaque(red),0.09F),BLACK);
+         GuiDrawUtils.fillHorizontalGradient(pose,frame.x()+7,frame.y()+1,frame.w()-14,1,
+            opaque(red),tinted(red,15));
+      }
       if(!layout.usable()) {
          GuiDrawUtils.flush();
          text(pose,"Reduce GUI scale to use Schizo",8,12,layout.width()-16,WHITE);
          return;
       }
       var search=layout.search();
-      rounded(pose,search,searchBox!=null&&searchBox.isFocused()?tinted(red,150):EDGE);
+      searchFocus.setTarget(searchBox!=null&&searchBox.isFocused(),duration(170));
+      rounded(pose,search,mix(EDGE,opaque(red),searchFocus.getValue(EASE)*0.82F));
       rounded(pose,search.x()+1,search.y()+1,search.w()-2,search.h()-2,SURFACE);
       int active=Math.max(0,getPanels().indexOf(category)+1);
       var tab=layout.tab(active);
       navigation.setTarget(tab.x(),duration(190));
       int navX=Math.round(navigation.getValue(EASE));
-      rounded(pose,navX,layout.navY(),tab.w(),24,tinted(red,45));
-      GuiDrawUtils.fillRect(pose,navX+3,layout.navY()+22,navX+tab.w()-3,layout.navY()+24,opaque(red));
-      GuiDrawUtils.fillRect(pose,layout.left(),layout.navY()+26,layout.right(),layout.navY()+27,EDGE);
-      GuiDrawUtils.fillRect(pose,layout.left(),layout.height()-35,layout.right(),layout.height()-34,EDGE);
+      rounded(pose,navX,layout.navY(),tab.w(),tab.h(),tinted(red,47));
+      GuiDrawUtils.fillRect(pose,navX+4,tab.bottom()-3,navX+tab.w()-4,tab.bottom()-1,opaque(red));
+      GuiDrawUtils.fillRect(pose,layout.left(),tab.bottom()+3,layout.right(),tab.bottom()+4,EDGE);
+      GuiDrawUtils.fillRect(pose,layout.left(),layout.toolY()-5,layout.right(),layout.toolY()-4,EDGE);
+      int logoX=layout.left()+18;
+      rounded(pose,layout.left(),layout.logoY()+1,12,Math.max(14,layout.lineHeight()+5),opaque(red));
+      GuiDrawUtils.fillRect(pose,layout.left()+3,layout.logoY()+4,layout.left()+9,layout.logoY()+6,0xffeeeeee);
+      GuiDrawUtils.fillRect(pose,layout.left()+3,layout.logoY()+8,layout.left()+9,layout.logoY()+10,0xffeeeeee);
       GuiDrawUtils.flush();
-      large(pose,"SCHIZO",layout.left(),12,search.x()-layout.left()-10,WHITE,1.7F);
-      text(pose,"CONTROL INTERFACE",layout.left(),32,search.x()-layout.left()-8,red);
+      large(pose,"SCHIZO",logoX,layout.logoY(),search.x()-logoX-8,WHITE,1.7F);
+      text(pose,"CONTROL INTERFACE",layout.left(),layout.logoSubtitleY(),search.x()-layout.left()-8,red);
       for(int i=0;i<=getPanels().size();i++) {
          String name=i==0?"Home":getPanels().get(i-1).getName();
-         centered(pose,name,layout.tab(i),i==active?WHITE:MUTED);
+         var rect=layout.tab(i);
+         if(FontRenderer.INSTANCE.getWidth(name)>rect.w()-8&&name.equalsIgnoreCase("Movement"))name="Move";
+         centered(pose,name,rect,i==active?WHITE:MUTED);
       }
       GuiDrawUtils.flush();
    }
@@ -329,7 +359,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       var font=FontRenderer.INSTANCE;
       String value=searchBox.getValue();
       if(value.isEmpty()&&!searchBox.isFocused()) {
-         text(pose,"Search modules or settings  /  Ctrl+F",r.x()+8,r.y()+8,r.w()-16,MUTED);
+         text(pose,"Search modules / Ctrl+F",r.x()+8,r.y()+(r.h()-font.getHeight())/2F,r.w()-16,MUTED);
          return;
       }
       var selection=ClickGuiSearchText.selection(value.length(),searchBox.getCursorPosition(),
@@ -354,19 +384,45 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       if(!value.isEmpty()) text(pose,"X",r.right()-15,y,12,MUTED);
    }
    private void drawHome(PoseStack pose) {
-      int x=layout.left(),y=layout.contentY(),w=layout.span();
-      rounded(pose,x,y,w,54,mix(SURFACE,opaque(accent()),0.07F));
-      GuiDrawUtils.fillRect(pose,x,y+7,x+2,y+47,opaque(accent()));
+      int x=layout.left(),y=layout.contentY(),w=layout.span(),h=layout.heroHeight();
+      rounded(pose,x,y,w,h,mix(SURFACE,opaque(accent()),0.08F));
+      GuiDrawUtils.fillRect(pose,x,y+7,x+2,y+h-7,opaque(accent()));
       GuiDrawUtils.flush();
+      long now=System.nanoTime();
+      if(statsAt==0L||now-statsAt>=180_000_000L){
+         enabledCount=favoriteCount=0;
+         for(Entry e:index){if(e.module().isToggled())enabledCount++;if(favorite(e.module()))favoriteCount++;}
+         statsAt=now;
+      }
       String name=ClientAccess.schizoMinecraft.getUser().getName();
-      large(pose,"Welcome back, "+name,x+12,y+9,w-24,WHITE,1.65F);
-      int enabled=0,favorites=0;
-      for(Entry e:index) {if(e.module().isToggled())enabled++;if(favorite(e.module()))favorites++;}
-      text(pose,index.size()+" modules  /  "+enabled+" enabled  /  "+favorites+" favorites",x+12,y+36,w-24,MUTED);
+      large(pose,"Welcome back, "+name,x+12,y+7,w-24,WHITE,1.65F);
+      int statsY=y+9+(int)Math.ceil(layout.lineHeight()*1.65)+4;
+      text(pose,index.size()+" modules  /  "+enabledCount+" enabled  /  "+favoriteCount+" favorites",x+12,statsY,w-24,MUTED);
+      text(pose,"YOUR MODULES",x,y+h+3,w,accent());
       GuiDrawUtils.flush();
-      text(pose,"YOUR MODULES",x,y+56,w,accent());
    }
-   private void drawCard(PoseStack pose,Entry entry,RedDashboardLayout.Rect r,int mx,int my,boolean hoverable) {
+   private float reveal(int index) {
+      return RedDashboardMotion.reveal(drawnPage,index,layout.columns(),drawnScroll,layout.stride());
+   }
+   private RedDashboardLayout.Rect visibleCard(int index) {
+      return layout.card(index,drawnScroll,RedDashboardMotion.offset(reveal(index)),home());
+   }
+   private static Color faded(Color color,float amount) {
+      int alpha=Math.round(color.getAlpha()*Math.max(0F,Math.min(1F,amount)));
+      return alpha==color.getAlpha()?color:new Color(color.getRed(),color.getGreen(),color.getBlue(),alpha);
+   }
+   private void bookmark(PoseStack pose,RedDashboardLayout.Rect r,boolean selected,float visible) {
+      int x=(int)r.centerX()-4,y=(int)r.centerY()-5;
+      int c=tinted(selected?accent():MUTED,Math.round(255*visible));
+      GuiDrawUtils.fillRect(pose,x,y,x+8,y+1,c);
+      GuiDrawUtils.fillRect(pose,x,y+1,x+1,y+10,c);
+      GuiDrawUtils.fillRect(pose,x+7,y+1,x+8,y+10,c);
+      GuiDrawUtils.fillRect(pose,x+1,y+8,x+3,y+9,c);
+      GuiDrawUtils.fillRect(pose,x+3,y+7,x+5,y+8,c);
+      GuiDrawUtils.fillRect(pose,x+5,y+8,x+7,y+9,c);
+      if(selected)GuiDrawUtils.fillRect(pose,x+1,y+1,x+7,y+7,c);
+   }
+   private void drawCardSurface(PoseStack pose,Entry entry,RedDashboardLayout.Rect r,int mx,int my,boolean hoverable,float visible) {
       Module module=entry.module();
       CardMotion motion=motions.computeIfAbsent(module,m->new CardMotion(m.isToggled()));
       boolean hover=hoverable&&r.contains(mx,my);
@@ -374,21 +430,27 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       motion.enabled.setTarget(module.isToggled(),duration(210));
       float hovered=motion.hover.getValue(EASE),enabled=motion.enabled.getValue(EASE);
       Color red=accent();
-      rounded(pose,r,mix(EDGE,opaque(red),Math.max(hovered*0.52F,enabled*0.73F)));
-      rounded(pose,r.x()+1,r.y()+1,r.w()-2,r.h()-2,mix(mix(SURFACE,0xff252525,hovered),opaque(red),enabled*0.055F));
-      if(enabled>0F) GuiDrawUtils.fillRect(pose,r.x()+1,r.y()+8,r.x()+3,r.bottom()-8,tinted(red,Math.round(220*enabled)));
-      int sx=r.x()+8,sy=r.bottom()-19;
-      rounded(pose,sx,sy,26,13,mix(0xff3d3d3d,opaque(red),enabled));
-      rounded(pose,sx+2+Math.round(12*enabled),sy+2,9,9,0xfff0f0f0);
+      int edge=mix(EDGE,opaque(red),Math.max(hovered*0.52F,enabled*0.73F));
+      int surface=mix(mix(SURFACE,0xff252525,hovered),opaque(red),enabled*0.07F);
+      rounded(pose,r,mix(BLACK,edge,visible));
+      rounded(pose,r.x()+1,r.y()+1,r.w()-2,r.h()-2,mix(BLACK,surface,visible));
+      if(enabled>0F)GuiDrawUtils.fillRect(pose,r.x()+1,r.y()+8,r.x()+3,r.bottom()-8,tinted(red,Math.round(220*enabled*visible)));
       var settings=layout.settings(r);
-      rounded(pose,settings,mix(0xff202020,0xff333333,hovered));
-      GuiDrawUtils.flush();
-      text(pose,module.getName(),r.x()+8,r.y()+7,r.w()-35,WHITE);
-      boolean favored=favorite(module);
-      centered(pose,favored?"★":"☆",layout.favorite(r),favored?red:MUTED);
-      text(pose,Objects.toString(module.getDescription(),""),r.x()+8,r.y()+21,r.w()-16,MUTED);
-      text(pose,module.isToggled()?"ON":"OFF",sx+31,sy+2,Math.max(0,settings.x()-sx-35),module.isToggled()?red:MUTED);
-      centered(pose,"Settings",settings,WHITE);
+      int sx=r.x()+8,sy=(int)settings.centerY()-6;
+      rounded(pose,sx,sy,26,13,mix(BLACK,mix(0xff3d3d3d,opaque(red),enabled),visible));
+      rounded(pose,sx+2+Math.round(12*enabled),sy+2,9,9,mix(BLACK,0xfff0f0f0,visible));
+      rounded(pose,settings,mix(BLACK,mix(0xff202020,0xff333333,hovered),visible));
+      bookmark(pose,layout.favorite(r),favorite(module),visible);
+   }
+   private void drawCardLabels(PoseStack pose,Entry entry,RedDashboardLayout.Rect r,float visible) {
+      Module module=entry.module();
+      var settings=layout.settings(r);
+      int sx=r.x()+8, line=layout.lineHeight();
+      text(pose,module.getName(),r.x()+8,r.y()+6,layout.favorite(r).x()-r.x()-12,faded(WHITE,visible));
+      text(pose,Objects.toString(module.getDescription(),""),r.x()+8,r.y()+9+line,r.w()-16,faded(MUTED,visible));
+      text(pose,module.isToggled()?"ON":"OFF",sx+31,(float)settings.centerY()-line/2F,
+         Math.max(0,settings.x()-sx-35),faded(module.isToggled()?accent():MUTED,visible));
+      centered(pose,"Settings",settings,faded(WHITE,visible));
    }
    private void drawCards(PoseStack pose,int mx,int my) {
       boolean home=home();
@@ -398,23 +460,33 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       scrollTarget=Math.max(0,Math.min(max,scrollTarget));
       scroll.setTarget(scrollTarget,duration(210));
       drawnScroll=Math.max(0,Math.min(max,Math.round(scroll.getValue(EASE))));
-      drawnOffset=Math.round(10F*(1F-page.getValue(EASE)));
+      drawnPage=page.getValue();
+      renderedCards=null;
       if(results.isEmpty()) {
          text(pose,"No matching modules",area.x()+5,area.y()+8,area.w()-10,MUTED);
          return;
       }
-      int first=Math.max(0,(drawnScroll-drawnOffset-RedDashboardLayout.STRIDE)/RedDashboardLayout.STRIDE)*layout.columns();
+      int first=Math.max(0,(drawnScroll-13-layout.stride())/layout.stride())*layout.columns();
       GuiDrawUtils.flush();
       ScissorStack.pushIntersection(area.x(),area.y(),area.w(),area.h());
       try {
+         int end=first;
          for(int i=first;i<results.size();i++) {
-            var r=layout.card(i,drawnScroll,drawnOffset,home);
-            if(r.y()>=area.bottom())break;
-            if(r.bottom()>area.y())drawCard(pose,results.get(i),r,mx,my,area.contains(mx,my));
+            var r=visibleCard(i);
+            if(r.y()>=area.bottom()&&i%layout.columns()==0)break;
+            end=i+1;
+            if(r.bottom()>area.y()&&r.y()<area.bottom())drawCardSurface(pose,results.get(i),r,mx,my,area.contains(mx,my),reveal(i));
+         }
+         // Batch all card surfaces, then all text, without per-card flushes.
+         GuiDrawUtils.flush();
+         for(int i=first;i<end;i++) {
+            var r=visibleCard(i);
+            if(r.bottom()>area.y()&&r.y()<area.bottom())drawCardLabels(pose,results.get(i),r,reveal(i));
          }
       } finally {
          try {GuiDrawUtils.flush();} finally {ScissorStack.pop();}
       }
+      renderedCards=results;
       if(max>0) {
          int thumb=Math.min(area.h(),Math.max(14,area.h()*area.h()/(area.h()+max)));
          int ty=area.y()+Math.round((area.h()-thumb)*(drawnScroll/(float)max));
@@ -440,20 +512,28 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       }
       for(int i=0;i<TOOLS.length;i++) {
          var r=layout.tool(i);
-         boolean hover=r.contains(mx,my);
-         rounded(pose,r,hover?tinted(accent(),75):SURFACE);
-         GuiDrawUtils.flush();
-         centered(pose,TOOLS[i],r,hover?WHITE:MUTED);
+         toolHovers[i].setTarget(r.contains(mx,my),duration(145));
+         rounded(pose,r,mix(SURFACE,opaque(accent()),toolHovers[i].getValue(EASE)*0.29F));
+      }
+      GuiDrawUtils.flush();
+      for(int i=0;i<TOOLS.length;i++) {
+         var r=layout.tool(i);
+         String name=TOOLS[i];
+         if(FontRenderer.INSTANCE.getWidth(name)>r.w()-8) {
+            if(i==1)name="Perf";
+            else if(i==5)name="Quick";
+         }
+         centered(pose,name,r,r.contains(mx,my)?WHITE:MUTED);
       }
       GuiDrawUtils.flush();
       rendered=true;
    }
    private Entry hitCard(double mx,double my) {
-      if(!rendered||layout==null||detailPanel!=null||!layout.list(home()).contains(mx,my))return null;
+      if(!rendered||renderedCards!=results||layout==null||detailPanel!=null||!layout.list(home()).contains(mx,my))return null;
       for(int i=0;i<results.size();i++) {
-         var r=layout.card(i,drawnScroll,drawnOffset,home());
-         if(r.contains(mx,my))return results.get(i);
-         if(r.y()>=layout.listBottom())break;
+         var r=visibleCard(i);
+         if(r.contains(mx,my)&&reveal(i)>=0.2F)return results.get(i);
+         if(r.y()>=layout.listBottom()&&i%layout.columns()==0)break;
       }
       return null;
    }
@@ -488,7 +568,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       }
       Entry hit=hitCard(mx,my);
       if(hit==null)return;
-      var r=layout.card(results.indexOf(hit),drawnScroll,drawnOffset,home());
+      var r=visibleCard(results.indexOf(hit));
       if(button==GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
          ClientAccess.schizoMinecraft.setScreen(new ModuleInspectorScreen(this,hit.module()));
       } else if(button==GLFW.GLFW_MOUSE_BUTTON_RIGHT||(button==0&&layout.settings(r).contains(mx,my))) {
@@ -496,7 +576,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       } else if(button==0&&layout.favorite(r).contains(mx,my)) {
          var prefs=ClientContext.modulePreferencesRegistry;
          if(prefs!=null){prefs.toggleFavorite(hit.module());refreshResults(false);}
-      } else if(button==0) hit.module().toggle();
+      } else if(button==0) {hit.module().toggle();statsAt=0L;}
    }
    private void openTool(int tool) {
       setEditingSetting(null);
@@ -519,7 +599,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       if(closing||layout==null||!layout.usable())return true;
       if(detailPanel!=null)return super.mouseScrolled(mx,my,horizontal,vertical);
       double scale=GuiScaleUtils.calculateScaleMultiplier(getGuiScale());
-      if(vertical!=0&&layout.list(home()).contains(mx/scale,my/scale)) {
+      if(Double.isFinite(vertical)&&vertical!=0&&layout.list(home()).contains(mx/scale,my/scale)) {
          scrollTarget=(int)Math.max(0,Math.min(layout.maxScroll(results.size(),home()),scrollTarget-vertical*40));
          scroll.setTarget(scrollTarget,duration(210));return true;
       }
@@ -544,7 +624,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
          return true;
       }
       if(event.key()==GLFW.GLFW_KEY_F&&controlDown()){setInitialFocus(searchBox);return true;}
-      if(event.key()==GLFW.GLFW_KEY_K&&controlDown()){new CommandPaletteScreen().open();return true;}
+      if(event.key()==GLFW.GLFW_KEY_K&&controlDown()){openChild(new CommandPaletteScreen());return true;}
       var bind=UIModule.INSTANCE.getKeybind();
       if(!bind.mouse()&&event.key()==bind.code()){closeWithTransition();return true;}
       return super.keyPressed(event);
@@ -558,7 +638,8 @@ public final class RedDashboardScreen extends ClickGuiScreen {
    public double modulePointerY(Module module){return moduleCard(module).centerY();}
    private RedDashboardLayout.Rect moduleCard(Module module) {
       for(int i=0;i<results.size();i++)if(results.get(i).module()==module) {
-         var r=layout.card(i,drawnScroll,drawnOffset,home());
+         if(renderedCards!=results)throw new IllegalStateException("Cards not yet rendered");
+         var r=visibleCard(i);
          if(!layout.list(home()).contains(r.centerX(),r.centerY()))throw new IllegalStateException("Card outside viewport");
          return r;
       }
