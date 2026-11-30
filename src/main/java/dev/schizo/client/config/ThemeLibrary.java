@@ -4,13 +4,14 @@ import com.google.gson.*;
 import dev.schizo.client.gui.PaletteHex;
 import dev.schizo.client.modules.client.UiPalette;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 
 /** Bounded fixed-path theme library. Every mutation checks the expected on-disk snapshot. */
 public final class ThemeLibrary {
    private static final String FILE = "themes.json";
+   // One process-wide lock avoids aliasing and unbounded per-path lock retention.
+   private static final Object TRANSACTION_LOCK = new Object();
    private static final int MAX_BYTES = 65536, MAX_THEMES = 64;
    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
    private final Path root;
@@ -22,13 +23,20 @@ public final class ThemeLibrary {
    }
    public ThemeLibrary(Path root) { this.root = root; }
 
-   public synchronized List<Entry> load() throws IOException {
+   public List<Entry> load() throws IOException {
+      synchronized (TRANSACTION_LOCK) {
+         return loadLocked();
+      }
+   }
+
+   private List<Entry> loadLocked() throws IOException {
       Path target = ConfigPathGuard.resolveForRead(root, FILE);
       if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) return List.of();
       try {
          JsonObject doc = JsonParser.parseString(ConfigFileReader.readUtf8(target, MAX_BYTES)).getAsJsonObject();
          if (doc.size() != 2 || !doc.get("version").isJsonPrimitive()
-            || !doc.get("version").getAsJsonPrimitive().isNumber() || doc.get("version").getAsDouble() != 1)
+            || !doc.get("version").getAsJsonPrimitive().isNumber()
+            || doc.get("version").getAsBigDecimal().compareTo(java.math.BigDecimal.ONE) != 0)
             throw new IllegalArgumentException("Unsupported theme library");
          JsonArray array = doc.getAsJsonArray("themes");
          if (array.size() > MAX_THEMES) throw new IllegalArgumentException("Too many themes");
@@ -60,10 +68,17 @@ public final class ThemeLibrary {
       }
    }
 
-   public synchronized void replace(List<Entry> expected, List<Entry> next) throws IOException {
+   public void replace(List<Entry> expected, List<Entry> next) throws IOException {
+      List<Entry> expectedSnapshot = List.copyOf(expected);
       List<Entry> snapshot = List.copyOf(next);
       validate(snapshot);
-      if (!load().equals(expected)) throw new IOException("Theme library changed; reload before editing");
+      synchronized (TRANSACTION_LOCK) {
+         replaceLocked(expectedSnapshot, snapshot);
+      }
+   }
+
+   private void replaceLocked(List<Entry> expected, List<Entry> snapshot) throws IOException {
+      if (!loadLocked().equals(expected)) throw new IOException("Theme library changed; reload before editing");
       if (snapshot.equals(expected)) return;
       JsonObject doc = new JsonObject();
       doc.addProperty("version", 1);
@@ -79,8 +94,8 @@ public final class ThemeLibrary {
       }
       doc.add("themes",array);
       String json = GSON.toJson(doc);
-      if (json.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) throw new IOException("Theme library exceeds size limit");
       Path target = ConfigPathGuard.resolveForWrite(root,FILE);
-      BackedUpConfigWriter.writeAfterBackup(target,json,() -> new ConfigurationBackupManager(root).backupBeforeSave(FILE));
+      BackedUpConfigWriter.writeAfterBackup(target,json,MAX_BYTES,
+         () -> new ConfigurationBackupManager(root).backupBeforeSave(FILE));
    }
 }

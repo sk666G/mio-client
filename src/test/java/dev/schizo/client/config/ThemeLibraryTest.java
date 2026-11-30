@@ -44,4 +44,47 @@ class ThemeLibraryTest {
       assertEquals(List.of(entry), store.load());
       assertEquals("Crimson", store.load().getFirst().name());
    }
+
+   @Test void concurrentEditorsWithSameSnapshotCannotBothCommit() throws Exception {
+      var first = new ThemeLibrary(root);
+      var second = new ThemeLibrary(root);
+      var a = new ThemeLibrary.Entry("First", colors);
+      var b = new ThemeLibrary.Entry("Second", colors);
+      var start = new java.util.concurrent.CountDownLatch(1);
+      var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+      try {
+         java.util.concurrent.Callable<Boolean> left = () -> {
+            start.await();
+            try { first.replace(List.of(), List.of(a)); return true; }
+            catch (IOException rejected) { return false; }
+         };
+         java.util.concurrent.Callable<Boolean> right = () -> {
+            start.await();
+            try { second.replace(List.of(), List.of(b)); return true; }
+            catch (IOException rejected) { return false; }
+         };
+         var l = pool.submit(left);
+         var r = pool.submit(right);
+         start.countDown();
+         boolean leftWon = l.get(10, java.util.concurrent.TimeUnit.SECONDS);
+         boolean rightWon = r.get(10, java.util.concurrent.TimeUnit.SECONDS);
+         assertNotEquals(leftWon, rightWon);
+         assertEquals(List.of(leftWon ? a : b), new ThemeLibrary(root).load());
+      } finally {
+         start.countDown();
+         pool.shutdownNow();
+      }
+   }
+
+   @Test void nearOneSchemaVersionsAreRejectedWithoutOverwritingSource() throws IOException {
+      var library = new ThemeLibrary(root);
+      Path file = root.resolve("themes.json");
+      String unsupported = "{\"version\":1.00000000000000000001,\"themes\":[]}";
+      Files.writeString(file, unsupported);
+      assertThrows(IOException.class, library::load);
+      assertThrows(IOException.class, () -> library.replace(List.of(), List.of(new ThemeLibrary.Entry("Safe", colors))));
+      assertEquals(unsupported, Files.readString(file));
+      Files.writeString(file, "{\"version\":1.0,\"themes\":[]}");
+      assertTrue(library.load().isEmpty());
+   }
 }
