@@ -62,6 +62,7 @@ public final class UIModule extends Module {
    public final Setting<Float> animSpeedSetting;
    public final Setting<Boolean> reducedMotionSetting;
    public final Setting<Float> scaleSetting;
+   public final Setting<Boolean> compactSetting;
    public final Setting<Boolean> snowSetting;
    public final Setting<Boolean> gamesSetting;
    public final Setting<Boolean> descriptionsSetting;
@@ -310,6 +311,7 @@ public final class UIModule extends Module {
       );
       UiMotionPolicy.setReducedMotion(this.reducedMotionSetting.getValue());
       this.scaleSetting = this.add(new NumberSetting<>("Scale", 1.0F, 0.1F, 2.0F));
+      this.compactSetting = this.add(new BooleanSetting("Compact", false));
       this.snowSetting = this.add(new BooleanSetting("Snow", true));
       this.gamesSetting = this.add(new BooleanSetting("Games", true));
       BooleanSetting descriptionsOption = new BooleanSetting("Descriptions", true);
@@ -443,6 +445,7 @@ public final class UIModule extends Module {
       Setting<StyleChoice> styleCallbackSetting = this.styleSetting;
       Runnable styleChangeCallback = () -> this.panelResetPending.set(true);
       styleCallbackSetting.setChangeCallback(styleChangeCallback);
+      this.compactSetting.setChangeCallback(styleChangeCallback);
       Setting<LanguageChoice> languageCallbackSetting = this.languageSetting;
       Runnable languageChangeCallback = () -> {
          LanguageTable tableCapture = ClientContext.languageTable;
