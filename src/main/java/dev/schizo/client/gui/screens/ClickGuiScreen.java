@@ -69,7 +69,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
 
    private ClickGuiSearchText.Window searchWindow(String query, int caret, float width, FontRenderer font) {
       Object identity = font.measurementIdentity();
-      if (this.cachedSearchWindow == null || !query.equals(this.cachedSearchText) || caret != this.cachedSearchCaret
+      if (identity == null || this.cachedSearchWindow == null || !query.equals(this.cachedSearchText) || caret != this.cachedSearchCaret
          || width != this.cachedSearchWidth || identity != this.cachedSearchFont) {
          this.cachedSearchWindow = ClickGuiSearchText.window(query, caret, width, font::getWidth);
          this.cachedSearchText = query;
