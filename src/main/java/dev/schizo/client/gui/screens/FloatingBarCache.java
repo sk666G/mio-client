@@ -22,6 +22,19 @@ final class FloatingBarCache {
 
    record Label(String text, float width) {}
 
+   private static boolean fits(double measured, double available) {
+      return Double.isFinite(measured) && measured >= 0 && measured <= available;
+   }
+
+   /** Prefer the longest complete hint that fits; do not draw through the clear-button area. */
+   static String searchHint(float available, ToDoubleFunction<String> measure) {
+      if (!Float.isFinite(available) || available <= 0) return "";
+      for (String candidate : new String[]{"Search [Ctrl+F]  |  Navigate [Tab]", "Search  [Ctrl+F]", "Search"}) {
+         if (fits(measure.applyAsDouble(candidate), available)) return candidate;
+      }
+      return "";
+   }
+
    Label[] labels(int width, Object identity, String[] full, String[] abbreviated, ToDoubleFunction<String> measure) {
       if (identity != null && identity == this.fontIdentity && width == this.toolWidth
             && full == this.fullLabels && abbreviated == this.shortLabels && this.labels != null) {
@@ -36,10 +49,15 @@ final class FloatingBarCache {
             text = abbreviated[i];
             measured = text.equals(full[i]) ? measured : measure.applyAsDouble(text);
          }
-         if (measured > width - 2 && !text.isEmpty()) {
+         if (!fits(measured, width - 2) && !text.isEmpty()) {
             String shortened = text.substring(0, text.offsetByCodePoints(0, 1));
             if (!shortened.equals(text)) measured = measure.applyAsDouble(shortened);
             text = shortened;
+         }
+         // The final glyph must still fit inside its button.
+         if (!fits(measured, width - 2)) {
+            text = "";
+            measured = 0;
          }
          next[i] = new Label(text, (float)measured);
       }
