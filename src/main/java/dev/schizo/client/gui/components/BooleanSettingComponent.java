@@ -11,7 +11,7 @@ package dev.schizo.client.gui.components;
 
 import dev.schizo.client.render.FontRenderer;
 import dev.schizo.client.render.GuiDrawUtils;
-import dev.schizo.client.utils.ClampedInterpolatedFloat;
+import dev.schizo.client.utils.FloatAnimation;
 import dev.schizo.client.gui.CloseState;
 import dev.schizo.client.gui.panels.Panel;
 import dev.schizo.client.modules.client.UIModule;
@@ -22,11 +22,14 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 
 public class BooleanSettingComponent extends SettingComponent<Boolean> {
-   private final ClampedInterpolatedFloat enabledAnimation = new ClampedInterpolatedFloat(
-      () -> 2.0F
-         * UIModule.INSTANCE.animSpeedSetting.getValue(),
-      true
-   );
+   private final FloatAnimation enabledAnimation = new FloatAnimation();
+   private boolean animationInitialized;
+
+   private boolean refinedRow() {
+      return (this.panel.isDocked() || this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel
+         && this.getUiModule().styleSetting.getValue() == UIModule.StyleChoice.SCHIZO)
+         && this.panel.getWidth() >= 70 && this.getBaseHeight() >= 12;
+   }
 
    public BooleanSettingComponent(Panel panel, CloseState parentCloseState, Setting<Boolean> setting) {
       super(panel, parentCloseState, (BooleanSetting)setting);
@@ -35,17 +38,20 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> {
    @Override
    public void render(PoseStack poseStack, double mouseX, double mouseY) {
       if (this.isUnavailable()) {
-         this.enabledAnimation.reset();
+         this.animationInitialized = false;
          return;
       }
 
-      this.enabledAnimation
-         .setTarget(this.setting.getValue());
-      float enabledProgress = this.enabledAnimation
-         .updateAndGet();
+      boolean enabled = this.setting.getValue();
+      if (!this.animationInitialized) {
+         this.enabledAnimation.setValue(enabled ? 1.0F : 0.0F);
+         this.animationInitialized = true;
+      }
+      this.enabledAnimation.setTarget(enabled, Math.max(1L, Math.round(130.0F / this.getUiModule().getAnimationSpeed())));
+      float enabledProgress = this.enabledAnimation.getValue();
       super.render(poseStack, mouseX, mouseY);
-      if (this.panel.isDocked() && this.panel.getWidth() >= 70 && this.getBaseHeight() >= 12) {
-         renderStudioRow(poseStack, enabledProgress);
+      if (this.refinedRow()) {
+         renderRefinedRow(poseStack, enabledProgress);
          return;
       }
       if ((this.setting.getValue() || enabledProgress > 0.01D) && !this.setting.groupOnly) {
@@ -151,22 +157,27 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> {
       }
    }
 
-   private void renderStudioRow(PoseStack pose, float progress) {
+   private void renderRefinedRow(PoseStack pose, float progress) {
       float x = this.panel.getX(), y = this.panel.getY() + this.yOffset;
       float w = this.panel.getWidth(), h = this.getBaseHeight();
+      boolean group = this.setting.groupOnly, dependency = this.setting.visibilityDependency;
       Color accent = this.getUiModule().colorSetting.getValue();
       float hover = StudioControlGeometry.clampProgress(this.getHoverAnimationValue());
-      StudioControlStyle.softRect(pose, x + 5, y + 1, w - 10, h - 2,
-         dev.schizo.client.render.ColorUtils.withAlpha(Color.WHITE, Math.round(9 + 14 * hover)));
-      if (!this.setting.groupOnly) {
-         StudioControlStyle.toggle(pose, x + w - 43, y + (h - 10) / 2, progress, accent);
+      StudioControlStyle.softRect(pose, x + 3, y + 1, w - 6, h - 2,
+         dev.schizo.client.render.ColorUtils.withAlpha(Color.WHITE, Math.round(8 + 14 * hover)));
+      if (!group) {
+         StudioControlStyle.toggle(pose, x + BooleanRowGeometry.toggleLeft(w, dependency),
+            y + (h - 10) / 2, progress, accent);
       }
       FontRenderer font = FontRenderer.INSTANCE;
-      String label = StudioControlStyle.fitText(this.setting.getName(), w - 60);
-      font.drawWithoutShadow(pose, label, x + 9, y + this.getTextYOffset(), this.getUiModule().textColorSetting.getValue());
-      if (this.setting.visibilityDependency || this.setting.groupOnly) {
-         String indicator = this.setting.groupOnly ? "..." : this.setting.expanded ? "-" : "+";
-         font.drawWithoutShadow(pose, indicator, x + w - 9 - font.getWidth(indicator), y + this.getTextYOffset(), accent);
+      String label = StudioControlStyle.fitText(this.setting.getName(), BooleanRowGeometry.labelWidth(w, group, dependency));
+      font.drawWithoutShadow(pose, label, x + BooleanRowGeometry.LEFT, y + this.getTextYOffset(),
+         this.getUiModule().textColorSetting.getValue());
+      if (dependency || group) {
+         String indicator = this.setting.expanded ? "-" : "+";
+         float center = x + BooleanRowGeometry.expansionLeft(w) + BooleanRowGeometry.EXPANSION_WIDTH / 2;
+         font.drawWithoutShadow(pose, indicator, center - font.getWidth(indicator) / 2,
+            y + this.getTextYOffset(), accent);
       }
    }
 
@@ -176,22 +187,15 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> {
          return;
       }
 
-      if (this.setting.groupOnly && button == 0) {
-         return;
-      }
-
+      if (!this.isMouseOver(mouseX, mouseY)) return;
+      var action = BooleanRowGeometry.action(button, this.setting.groupOnly, this.setting.visibilityDependency,
+         this.refinedRow(), mouseX - this.panel.getX(), this.panel.getWidth());
+      if (action == BooleanRowGeometry.Action.NONE) return;
       super.mouseClicked(mouseX, mouseY, button);
-      if (this.isMouseOver(mouseX, mouseY)) {
-         if (button == 0) {
-            this.setting
-               .setValue(
-                  !this.setting.getValue()
-               );
-         }
-
-         if (button == 1 && this.setting.visibilityDependency) {
-            this.setting.expanded = !this.setting.expanded;
-         }
+      switch (action) {
+         case TOGGLE -> this.setting.setValue(!this.setting.getValue());
+         case EXPAND -> this.setting.expanded = !this.setting.expanded;
+         case NONE -> { }
       }
    }
 
