@@ -500,7 +500,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       String name = this.module.getName();
       Color textColor = this.module.isToggled() ? this.getUiModule().enabledColorSetting.getValue()
          : this.getUiModule().textColorSetting.getValue();
-      String label = ModuleRowText.fit(name, labelWidth, font::getWidth);
+      String label = StudioControlStyle.fitText(name, labelWidth);
       if (!label.isEmpty()) font.drawWithShadow(poseStack, label, textX, textY, textColor);
 
       String status = this.module.isWip() ? "beta" : "";
@@ -511,9 +511,10 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          float statusScale = font.isCustomRendererAvailable() ? 0.65F : 0.5F;
          float labelPixels = font.getWidth(label);
          float available = labelWidth - labelPixels - 3;
-         String fitted = ModuleRowText.fit(status, available / statusScale, font::getWidth);
+         String fitted = StudioControlStyle.fitText(status, available / statusScale);
          if (!fitted.isEmpty()) {
-            font.drawWithShadow(poseStack, fitted, textX + labelPixels + 3, textY + 1,
+            float statusY = textY + (1.0F - statusScale) * font.getHeight() / 2.0F;
+            font.drawWithShadow(poseStack, fitted, textX + labelPixels + 3, statusY,
                statusScale, this.getUiModule().textColorSetting.getValue());
          }
       }
