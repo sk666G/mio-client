@@ -134,6 +134,17 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       this.searchHighlightCycle = 1;
    }
 
+   public boolean canFocusSetting(GuiElement child) {
+      if (!this.isOpen() || !this.children.contains(child) || !(child instanceof KeyboardSettingControl)) return false;
+      if (child instanceof SettingComponent<?> setting) return !setting.isUnavailable() && setting.getHeight() > 0;
+      if (child instanceof KeybindComponent bind) return bind.captureAvailable() && bind.getHeight() > 0;
+      return false;
+   }
+
+   public java.util.List<GuiElement> keyboardSettings() {
+      return this.children.stream().filter(this::canFocusSetting).toList();
+   }
+
    public void activateKeyboard() {
       if (this.isLeftClickEligible()) this.module.toggle();
    }
@@ -540,6 +551,12 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
             try {
                for (GuiElement child : this.children) {
                   child.render(poseStack, mouseX, mouseY);
+                  if (ClientContext.getClickGui().isKeyboardSettingFocused(this, child) && child instanceof AbstractComponent row) {
+                     float left = this.panel.getX() + 3, top = this.panel.getY() + child.getYOffset() + 1;
+                     GuiDrawUtils.flush();
+                     GuiDrawUtils.drawRectOutline(poseStack, left, top, this.panel.getX() + this.panel.getWidth() - 4,
+                        top + row.getBaseHeight() - 2, Color.WHITE);
+                  }
                }
             } finally {
                try {
