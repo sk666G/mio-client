@@ -11,6 +11,17 @@ class EnumDropdownGeometryTest {
       assertEquals(63, EnumDropdownGeometry.offset(2, 21));
    }
 
+   @Test void selectionHighlightUsesCurrentGeometryAndNeverLeavesOptionRows() {
+      assertEquals(24F, EnumDropdownGeometry.selectionOffset(1.5F, 4, 16));
+      assertEquals(31.5F, EnumDropdownGeometry.selectionOffset(1.5F, 4, 21));
+      assertEquals(63F, EnumDropdownGeometry.selectionOffset(4F, 4, 21));
+      assertEquals(0F, EnumDropdownGeometry.selectionOffset(-1F, 4, 21));
+      assertEquals(0F, EnumDropdownGeometry.selectionOffset(Float.NaN, 4, 21));
+      assertEquals(0F, EnumDropdownGeometry.selectionOffset(1F, 0, 21));
+      assertEquals(0F, EnumDropdownGeometry.selectionOffset(1F, 4, 0));
+      assertEquals(0F, EnumDropdownGeometry.selectionOffset(2F, 1, 21));
+   }
+
    @Test void clippedRowsAndSharedEdgesHaveSingleHitTarget() {
       assertFalse(EnumDropdownGeometry.hit(20, 39, 10, 100, 30, 16, 40, 60));
       assertTrue(EnumDropdownGeometry.hit(20, 40, 10, 100, 30, 16, 40, 60));

@@ -8,6 +8,12 @@ final class EnumDropdownGeometry {
       return (index + 1) * Math.max(1, rowHeight);
    }
 
+   /** Convert an animated logical index using the current row height, bounded to actual option rows. */
+   static float selectionOffset(float index, int count, int rowHeight) {
+      if (!Float.isFinite(index) || count <= 0 || rowHeight <= 0) return 0F;
+      return Math.max(0F, Math.min(count - 1F, index)) * rowHeight;
+   }
+
    static boolean hit(double x, double y, float left, float width, float top, float height,
                       float clipTop, float clipBottom) {
       return Double.isFinite(x) && Double.isFinite(y) && width > 0 && height > 0
