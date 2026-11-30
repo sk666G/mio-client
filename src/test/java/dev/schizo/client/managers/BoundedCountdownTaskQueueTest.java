@@ -8,6 +8,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -136,6 +137,57 @@ class BoundedCountdownTaskQueueTest {
       assertFalse(queue.enqueue(dispatched));
       assertNull(queue.reserve(() -> { }, 0));
       assertEquals(0, queue.runPass(failure -> fail(failure)));
+   }
+
+   @Test
+   void closeKeepsRunningWorkOutstandingUntilItFinishes() {
+      BoundedCountdownTaskQueue queue = new BoundedCountdownTaskQueue(3, 3);
+      assertTrue(queue.offer(() -> {
+         queue.close();
+         assertTrue(queue.isClosed());
+         assertEquals(1, queue.outstandingCount());
+         assertEquals(0, queue.queuedCount());
+      }, 0));
+      assertTrue(queue.offer(() -> fail("pending task must not run"), 0));
+
+      queue.runPass(failure -> fail(failure));
+      assertEquals(1, queue.runPass(failure -> fail(failure)));
+      assertEquals(0, queue.outstandingCount());
+   }
+
+   @Test
+   void concurrentCloseDoesNotInterruptRunningWork() throws Exception {
+      BoundedCountdownTaskQueue queue = new BoundedCountdownTaskQueue(2, 2);
+      CountDownLatch started = new CountDownLatch(1);
+      CountDownLatch release = new CountDownLatch(1);
+      AtomicInteger finished = new AtomicInteger();
+      assertTrue(queue.offer(() -> {
+         started.countDown();
+         try {
+            if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("timed out");
+            finished.incrementAndGet();
+         } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(failure);
+         }
+      }, 0));
+      assertTrue(queue.offer(() -> fail("pending task must not run"), 0));
+      queue.runPass(failure -> fail(failure));
+      ExecutorService worker = Executors.newSingleThreadExecutor();
+      try {
+         Future<Integer> drain = worker.submit(() -> queue.runPass(failure -> fail(failure)));
+         assertTrue(started.await(5, TimeUnit.SECONDS));
+         queue.close();
+         assertEquals(1, queue.outstandingCount());
+         assertEquals(0, queue.queuedCount());
+         release.countDown();
+         assertEquals(1, drain.get(5, TimeUnit.SECONDS));
+         assertEquals(1, finished.get());
+         assertEquals(0, queue.outstandingCount());
+      } finally {
+         release.countDown();
+         worker.shutdownNow();
+      }
    }
 
    @Test

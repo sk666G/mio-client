@@ -195,12 +195,8 @@ final class BoundedCountdownTaskQueue {
             return;
          }
          this.closed = true;
-         this.queue.clear();
-         for (Reservation reservation : this.reservations) {
-            reservation.state = ReservationState.CANCELLED;
-         }
-         this.reservations.clear();
-         this.outstanding = 0;
+         // Running actions cannot be interrupted and remain outstanding until complete().
+         this.clear();
       }
    }
 

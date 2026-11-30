@@ -110,9 +110,12 @@ public final class ColorSetting extends Setting<Color> {
          JsonObject object = json.getAsJsonObject();
          ColorJsonConverter codec = this.colorCodec;
          JsonElement rgba = object.get("rgba");
-         this.setColor(codec.fromJson(rgba));
-         this.setRainbow(object.get("rainbow").getAsBoolean());
-         this.setSynced(object.get("sync").getAsBoolean());
+         Color color = codec.fromJson(rgba);
+         boolean rainbow = JsonBoolean.read(object.get("rainbow"));
+         boolean synced = JsonBoolean.read(object.get("sync"));
+         this.setColor(color);
+         this.setRainbow(rainbow);
+         this.setSynced(synced);
       }
    }
 

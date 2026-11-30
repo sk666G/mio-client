@@ -131,6 +131,48 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
 
    @Override
    public void runTest(ClientGameTestContext context) {
+      if ("verify-disarmed".equals(System.getenv("SCHIZO_SAFE_MODE_SMOKE"))) {
+         context.runOnClient(minecraft -> {
+            if (dev.schizo.client.config.SafeModeManager.GLOBAL.isActive()) {
+               throw new IllegalStateException("Safe Mode remained active after restarting without its marker");
+            }
+            var module = ClientContext.getModule(dev.schizo.client.modules.render.CrosshairModule.class);
+            if (!module.isToggled()) throw new IllegalStateException("Enabled module preference was not restored after Safe Mode");
+            module.disable();
+            if (module.isToggled()) throw new IllegalStateException("Test module could not be disabled after Safe Mode");
+         });
+         return;
+      }
+      if ("1".equals(System.getenv("SCHIZO_SAFE_MODE_SMOKE"))) {
+         context.runOnClient(minecraft -> {
+            var safeMode = dev.schizo.client.config.SafeModeManager.GLOBAL;
+            if (!safeMode.isActive() || !safeMode.status().armed()) {
+               throw new IllegalStateException("Safe Mode marker did not activate Safe Mode at startup");
+            }
+            var module = ClientContext.getModule(dev.schizo.client.modules.render.CrosshairModule.class);
+            if (module.isToggled()) throw new IllegalStateException("Module was enabled in Safe Mode");
+            module.enable();
+            if (module.isToggled()) throw new IllegalStateException("Safe Mode allowed module enablement");
+            try {
+               var path = dev.schizo.client.managers.ConfigurationManager.ROOT_DIRECTORY.resolve("modules.json");
+               byte[] original = java.nio.file.Files.readAllBytes(path);
+               var config = com.google.gson.JsonParser.parseString(new String(original, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+               if (!config.getAsJsonObject("Crosshair").get("enabled").getAsBoolean()) {
+                  throw new IllegalStateException("Safe Mode fixture did not contain an enabled test module");
+               }
+               ClientContext.configurationManager.save();
+               if (!java.util.Arrays.equals(original, java.nio.file.Files.readAllBytes(path))) {
+                  throw new IllegalStateException("Safe Mode changed the module configuration");
+               }
+               if (!safeMode.disarmForNextStartup() || !safeMode.isActive()) {
+                  throw new IllegalStateException("Safe Mode did not remain active after disarming");
+               }
+            } catch (java.io.IOException failure) {
+               throw new IllegalStateException("Could not verify Safe Mode configuration preservation", failure);
+            }
+         });
+         return;
+      }
       String restartPass = System.getenv("SCHIZO_RESTART_SMOKE_PASS");
       long failuresBefore = EventFailureTracker.GLOBAL.totalFailures();
       AtomicReference<ClientLevel> firstLevel = new AtomicReference<>();
@@ -160,6 +202,11 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                if (!preferences.removeFavorite(module)) {
                   throw new IllegalStateException("UI favorite was not restored after restart");
                }
+               if (!module.reducedMotionSetting.getValue()
+                  || !dev.schizo.client.gui.UiMotionPolicy.isReducedMotion()) {
+                  throw new IllegalStateException("Reduced motion was not restored and applied after restart");
+               }
+               module.reducedMotionSetting.setValue(false);
                ClientContext.configurationManager.save();
             }
          });
@@ -620,6 +667,10 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             if (!ClientContext.modulePreferencesRegistry.addFavorite(module)) {
                throw new IllegalStateException("Restart smoke already has the UI favorite");
             }
+            if (module.reducedMotionSetting.getValue()) {
+               throw new IllegalStateException("Restart smoke must start with reduced motion disabled");
+            }
+            module.reducedMotionSetting.setValue(true);
             ClientContext.configurationManager.save();
          });
       }
@@ -751,6 +802,12 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          }
       });
       context.takeScreenshot("schizo-font-resource-reload");
+      if ("1".equals(System.getenv("SCHIZO_FONT_DIAGNOSTIC"))) {
+         for (int frame = 0; frame < 8; frame++) {
+            context.waitTicks(2);
+            context.takeScreenshot("schizo-font-diagnostic-" + frame);
+         }
+      }
    }
 
    private static void awaitFontReplacement(ClientGameTestContext context,

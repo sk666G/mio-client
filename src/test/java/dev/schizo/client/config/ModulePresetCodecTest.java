@@ -9,6 +9,15 @@ import org.junit.jupiter.api.Test;
 
 class ModulePresetCodecTest {
    @Test
+   void rejectsMalformedUtf8InsideOtherwiseValidJson() {
+      byte[] payload = new byte[] {'{', '"', 'm', '"', ':', '"', (byte)0xC3, '"', '}'};
+      String encoded = Base64.getEncoder().encodeToString(payload);
+      IllegalArgumentException failure = assertThrows(
+         IllegalArgumentException.class, () -> ModulePresetCodec.decodePayload(encoded, 64));
+      assertTrue(failure.getMessage().contains("UTF-8"));
+   }
+
+   @Test
    void decodesUtf8PayloadDeterministically() {
       String json = "{\"m\":\"Example\",\"label\":\"café 雪\"}";
       String encoded = Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
