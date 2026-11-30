@@ -22,6 +22,13 @@ final class HudLayoutHistory<T> {
    private Object scope = new Object();
 
    Object scope() { return this.scope; }
+
+   /** Starting a new preview supersedes older handles without discarding history. */
+   Object beginPreview() {
+      this.requireNotRestoring();
+      this.scope = new Object();
+      return this.scope;
+   }
    private final Deque<T> undoStates = new ArrayDeque<>();
    private final Deque<T> redoStates = new ArrayDeque<>();
 
@@ -40,6 +47,7 @@ final class HudLayoutHistory<T> {
       this.requireNotRestoring();
       if (this.pending == null) {
          this.pending = Objects.requireNonNull(before);
+         this.scope = new Object();
       }
    }
 
@@ -61,6 +69,7 @@ final class HudLayoutHistory<T> {
    void record(T previousState) {
       this.requireNotRestoring();
       this.pushBounded(this.undoStates, Objects.requireNonNull(previousState, "previousState"));
+      this.scope = new Object();
       this.redoStates.clear();
    }
 
@@ -81,6 +90,8 @@ final class HudLayoutHistory<T> {
       if (target == null) return null;
       Objects.requireNonNull(currentState, "currentState");
       Objects.requireNonNull(restore, "restore");
+      // A real restoration attempt invalidates prior preview authority, even if rolled back.
+      this.scope = new Object();
       this.restoring = true;
       try {
          try {

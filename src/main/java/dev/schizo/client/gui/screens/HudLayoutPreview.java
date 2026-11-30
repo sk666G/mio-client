@@ -19,8 +19,8 @@ final class HudLayoutPreview<T> {
       this.before = Objects.requireNonNull(before);
       this.expected = Objects.requireNonNull(expected);
       this.history = Objects.requireNonNull(history);
-      this.scope = history.scope();
       this.equivalent = Objects.requireNonNull(equivalent);
+      this.scope = history.beginPreview();
    }
 
    private boolean claim(T current) {
