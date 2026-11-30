@@ -22,4 +22,24 @@ class ClientEmblemTest {
       assertEquals(160, LoadingOverlayRenderer.emblemHeight(1920, 1080));
       assertEquals(96, ClientEmblem.widthForHeight(101));
    }
+   @Test void cachedRunsPreserveSourceCoverageAndStayInsideViewport() {
+      var runs = ClientEmblem.runs(ClientEmblem.HEIGHT);
+      assertSame(runs, ClientEmblem.runs(ClientEmblem.HEIGHT));
+      assertEquals(1927, runs.stream().mapToInt(run -> run.end() - run.start()).sum());
+      for (var run : runs) {
+         assertTrue(run.start() >= 0 && run.end() <= ClientEmblem.WIDTH);
+         assertTrue(run.y() >= 0 && run.y() < ClientEmblem.HEIGHT);
+         for (int x = run.start(); x < run.end(); x++) assertTrue(ClientEmblem.ink(x, run.y()));
+      }
+      assertThrows(UnsupportedOperationException.class, () -> runs.clear());
+      assertTrue(ClientEmblem.runs(0).isEmpty());
+   }
+
+   @Test void cacheEvictionDoesNotChangeGeometry() {
+      var original = ClientEmblem.runs(27);
+      for (int height = 30; height < 40; height++) ClientEmblem.runs(height);
+      var restored = ClientEmblem.runs(27);
+      assertNotSame(original, restored);
+      assertEquals(original, restored);
+   }
 }
