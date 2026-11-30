@@ -237,6 +237,9 @@ public final class FontAtlas {
       this.uploadedTexture = replacement;
       TexturePublication.register(replacement, () -> registeredTexture(manager),
          texture -> manager.register(ATLAS_TEXTURE, texture), MipmapFontTexture::close);
+      // This atlas is sealed and rebuilt from configuration on reload; its CPU
+      // mip copies are not needed after successful upload and registration.
+      replacement.discardUploadedPixels();
    }
 
    static NativeImage toNativeImage(BufferedImage image) {
