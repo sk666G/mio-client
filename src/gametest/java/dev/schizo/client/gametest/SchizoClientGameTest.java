@@ -287,6 +287,8 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          });
          context.waitTicks(1);
 
+         verifyScreenshotVanillaFallback(context);
+
          context.runOnClient(minecraft -> {
             verifyScissorOwnership();
             verifyMeshRecovery();
@@ -735,6 +737,51 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             "Schizo event callback failures increased during GUI/world lifecycle gametest: "
                + failuresBefore + " -> " + failuresAfter
          );
+      }
+   }
+
+   private static void verifyScreenshotVanillaFallback(ClientGameTestContext context) {
+      var module = ClientContext.getModule(dev.schizo.client.modules.misc.ExtraScreenshotModule.class);
+      var originalMode = new AtomicReference<dev.schizo.client.modules.misc.ExtraScreenshotModule.ModeChoice>();
+      var originallyEnabled = new java.util.concurrent.atomic.AtomicBoolean();
+      context.runOnClient(minecraft -> {
+         originalMode.set(module.modeSetting.getValue());
+         originallyEnabled.set(module.isToggled());
+         module.modeSetting.setValue(dev.schizo.client.modules.misc.ExtraScreenshotModule.ModeChoice.NONE);
+         module.setToggled(true);
+      });
+      java.nio.file.Path file = null;
+      try {
+         file = java.nio.file.Files.createTempFile("schizo-screenshot-test-", ".png");
+         var image = new com.mojang.blaze3d.platform.NativeImage(2, 2, false);
+         image.setPixel(0, 0, 0xFFFF0000);
+         var message = new AtomicReference<net.minecraft.network.chat.Component>();
+         var save = net.minecraft.client.Screenshot.class.getDeclaredMethod("method_22691",
+            com.mojang.blaze3d.platform.NativeImage.class, java.io.File.class, java.util.function.Consumer.class);
+         save.setAccessible(true);
+         // Vanilla takes ownership of the image and closes it in this call.
+         save.invoke(null, image, file.toFile(), (java.util.function.Consumer<net.minecraft.network.chat.Component>) message::set);
+         var decoded = javax.imageio.ImageIO.read(file.toFile());
+         if (decoded == null || decoded.getWidth() != 2 || decoded.getHeight() != 2
+            || (decoded.getRGB(0, 0) & 0xFFFFFF) != 0xFF0000 || message.get() == null) {
+            throw new IllegalStateException("Vanilla screenshot fallback did not save the expected image and notification");
+         }
+         // Drain the extra-screenshot callback before restoring its settings.
+         context.runOnClient(minecraft -> {});
+      } catch (ReflectiveOperationException | java.io.IOException failure) {
+         throw new IllegalStateException("Could not verify vanilla screenshot fallback", failure);
+      } finally {
+         context.runOnClient(minecraft -> {
+            module.modeSetting.setValue(originalMode.get());
+            module.setToggled(originallyEnabled.get());
+         });
+         if (file != null) {
+            try {
+               java.nio.file.Files.deleteIfExists(file);
+            } catch (java.io.IOException failure) {
+               throw new IllegalStateException("Could not remove screenshot test file", failure);
+            }
+         }
       }
    }
 
