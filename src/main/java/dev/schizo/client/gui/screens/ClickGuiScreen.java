@@ -456,6 +456,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
       if (this.closing) return false;
       if (this.hasPanelPointerCapture()) return true;
+      if (this.routeKeybindMouseCapture(event.button())) return true;
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
       double x = event.x() / scale, y = event.y() / scale;
       FloatingGuiBar l = this.bar();
@@ -614,6 +615,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       if (this.closing) {
          return true;
       }
+      if (this.getKeybindCapture() != null) return super.keyPressed(event);
       if (this.searchBox.isFocused()) {
          this.handleFocusedSearchKey(event);
          return true;
