@@ -13,7 +13,6 @@ import dev.schizo.client.ClientAccess;
 import dev.schizo.client.ClientContext;
 import dev.schizo.client.gui.screens.ClientScreen;
 import dev.schizo.client.render.GuiDrawUtils;
-import dev.schizo.client.utils.InterpolatedFloat;
 import dev.schizo.client.utils.FloatAnimation;
 import dev.schizo.client.utils.ClampedInterpolatedFloat;
 import dev.schizo.client.utils.inventory.RegistryContainer;
@@ -38,11 +37,8 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       () -> 2.0F,
       true
    );
-   private final InterpolatedFloat scrollAnimation = new InterpolatedFloat(
-      () -> this.getUiModule().animSpeedSetting.getValue()
-         * 2.0F,
-      true
-   );
+   private final FloatAnimation scrollAnimation = new FloatAnimation();
+   private float displayedScrollOffset;
    private final FloatAnimation topScrollFadeAnimation = new FloatAnimation();
    private final FloatAnimation bottomScrollFadeAnimation = new FloatAnimation();
    private final FloatAnimation headerAlphaAnimation = new FloatAnimation();
@@ -88,17 +84,22 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       }
       this.updateLayout();
       if (!(row instanceof dev.schizo.client.gui.components.AbstractComponent component)) return;
-      int rowTop = row.getYOffset() - (int)this.scrollAnimation.getValue();
+      int rowTop = row.getYOffset() - (int)this.displayedScrollOffset;
       double target = PanelBounds.revealRow(this.scrollOffset, rowTop, component.getBaseHeight(),
          this.getHeaderHeight(), this.contentHeight, this.height);
       this.scrollOffset = target;
-      this.scrollAnimation.setValue((float)target);
+      this.setScrollImmediately(target);
       this.updateLayout();
    }
 
+   private void setScrollImmediately(double offset) {
+      this.scrollOffset = offset;
+      this.displayedScrollOffset = (float)offset;
+      this.scrollAnimation.setValue(this.displayedScrollOffset);
+   }
+
    public void resetScroll() {
-      this.scrollOffset = 0;
-      this.scrollAnimation.setValue(0.0F);
+      this.setScrollImmediately(0);
       this.updateLayout();
    }
 
@@ -107,8 +108,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    }
 
    public void updateLayout() {
-      int animatedScrollOffset = (int)this.scrollAnimation
-         .getValue();
+      int animatedScrollOffset = (int)this.displayedScrollOffset;
       int nextYOffset = this.getHeaderHeight()
          + 1
          + animatedScrollOffset;
@@ -130,6 +130,18 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          this.height = Math.min(
             this.contentHeight, heightLimit
          );
+      }
+      this.recoverScrollOffset();
+      float bounded = (float)PanelBounds.clampScroll(this.displayedScrollOffset, this.contentHeight, this.height);
+      if (bounded != this.displayedScrollOffset) {
+         this.displayedScrollOffset = bounded;
+         this.scrollAnimation.setValue(bounded);
+         int shift = (int)bounded - animatedScrollOffset;
+         if (shift != 0) {
+            for (GuiElement child : this.children) {
+               if (this.isChildVisible(child)) child.setYOffset(child.getYOffset() + shift);
+            }
+         }
       }
    }
 
@@ -374,12 +386,15 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       this.expansionAnimation.setTarget(this.expanded ? 1.0F : 0.0F);
       float expansionValue = this.expansionAnimation
          .updateAndGet();
-      this.scrollAnimation
-         .setTarget(
-            (float)this.scrollOffset
-         );
-      this.scrollAnimation
-         .updateAndGet();
+      this.recoverScrollOffset();
+      this.scrollAnimation.setTarget((float)this.scrollOffset,
+         dev.schizo.client.gui.UiMotionPolicy.durationMillis(140L, this.getUiModule().getAnimationSpeed()));
+      float sampled = this.scrollAnimation.getValue();
+      if (sampled != this.displayedScrollOffset) {
+         this.displayedScrollOffset = sampled;
+         // Layout and pointer hit testing use the same scroll sample.
+         this.updateLayout();
+      }
       this.headerAlphaAnimation
          .setTarget(
             expansionValue
@@ -511,7 +526,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          );
          this.bottomScrollFadeAnimation
             .setTarget(
-               this.scrollOffset
+               this.displayedScrollOffset
                   > Math.min(
                      -this.contentHeight
                         + this.height,
@@ -521,7 +536,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
             );
          this.topScrollFadeAnimation
             .setTarget(
-               this.scrollOffset < 0, 200L
+               this.displayedScrollOffset < 0, 200L
             );
          this.renderScrollFade(
             poseStack,
@@ -558,7 +573,6 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          poseStack.popPose();
       }
       this.updateLayout();
-      this.recoverScrollOffset();
       GuiDrawUtils.flush();
    }
 
