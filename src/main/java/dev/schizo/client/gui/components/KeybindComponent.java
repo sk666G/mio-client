@@ -11,6 +11,7 @@ package dev.schizo.client.gui.components;
 
 import dev.schizo.client.gui.CursorType;
 import dev.schizo.client.render.FontRenderer;
+import dev.schizo.client.render.GuiDrawUtils;
 import dev.schizo.client.gui.components.AbstractComponent;
 import dev.schizo.client.ClientContext;
 import dev.schizo.client.gui.screens.ClientScreen;
@@ -25,6 +26,11 @@ public class KeybindComponent extends AbstractComponent {
    private final ModuleComponent moduleRow;
    private final Setting<Keybind> bindingSetting;
    private boolean listening;
+   private static final Color KEY_SURFACE = new Color(24, 24, 27, 245);
+   private static final Color KEY_EDGE = new Color(66, 66, 70, 235);
+   private Keybind conflictBinding;
+   private long conflictCheckedAt;
+   private String conflictText = "";
 
    @Override
    public void keyPressed(int keyCode) {
@@ -36,18 +42,23 @@ public class KeybindComponent extends AbstractComponent {
          return;
       }
 
-      if(keyCode==256) {
+      if (keyCode < 0) return;
+      if (keyCode != KeybindCapturePolicy.CANCEL) {
+         this.modifyKeybind(binding -> KeybindCapturePolicy.keyboard(binding, keyCode));
+      }
+      this.cancelInput();
+      ClientContext.getClickGui().suppressEscapeClose();
+   }
+
+   /** The active screen routes mouse presses here before normal controls. */
+   public void captureMouse(int button) {
+      if (!this.captureAvailable() || !this.listening) {
          this.cancelInput();
-         ClientContext.getClickGui().suppressEscapeClose();
          return;
       }
-      boolean clearBinding = keyCode==261;
-      this.modifyKeybind(
-         binding -> binding.withCode(clearBinding ? -1 : keyCode).withMouse(false)
-      );
+      if (button < 0 || button > 7) return;
+      this.modifyKeybind(binding -> KeybindCapturePolicy.mouse(binding, button));
       this.cancelInput();
-      ClientContext.getClickGui()
-         .suppressEscapeClose();
    }
 
    public boolean captureAvailable() {
@@ -56,6 +67,7 @@ public class KeybindComponent extends AbstractComponent {
 
    @Override public void cancelInput() {
       this.listening=false;
+      this.conflictBinding = null;
       var gui=ClientContext.getClickGui();
       if(gui!=null) gui.clearKeybindCapture(this);
    }
@@ -96,86 +108,77 @@ public class KeybindComponent extends AbstractComponent {
    }
 
    @Override
+   public boolean isMouseOver(double x, double y) {
+      float top = this.panel.getY() + this.yOffset;
+      float clipTop = Math.max(this.panel.getY() + this.panel.getHeaderHeight(),
+         this.panel.getY() + this.moduleRow.getYOffset() + this.moduleRow.getBaseHeight());
+      float clipBottom = Math.min(this.panel.getY() + this.panel.getVisibleHeight(),
+         this.panel.getY() + this.moduleRow.getYOffset() + this.moduleRow.getHeight());
+      return EnumDropdownGeometry.hit(x, y, this.panel.getX(), this.panel.getWidth(), top,
+         this.getHeight(), clipTop, clipBottom);
+   }
+
+   private String conflicts(Keybind binding) {
+      long now = System.nanoTime();
+      if (binding.equals(this.conflictBinding) && now - this.conflictCheckedAt < 500_000_000L) return this.conflictText;
+      this.conflictBinding = binding;
+      this.conflictCheckedAt = now;
+      this.conflictText = "";
+      if (binding.isUnbound() || ClientContext.moduleRegistry == null) return "";
+      int count = 0;
+      StringBuilder names = new StringBuilder();
+      for (Object entry : ClientContext.moduleRegistry.getRegistry()) {
+         if (!(entry instanceof dev.schizo.client.modules.Module module)) continue;
+         if (this.bindingSetting == null && module == this.moduleRow.module) continue;
+         if (!KeybindCapturePolicy.conflicts(binding, module.getKeybind())) continue;
+         if (count < 4) {
+            if (count > 0) names.append(", ");
+            names.append(module.getName());
+         }
+         count++;
+      }
+      if (count > 0) this.conflictText = "Shared module bind: " + names + (count > 4 ? " +" + (count - 4) : "");
+      return this.conflictText;
+   }
+
+   @Override
    public void render(PoseStack stack, double mouseX, double mouseY) {
-      if(!captureAvailable()) { cancelInput(); return; }
+      if (!captureAvailable()) { cancelInput(); return; }
       super.render(stack, mouseX, mouseY);
-      if (this.hovered) {
-         ClientScreen.cursor = CursorType.INPUT;
+      if (this.hovered || this.listening) ClientScreen.cursor = CursorType.INPUT;
+      Keybind binding = this.getKeybind();
+      float x = this.panel.getX(), y = this.panel.getY() + this.yOffset;
+      float w = this.panel.getWidth(), h = this.getHeight();
+      Color accent = this.getUiModule().colorSetting.getValue();
+      StudioControlStyle.softRect(stack, x + 3, y + 1, w - 6, h - 2, KEY_SURFACE);
+      GuiDrawUtils.drawRectOutline(stack, x + 3, y + 1, x + w - 4, y + h - 2,
+         this.listening ? accent : KEY_EDGE);
+      FontRenderer font = FontRenderer.INSTANCE;
+      String label = this.listening ? "Press key / mouse" :
+         (this.bindingSetting == null ? binding.mode().getName() : this.bindingSetting.getName()) + ": " + binding.getDisplayName();
+      font.drawWithoutShadow(stack, StudioControlStyle.fitText(label, w - 12),
+         x + 6, y + this.getTextYOffset(), this.getUiModule().textColorSetting.getValue());
+      if (this.hovered || this.listening) {
+         String conflict = this.conflicts(binding);
+         ClientContext.getClickGui().setTooltipText(
+            "Keybind: " + binding.getDisplayName() + "\nClick to capture; right-click cycles mode."
+            + "\nEscape cancels; Delete clears."
+            + (conflict.isEmpty() ? "" : "\n" + conflict));
       }
-
-      String modeLabel = "Key";
-      if (this.hovered
-         || this.getKeybind()
-               .mode()
-            != Keybind.Mode.TOGGLE) {
-         modeLabel = this.getKeybind()
-            .mode()
-            .getName();
-      }
-
-      String keyLabel = this.getKeybind()
-         .getDisplayName();
-      if (this.listening) {
-         keyLabel = "... (Esc cancel)";
-      }
-
-      FontRenderer.INSTANCE
-         .drawWithShadow(
-            stack,
-            modeLabel + " " + keyLabel,
-            this.panel
-                  .getX()
-               + (4),
-            this.panel
-                  .getY()
-               + this.getTextYOffset()
-               - this.getHoverAnimationValue()
-               + this.yOffset,
-            this.getUiModule().textColorSetting.getValue()
-         );
    }
 
    @Override
    public void mouseClicked(double mouseX, double mouseY, int button) {
-      if (!this.captureAvailable()) {
-         this.cancelInput();
-         return;
-      }
-
+      if (!this.captureAvailable()) { this.cancelInput(); return; }
+      if (!this.isMouseOver(mouseX, mouseY) || !this.moduleRow.isOpen()) return;
       super.mouseClicked(mouseX, mouseY, button);
-      if (this.isMouseOver(mouseX, mouseY)
-         && this.moduleRow
-            .isOpen()) {
-         if (button == 0) {
-            if(this.listening) this.cancelInput();
-            else {
-               ClientContext.getClickGui().setKeybindCapture(this);
-               this.listening=true;
-            }
-            return;
-         }
-
-         if (this.listening) {
-            this.modifyKeybind(
-               binding -> binding.withCode(button).withMouse(true)
-            );
-            this.cancelInput();
-            return;
-         }
-
-         if (button == 1) {
-            this.modifyKeybind(
-               binding -> binding.withMode(
-                  Keybind.Mode.values()[(
-                        binding.mode()
-                              .ordinal()
-                           + 1
-                     )
-                     % Keybind.Mode.values().length]
-               )
-            );
-         }
+      if (this.listening) {
+         this.captureMouse(button);
+      } else if (button == 0) {
+         ClientContext.getClickGui().setKeybindCapture(this);
+         this.listening = true;
+      } else if (button == 1) {
+         this.modifyKeybind(KeybindCapturePolicy::nextMode);
       }
    }
-
 }
