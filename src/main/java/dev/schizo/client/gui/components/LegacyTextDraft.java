@@ -2,42 +2,71 @@ package dev.schizo.client.gui.components;
 
 import java.util.Objects;
 
-/** Detached, code-point-aware text edit; no configuration writes. */
+/** Detached, code-point-aware single-line edit; no configuration writes. */
 final class LegacyTextDraft {
    private final String original;
    private String text;
    private int caret;
+   private int anchor;
 
    LegacyTextDraft(String original) {
-      this.original=Objects.requireNonNull(original);
-      text=original;
-      caret=text.length();
+      this.original = Objects.requireNonNull(original);
+      this.text = original;
+      this.caret = this.anchor = text.length();
    }
 
-   String text() {return text;}
-   int caret() {return caret;}
-   boolean matchesLive(String live) {return original.equals(live);}
-   boolean changed() {return !original.equals(text);}
-   void home() {caret=0;}
-   void end() {caret=text.length();}
-   void left() {if(caret>0) caret=text.offsetByCodePoints(caret,-1);}
-   void right() {if(caret<text.length()) caret=text.offsetByCodePoints(caret,1);}
+   String text() { return text; }
+   int caret() { return caret; }
+   int selectionStart() { return Math.min(caret, anchor); }
+   int selectionEnd() { return Math.max(caret, anchor); }
+   boolean hasSelection() { return caret != anchor; }
+   String selectedText() { return text.substring(selectionStart(), selectionEnd()); }
+   boolean matchesLive(String live) { return original.equals(live); }
+   boolean changed() { return !original.equals(text); }
+
+   void moveTo(int offset, boolean extend) {
+      caret = Math.max(0, Math.min(text.length(), offset));
+      if (caret > 0 && caret < text.length() && Character.isHighSurrogate(text.charAt(caret - 1))
+         && Character.isLowSurrogate(text.charAt(caret))) caret--;
+      if (!extend) anchor = caret;
+   }
+
+   void selectAll() { anchor = 0; caret = text.length(); }
+   void home() { home(false); }
+   void end() { end(false); }
+   void left() { left(false); }
+   void right() { right(false); }
+   void home(boolean extend) { moveTo(0, extend); }
+   void end(boolean extend) { moveTo(text.length(), extend); }
+   void left(boolean extend) {
+      if (!extend && hasSelection()) moveTo(selectionStart(), false);
+      else if (caret > 0) moveTo(text.offsetByCodePoints(caret, -1), extend);
+   }
+   void right(boolean extend) {
+      if (!extend && hasSelection()) moveTo(selectionEnd(), false);
+      else if (caret < text.length()) moveTo(text.offsetByCodePoints(caret, 1), extend);
+   }
+
    void backspace() {
-      if(caret==0) return;
-      int previous=text.offsetByCodePoints(caret,-1);
-      text=text.substring(0,previous)+text.substring(caret);
-      caret=previous;
+      if (hasSelection()) replaceSelection("");
+      else if (caret > 0) { anchor = text.offsetByCodePoints(caret, -1); replaceSelection(""); }
    }
    void delete() {
-      if(caret==text.length()) return;
-      text=text.substring(0,caret)+text.substring(text.offsetByCodePoints(caret,1));
+      if (hasSelection()) replaceSelection("");
+      else if (caret < text.length()) { anchor = text.offsetByCodePoints(caret, 1); replaceSelection(""); }
    }
    void insert(String input) {
-      if(input==null||input.isEmpty()) return;
-      text=text.substring(0,caret)+input+text.substring(caret);
-      caret+=input.length();
+      if (input == null || input.isEmpty()) return;
+      replaceSelection(input);
+   }
+
+   private void replaceSelection(String input) {
+      int start = selectionStart(), end = selectionEnd();
+      text = text.substring(0, start) + input + text.substring(end);
+      caret = start + input.length();
       // Joining a malformed boundary must never leave the cursor inside a pair.
-      if(caret>0&&caret<text.length()&&Character.isHighSurrogate(text.charAt(caret-1))
-         &&Character.isLowSurrogate(text.charAt(caret))) caret++;
+      if (caret > 0 && caret < text.length() && Character.isHighSurrogate(text.charAt(caret - 1))
+         && Character.isLowSurrogate(text.charAt(caret))) caret++;
+      anchor = caret;
    }
 }
