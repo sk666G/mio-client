@@ -25,7 +25,7 @@ import dev.schizo.client.settings.StringSetting;
 import java.awt.Color;
 import org.lwjgl.glfw.GLFW;
 
-public class StringSettingComponent extends SettingComponent<String> {
+public class StringSettingComponent extends SettingComponent<String> implements KeyboardSettingControl {
    private static final Color SURFACE = new Color(24, 24, 27, 245);
    private static final Color EDGE = new Color(66, 66, 70, 235);
    private LegacyTextDraft draft;
@@ -250,4 +250,11 @@ public class StringSettingComponent extends SettingComponent<String> {
       if (!this.isUnavailable() && this.editing) this.insertText(text);
    }
    @Override public void charTyped(char character) { this.textTyped(String.valueOf(character)); }
+
+   @Override
+   public boolean keyboardAction(KeyboardSettingControl.Action action) {
+      if (action != KeyboardSettingControl.Action.ACTIVATE || this.isUnavailable() || !this.parentCloseState.isOpen()) return false;
+      this.beginEditing();
+      return true;
+   }
 }
