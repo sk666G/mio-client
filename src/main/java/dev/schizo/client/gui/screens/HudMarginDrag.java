@@ -15,7 +15,7 @@ final class HudMarginDrag {
    boolean horizontal() { return this.axis == Axis.HORIZONTAL; }
    boolean vertical() { return this.axis == Axis.VERTICAL; }
 
-   double distance(double pointer, int extent) {
+   int distance(int pointer, int extent) {
       return this.farEdge ? Math.abs(pointer - extent) : pointer;
    }
 
