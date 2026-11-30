@@ -33,6 +33,7 @@ public class StringSettingComponent extends SettingComponent<String> {
    private float scroll;
    private long blinkStarted;
    private boolean selecting;
+   private double lastSelectionX = Double.NaN;
    private String measuredText;
    private Object measuredFont;
    private int measuredCaret = -1, measuredStart = -1, measuredEnd = -1;
@@ -205,13 +206,16 @@ public class StringSettingComponent extends SettingComponent<String> {
          // The collapsed row includes a label, so do not interpret its coordinates as editable text.
          this.measureDraft();
       }
-      this.selecting = true;
+      this.selecting = wasEditing;
+      this.lastSelectionX = mouseX;
    }
 
    @Override
    public void update(double mouseX, double mouseY) {
       if (this.isUnavailable() || !this.selecting || !this.editing || this.draft == null) return;
       if (!Double.isFinite(mouseX) || (mouseX == -1 && mouseY == -1)) return;
+      if (mouseX == this.lastSelectionX && mouseX >= this.textLeft() && mouseX <= this.textLeft() + this.availableWidth()) return;
+      this.lastSelectionX = mouseX;
       this.moveCaret(mouseX, true);
    }
 
@@ -229,6 +233,7 @@ public class StringSettingComponent extends SettingComponent<String> {
       this.draft = null;
       this.editError = "";
       this.selecting = false;
+      this.lastSelectionX = Double.NaN;
       this.measuredText = null;
       this.measuredFont = null;
       this.scroll = 0;
