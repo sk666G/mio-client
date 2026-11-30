@@ -371,10 +371,13 @@ public final class CommandPaletteScreen extends ClientScreen {
       );
 
       FontRenderer font = FontRenderer.INSTANCE;
+      dev.schizo.client.render.ClientEmblem.draw(poseStack, this.panelLeft + 14, this.panelTop + 7, 13,
+         dev.schizo.client.render.ClientEmblem.RED);
+      GuiDrawUtils.flush();
       font.drawWithShadow(
          poseStack,
-         "SCHIZO / COMMAND",
-         this.panelLeft + 14.0F,
+         "COMMAND PALETTE",
+         this.panelLeft + 31.0F,
          this.panelTop + 10.0F,
          accent
       );
