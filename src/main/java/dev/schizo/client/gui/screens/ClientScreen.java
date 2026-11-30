@@ -47,7 +47,6 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
-import net.minecraft.util.Mth;
 import org.lwjgl.glfw.GLFW;
 
 public class ClientScreen extends Screen implements ClientAccess {
@@ -62,7 +61,6 @@ public class ClientScreen extends Screen implements ClientAccess {
    private static BlurModule getBlurModule() {
       return ClientContext.getModule(BlurModule.class);
    }
-   private static final long TRANSITION_DURATION_NANOS = 180_000_000L;
    private static final int MAX_SEASONAL_PARTICLES = 12;
    private static final int PANEL_START_X = 10;
    private static final int PANEL_START_Y = 5;
@@ -94,6 +92,7 @@ public class ClientScreen extends Screen implements ClientAccess {
    private long cachedTooltipNanos;
    protected long lastHoverNanos = 0L;
    protected long transitionStartedNanos;
+   private float transitionStartOpacity;
    private Screen parentScreen;
    protected boolean escapeCloseAllowed;
    private boolean skipOpeningTransition;
@@ -130,21 +129,14 @@ public class ClientScreen extends Screen implements ClientAccess {
    }
 
    public float getTransitionOpacity() {
+      float target = this.closing ? 0.0F : 1.0F;
       if (UiMotionPolicy.isReducedMotion()) {
-         return this.closing ? 0.0F : 1.0F;
+         // Settle the segment so re-enabling motion cannot resurrect an old fade.
+         this.transitionStartOpacity = target;
+         return target;
       }
-      float opacity = (float)(System.nanoTime() - this.transitionStartedNanos)
-         / TRANSITION_DURATION_NANOS;
-      if (this.closing) {
-         opacity = 1.0F
-            - opacity;
-      }
-
-      return Mth.clamp(
-         opacity,
-         0.0F,
-         1.0F
-      );
+      return ScreenTransitionMotion.opacity(this.transitionStartOpacity, target,
+         System.nanoTime() - this.transitionStartedNanos);
    }
 
    public void setPanelDragging(boolean dragging) {
@@ -229,9 +221,7 @@ public class ClientScreen extends Screen implements ClientAccess {
 
    @Override
    public void tick() {
-      if (this.closing
-         && (UiMotionPolicy.isReducedMotion()
-            || System.nanoTime() - this.transitionStartedNanos >= TRANSITION_DURATION_NANOS)) {
+      if (this.closing && this.getTransitionOpacity() <= 0.0F) {
          for (Panel panel : this.panels) {
             panel.setDragging(false);
          }
@@ -423,12 +413,9 @@ public class ClientScreen extends Screen implements ClientAccess {
          panel.placeWithinViewport(panel.getX(), panel.getY(), screenWidth / scale, screenHeight / scale);
       }
 
-      if (this.skipOpeningTransition) {
-         this.transitionStartedNanos = System.nanoTime() - TRANSITION_DURATION_NANOS;
-         this.skipOpeningTransition = false;
-      } else {
-         this.transitionStartedNanos = System.nanoTime();
-      }
+      this.transitionStartedNanos = System.nanoTime();
+      this.transitionStartOpacity = this.skipOpeningTransition || UiMotionPolicy.isReducedMotion() ? 1.0F : 0.0F;
+      this.skipOpeningTransition = false;
    }
 
    protected SettingComponent<?> focusedSetting() {
@@ -719,18 +706,16 @@ public class ClientScreen extends Screen implements ClientAccess {
    }
 
    public void closeWithTransition() {
-      if (!this.closing) {
-         this.panelDragging = false;
-         this.transitionStartedNanos = System.nanoTime();
-         if (!(this.parentScreen instanceof ClickGuiScreen) && UIModule.INSTANCE.isToggled()) {
-            UIModule.INSTANCE
-               .toggle();
-         }
-      } else {
-         this.onClose();
-      }
-
+      if (this.closing) return;
+      this.panelDragging = false;
+      // Sample the opening segment before changing its direction.
+      this.transitionStartOpacity = this.getTransitionOpacity();
+      this.transitionStartedNanos = System.nanoTime();
+      // The UI module's disable hook can synchronously call this method again.
       this.closing = true;
+      if (!(this.parentScreen instanceof ClickGuiScreen) && UIModule.INSTANCE.isToggled()) {
+         UIModule.INSTANCE.toggle();
+      }
    }
 
    public void resetPanelPositions() {
