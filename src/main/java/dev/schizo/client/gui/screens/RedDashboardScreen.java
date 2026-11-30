@@ -59,7 +59,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
    }
 
    private final List<Entry> index=new ArrayList<>();
-   private List<Entry> results=List.of();
+   private List<Entry> results=List.of(), unfilteredResults=List.of();
    private final IdentityHashMap<Module,CardMotion> motions=new IdentityHashMap<>();
    private final DashboardText labels=new DashboardText("...");
    private final FloatAnimation searchFocus=new FloatAnimation();
@@ -157,12 +157,16 @@ public final class RedDashboardScreen extends ClickGuiScreen {
    @Override public void tick() {
       if(!closing) {
          if(filter!=Filter.ALL && detailPanel==null) {
+            // Compare against the cached search/category result, without fuzzy matching
+            // or allocating new lists on every tick.
+            int matched=0;
             boolean changed=false;
-            for(Entry entry:index) {
-               boolean matches=(!query.isBlank()?PaletteMatcher.matchesModule(entry.module().getName(),entry.metadata(),query):category==null||entry.panel()==category);
-               if(matches && filter.accepts(entry.module().isToggled(),favorite(entry.module()))!=results.contains(entry)){changed=true;break;}
+            for(Entry entry:unfilteredResults) {
+               if(!filter.accepts(entry.module().isToggled(),favorite(entry.module()))) continue;
+               if(matched>=results.size() || results.get(matched)!=entry){changed=true;break;}
+               matched++;
             }
-            if(changed)refreshResults(false);
+            if(changed||matched!=results.size())applyFilter(false);
          }
          return;
       }
@@ -195,12 +199,11 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       query=TextUtils.normalizeKeyboardLayout(text).strip();
       clearDetails();
       refreshResults(true);
-      if(!query.isBlank() && !results.isEmpty()) category=results.getFirst().panel();
+      if(!query.isBlank() && !unfilteredResults.isEmpty()) category=unfilteredResults.getFirst().panel();
    }
    private void refreshResults(boolean restartMotion) {
       List<Entry> next=new ArrayList<>();
       for(Entry entry:index) {
-         if(!filter.accepts(entry.module().isToggled(),favorite(entry.module()))) continue;
          if(!query.isBlank()) {
             if(PaletteMatcher.matchesModule(entry.module().getName(),entry.metadata(),query)) next.add(entry);
          } else if(category==null || entry.panel()==category) next.add(entry);
@@ -209,7 +212,12 @@ public final class RedDashboardScreen extends ClickGuiScreen {
          .thenComparing(e->e.module().getName(),String.CASE_INSENSITIVE_ORDER));
       else if(category==null) next.sort(Comparator.comparing((Entry e)->!favorite(e.module()))
          .thenComparing(e->e.module().getName(),String.CASE_INSENSITIVE_ORDER));
-      results=List.copyOf(next);
+      unfilteredResults=List.copyOf(next);
+      applyFilter(restartMotion);
+   }
+   private void applyFilter(boolean restartMotion) {
+      results=filter==Filter.ALL?unfilteredResults:unfilteredResults.stream()
+         .filter(entry->filter.accepts(entry.module().isToggled(),favorite(entry.module()))).toList();
       renderedCards=null;
       statsAt=0L;
       if(restartMotion) {
@@ -611,7 +619,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
          for(int i=0;i<TOOLS.length;i++)if(layout.tool(i).contains(mx,my)){openTool(i);return;}
          if(detailPanel==null) for(Filter option:Filter.values()) {
             if(layout.filter(option.ordinal(),home()).contains(mx,my)) {
-               if(filter!=option){filter=option;refreshResults(true);}
+               if(filter!=option){filter=option;applyFilter(true);}
                return;
             }
          }
@@ -636,7 +644,7 @@ public final class RedDashboardScreen extends ClickGuiScreen {
       } else if(button==0&&layout.favorite(r).contains(mx,my)) {
          var prefs=ClientContext.modulePreferencesRegistry;
          if(prefs!=null){prefs.toggleFavorite(hit.module());refreshResults(false);}
-      } else if(button==0) {hit.module().toggle();statsAt=0L;if(filter==Filter.ENABLED)refreshResults(false); }
+      } else if(button==0) {hit.module().toggle();statsAt=0L;if(filter==Filter.ENABLED)applyFilter(false); }
    }
    private void openTool(int tool) {
       setEditingSetting(null);
