@@ -39,6 +39,12 @@ final class StudioControlStyle {
       softRect(pose, StudioControlGeometry.thumbLeft(x, width, thumbWidth, p), y - 1, thumbWidth, 4, THUMB);
    }
 
+   static float measureText(String text) {
+      FontRenderer font = FontRenderer.INSTANCE;
+      Object identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
+      return LABELS.width(text, identity, font::getWidth);
+   }
+
    static String fitText(String text,float width) {
       FontRenderer font = FontRenderer.INSTANCE;
       Object identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;

@@ -509,7 +509,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       }
       if (!status.isEmpty() && label.equals(name)) {
          float statusScale = font.isCustomRendererAvailable() ? 0.65F : 0.5F;
-         float labelPixels = font.getWidth(label);
+         float labelPixels = StudioControlStyle.measureText(label);
          float available = labelWidth - labelPixels - 3;
          String fitted = StudioControlStyle.fitText(status, available / statusScale);
          if (!fitted.isEmpty()) {
@@ -520,7 +520,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       }
       if (expandVisible) {
          String indicator = this.requestedOpen ? "-" : "+";
-         font.drawWithShadow(poseStack, indicator, right - 4 - font.getWidth(indicator), textY,
+         font.drawWithShadow(poseStack, indicator, right - 4 - StudioControlStyle.measureText(indicator), textY,
             this.getUiModule().textColorSetting.getValue());
       }
       if (favoriteVisible) {
@@ -529,7 +529,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          float left = ModuleRowText.favoriteLeft(right, expandVisible);
          Color color = favorite ? ColorUtils.getThemeColor()
             : ColorUtils.withAlpha(this.getUiModule().textColorSetting.getValue(), 125);
-         font.drawWithShadow(poseStack, glyph, left + (14 - font.getWidth(glyph)) / 2, textY, color);
+         font.drawWithShadow(poseStack, glyph, left + (14 - StudioControlStyle.measureText(glyph)) / 2, textY, color);
       }
 
       poseStack.pushPose();

@@ -50,6 +50,46 @@ class FittedLabelCacheTest {
       assertTrue(calls.get() > before);
    }
 
+   @Test void repeatedWidthMeasurementsReuseStableFontAndInvalidateBothCaches() {
+      var cache = new FittedLabelCache(2);
+      Object font = new Object();
+      var calls = new AtomicInteger();
+      ToDoubleFunction<String> measure = s -> { calls.incrementAndGet(); return s.length(); };
+      assertEquals(3F, cache.width("abc", font, measure));
+      assertEquals(3F, cache.width(new String("abc"), font, measure));
+      assertEquals(1, calls.get());
+      cache.fit("abc", 3F, new Object(), String::length);
+      assertEquals(6F, cache.width("abc", font, s -> s.length() * 2));
+      assertEquals(9F, cache.width("abc", null, s -> s.length() * 3));
+      assertEquals(3F, cache.width("abc", font, measure));
+      assertEquals(2, calls.get());
+   }
+
+   @Test void measuredWidthCacheIsBoundedAndNeverRetainsInvalidOrDynamicMeasurements() {
+      var cache = new FittedLabelCache(2);
+      Object font = new Object();
+      var calls = new AtomicInteger();
+      ToDoubleFunction<String> measure = s -> { calls.incrementAndGet(); return s.length(); };
+      cache.width("a", font, measure);
+      cache.width("b", font, measure);
+      cache.width("a", font, measure);
+      cache.width("c", font, measure);
+      assertEquals(3, calls.get());
+      cache.width("a", font, measure);
+      assertEquals(3, calls.get());
+      cache.width("b", font, measure);
+      assertEquals(4, calls.get());
+      String oversized = "x".repeat(257);
+      cache.width(oversized, font, measure);
+      cache.width(oversized, font, measure);
+      assertEquals(6, calls.get());
+      assertEquals(0F, cache.width("invalid", font, s -> Double.NaN));
+      assertEquals(7F, cache.width("invalid", font, measure));
+      cache.width("a", null, measure);
+      cache.width("a", null, measure);
+      assertEquals(9, calls.get());
+   }
+
    @Test void invalidWidthsDoNotMeasure() {
       var cache = new FittedLabelCache(2);
       assertEquals("", cache.fit("label", Float.NaN, new Object(), s -> { throw new AssertionError(); }));

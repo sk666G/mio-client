@@ -303,7 +303,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          float textY = y + Math.max(0, this.getTextYOffset() - 2);
          Color textColor = this.getUiModule().textColorSetting.getValue();
          String fittedValue = StudioControlStyle.fitText(valueText, trackWidth);
-         float valueWidth = font.getWidth(fittedValue);
+         float valueWidth = StudioControlStyle.measureText(fittedValue);
          float labelWidth = NumericControlInput.labelWidth(trackWidth, valueWidth);
          String fittedLabel = StudioControlStyle.fitText(this.setting.getName(), labelWidth);
          if (!fittedLabel.isEmpty()) font.drawWithoutShadow(poseStack, fittedLabel, x + inset, textY, textColor);
