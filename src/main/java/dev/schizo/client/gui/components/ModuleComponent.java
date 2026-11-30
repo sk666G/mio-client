@@ -103,7 +103,10 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       if(wasOpen&&!open) this.cancelInput();
    }
 
-   @Override public void cancelInput() { this.children.forEach(child -> child.cancelInput()); }
+   @Override public void cancelInput() {
+      this.clearFramePointer();
+      this.children.forEach(child -> child.cancelInput());
+   }
 
    private boolean isFavoriteHandleHovered(double mouseX, double mouseY) {
       if (ClientContext.modulePreferencesRegistry == null || !this.isMouseOver(mouseX, mouseY)) return false;
@@ -683,13 +686,20 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       this.updateFramePointer(mouseX, mouseY);
    }
 
+   public void clearFramePointer() {
+      this.copyShortcutHovered = false;
+      this.hovered = false;
+   }
+
    public void updateFramePointer(double mouseX, double mouseY) {
-      this.copyShortcutHovered = super.isMouseOver(
-         mouseX, mouseY
-      );
+      this.updateFramePointer(mouseX, mouseY, true);
+   }
+
+   public void updateFramePointer(double mouseX, double mouseY, boolean visible) {
+      if (visible) this.copyShortcutHovered = super.isMouseOver(mouseX, mouseY);
+      else this.clearFramePointer();
       if (this.requestedOpen) {
-         this.children
-            .forEach(child -> child.update(mouseX, mouseY));
+         for (GuiElement child : this.children) child.update(mouseX, mouseY);
       }
    }
 

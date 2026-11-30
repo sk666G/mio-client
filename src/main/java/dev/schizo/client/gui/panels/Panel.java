@@ -507,7 +507,9 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
             + headerVerticalOffset,
          this.applyHeaderAlpha(this.isDocked() || refined ? Color.WHITE : schizoStyle ? uiColor : Color.white)
       );
-      int visibleContent = Math.max(0, this.getVisibleHeight() - this.getHeaderHeight());
+      int headerHeight = this.getHeaderHeight();
+      int visibleContent = Math.max(0, this.getVisibleHeight() - headerHeight);
+      int clipBottom = headerHeight + visibleContent;
       if (visibleContent > 0) {
          GuiDrawUtils.flush();
          ScissorStack.push(
@@ -536,23 +538,27 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
                   + 0.5F,
                backgroundColor
             );
-            this.children
-               .forEach(
-                  child -> {
-                     if (this.isChildVisible(child)) {
-                        if (coherentCategory && child instanceof ModuleComponent module) {
-                           module.updateFramePointer(mouseX, mouseY);
-                        } else {
-                           child.update(mouseX, mouseY);
-                        }
-                        int childYOffset = child.getYOffset();
-                        if (dev.schizo.client.gui.AnimatedRowClip.intersects(childYOffset, child.getHeight(),
-                           this.getHeaderHeight(), this.getHeaderHeight() + visibleContent)) {
-                           child.render(poseStack, mouseX, mouseY);
-                        }
-                     }
+            for (GuiElement child : this.children) {
+               if (!this.isChildVisible(child)) {
+                  if (coherentCategory && child instanceof ModuleComponent module) module.clearFramePointer();
+                  continue;
+               }
+               if (coherentCategory && child instanceof ModuleComponent module) {
+                  boolean visible = dev.schizo.client.gui.AnimatedRowClip.intersects(
+                     child.getYOffset(), child.getHeight(), headerHeight, clipBottom);
+                  // The geometry prepass is authoritative. Open modules still
+                  // update captured controls when scrolled outside the viewport.
+                  module.updateFramePointer(mouseX, mouseY, visible);
+                  if (visible) child.render(poseStack, mouseX, mouseY);
+               } else {
+                  // Non-category children may establish geometry in update().
+                  child.update(mouseX, mouseY);
+                  if (dev.schizo.client.gui.AnimatedRowClip.intersects(
+                     child.getYOffset(), child.getHeight(), headerHeight, clipBottom)) {
+                     child.render(poseStack, mouseX, mouseY);
                   }
-               );
+               }
+            }
          }
       } finally {
          if (visibleContent > 0) {
