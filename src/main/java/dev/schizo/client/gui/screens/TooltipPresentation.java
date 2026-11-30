@@ -4,6 +4,7 @@ package dev.schizo.client.gui.screens;
 final class TooltipPresentation {
    static final long DELAY_NANOS = 180_000_000L;
    static final long FADE_NANOS = 110_000_000L;
+   static final float MIN_VISIBLE_OPACITY = 0.94F;
    private String candidate;
    private long started;
 
@@ -29,6 +30,6 @@ final class TooltipPresentation {
       if (elapsed < DELAY_NANOS) return 0;
       if (reducedMotion) return 1;
       float t = Math.clamp((elapsed - DELAY_NANOS) / (float)FADE_NANOS, 0.0F, 1.0F);
-      return t * t * (3 - 2 * t);
+      return MIN_VISIBLE_OPACITY + (1F - MIN_VISIBLE_OPACITY) * t * t * (3 - 2 * t);
    }
 }
