@@ -111,6 +111,51 @@ fabricApi {
     }
 }
 
+// Keep the packaged mod icon identical to the startup and HUD emblem.
+def emblemSource = layout.projectDirectory.file('src/main/java/dev/schizo/client/render/ClientEmblem.java')
+def emblemResources = layout.buildDirectory.dir('generated/resources/emblem')
+def generateEmblemIcon = tasks.register('generateEmblemIcon') {
+    inputs.file(emblemSource).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(emblemResources)
+    doLast {
+        String source = emblemSource.asFile.getText('UTF-8')
+        def maskMatch = source =~ /Base64\.getDecoder\(\)\.decode\(\s*"([A-Za-z0-9+\/=]+)"/
+        def widthMatch = source =~ /public static final int WIDTH = (\d+);/
+        def heightMatch = source =~ /public static final int HEIGHT = (\d+);/
+        if (!maskMatch.find() || !widthMatch.find() || !heightMatch.find()) {
+            throw new GradleException('Could not locate ClientEmblem mask dimensions and bytes')
+        }
+        int width = widthMatch.group(1).toInteger()
+        int height = heightMatch.group(1).toInteger()
+        byte[] mask = java.util.Base64.decoder.decode(maskMatch.group(1))
+        int canvas = 128
+        if (width <= 0 || height <= 0 || width > canvas || height > canvas ||
+                width % 8 != 0 || mask.length != width.intdiv(8) * height) {
+            throw new GradleException('Invalid ClientEmblem mask for packaged icon')
+        }
+        def image = new java.awt.image.BufferedImage(canvas, canvas, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        try {
+            int left = (canvas - width).intdiv(2)
+            int top = (canvas - height).intdiv(2)
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    if ((mask[y * width.intdiv(8) + x.intdiv(8)] & (128 >>> (x % 8))) != 0) {
+                        image.setRGB(left + x, top + y, 0xFFFF0000 as int)
+                    }
+                }
+            }
+            File icon = emblemResources.get().file('assets/schizo/textures/emblem_icon.png').asFile
+            icon.parentFile.mkdirs()
+            if (!javax.imageio.ImageIO.write(image, 'png', icon)) {
+                throw new GradleException('PNG writer unavailable')
+            }
+        } finally {
+            image.flush()
+        }
+    }
+}
+sourceSets.main.resources.srcDir(generateEmblemIcon)
+
 def modVersion = project.version.toString()
 
 processResources {
