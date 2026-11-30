@@ -802,6 +802,12 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          }
       });
       context.takeScreenshot("schizo-font-resource-reload");
+      if ("1".equals(System.getenv("SCHIZO_FONT_DIAGNOSTIC"))) {
+         for (int frame = 0; frame < 8; frame++) {
+            context.waitTicks(2);
+            context.takeScreenshot("schizo-font-diagnostic-" + frame);
+         }
+      }
    }
 
    private static void awaitFontReplacement(ClientGameTestContext context,

@@ -43,6 +43,7 @@ jobs:
           ORG_GRADLE_JAVA_INSTALLATIONS_PATHS: ${{ env.JAVA_HOME_21_X64 }}
           JAVA_TOOL_OPTIONS: -Dfabric.client.gametest.disableNetworkSynchronizer=true
           SCHIZO_STABILITY_SMOKE: ${{ github.ref == 'refs/heads/codex/genesis-ii-client-completion' && '1' || '0' }}
+          SCHIZO_FONT_DIAGNOSTIC: ${{ github.ref == 'refs/heads/codex/genesis-ii-client-completion' && '1' || '0' }}
         shell: bash
         run: |
           set -euo pipefail
