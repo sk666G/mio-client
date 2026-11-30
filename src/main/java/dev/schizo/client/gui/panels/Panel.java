@@ -382,7 +382,12 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
 
    @Override
    public void render(PoseStack poseStack, double mouseX, double mouseY) {
-      Color uiColor = this.getUiModule().colorSetting.getValue();
+      this.prepareFrameGeometry();
+      this.renderPreparedFrame(poseStack, mouseX, mouseY);
+   }
+
+   /** Advance geometry only; pointer-dependent controls remain in the drawing pass. */
+   protected final void prepareFrameGeometry() {
       this.expansionAnimation.setTarget(this.expanded ? 1.0F : 0.0F);
       float expansionValue = this.expansionAnimation
          .updateAndGet();
@@ -409,6 +414,13 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          // Only a pixel change requires an extra layout before drawing.
          if ((int)sampled != previousPixel) this.updateLayout();
       }
+   }
+
+   /** Draw the already-sampled frame without advancing expansion or scrolling again. */
+   protected final void renderPreparedFrame(PoseStack poseStack, double mouseX, double mouseY) {
+      Color uiColor = this.getUiModule().colorSetting.getValue();
+      float expansionValue = this.getExpansionValue();
+      boolean coherentCategory = this instanceof ModuleCategoryPanel;
       this.headerAlphaAnimation
          .setTarget(
             expansionValue
