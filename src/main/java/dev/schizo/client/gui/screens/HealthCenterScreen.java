@@ -28,7 +28,7 @@ public final class HealthCenterScreen extends StudioScreen {
    private String notice = "";
 
    public HealthCenterScreen(Screen returnScreen) {
-      super(Component.literal("Schizo Health Center"));
+      super(Component.literal("Health Center"));
       this.returnScreen = returnScreen;
    }
 
@@ -91,7 +91,8 @@ public final class HealthCenterScreen extends StudioScreen {
       int bottom=layout.bottom();
       graphics.fill(left, top, left + panelWidth, bottom, theme.panel());
       graphics.fill(left, top, left + panelWidth, top + 2, theme.accent());
-      graphics.drawString(font,font.plainSubstrByWidth("SCHIZO / HEALTH CENTER",panelWidth-18),left+9,top+10,theme.accent(),false);
+      dev.schizo.client.render.ClientEmblem.draw(graphics,left+9,top+6,15,dev.schizo.client.render.ClientEmblem.RED);
+      graphics.drawString(font,font.plainSubstrByWidth("HEALTH CENTER",Math.max(0,panelWidth-37)),left+28,top+10,theme.accent(),false);
       String hint = notice.isEmpty() ? "Local diagnostics | Scroll / PgUp / PgDn" : notice;
       graphics.drawString(font, font.plainSubstrByWidth(hint, Math.max(0, panelWidth - 18)), left + 9, top + 24, 0xffa1a3af, false);
       if (report != null) {
