@@ -68,6 +68,11 @@ public class ClientScreen extends Screen implements ClientAccess {
    private static final int PANEL_START_Y = 5;
    private static final int PANEL_GAP = 3;
    private static final float TOOLTIP_BACKGROUND_DEPTH = 500.0F;
+   private static final float TOOLTIP_PAD = 5.0F;
+   private static final Color TOOLTIP_SURFACE = new Color(18, 18, 21, 248);
+   private static final Color TOOLTIP_EDGE = new Color(66, 66, 70, 235);
+   private static final Color TOOLTIP_DETAIL = new Color(214, 214, 220);
+   private final TooltipPresentation tooltipPresentation = new TooltipPresentation();
    private static final float SCREEN_CONTENT_DEPTH = 1000.0F;
 
    public static CursorType cursor = CursorType.STANDARD;
@@ -206,6 +211,7 @@ public class ClientScreen extends Screen implements ClientAccess {
    }
 
    protected void reset() {
+      this.tooltipPresentation.reset();
       this.lastHoverNanos = 0L;
    }
 
@@ -213,6 +219,7 @@ public class ClientScreen extends Screen implements ClientAccess {
    }
 
    private void clearTooltipCache() {
+      this.tooltipPresentation.reset();
       this.cachedTooltip=null;
       this.cachedTooltipText=null;
       this.cachedTooltipFont=null;
@@ -220,8 +227,8 @@ public class ClientScreen extends Screen implements ClientAccess {
 
    private ScreenTooltipLayout.Wrapped resolveTooltip(float lineHeight) {
       if(this.tooltipText.isBlank()) return null;
-      float maxWidth=Math.min(320F,GuiScaleUtils.getScaledWidth()-8F);
-      int maxLines=(int)((GuiScaleUtils.getScaledHeight()-8F)/lineHeight);
+      float maxWidth=Math.min(300F,GuiScaleUtils.getScaledWidth()-2*TOOLTIP_PAD);
+      int maxLines=(int)((GuiScaleUtils.getScaledHeight()-2*TOOLTIP_PAD)/lineHeight);
       Object fontToken=FontRenderer.INSTANCE.measurementIdentity();
       long now=System.nanoTime();
       if(fontToken==null || this.cachedTooltip==null || this.cachedTooltipFont!=fontToken
@@ -241,7 +248,7 @@ public class ClientScreen extends Screen implements ClientAccess {
    protected void prepareTooltip(int mouseX,int mouseY) {}
 
    public void setTooltipText(String text) {
-      this.tooltipText = text;
+      this.tooltipText = text == null ? "" : text;
    }
 
    @Override
@@ -629,72 +636,41 @@ public class ClientScreen extends Screen implements ClientAccess {
       }
 
       this.prepareTooltip(mouseX,mouseY);
-      float lineHeight=Math.max(1F,FontRenderer.INSTANCE.getHeight()+1F);
-      var tooltip=this.resolveTooltip(lineHeight);
-      if (tooltip!=null && !tooltip.lines().isEmpty()) {
+      float tooltipAlpha = this.tooltipPresentation.opacity(this.tooltipText, System.nanoTime(),
+         this.closing || this.panelDragging || this.hasPanelPointerCapture(), UiMotionPolicy.isReducedMotion());
+      float lineHeight = Math.max(1F, FontRenderer.INSTANCE.getHeight() + 2F);
+      var tooltip = tooltipAlpha > 0 ? this.resolveTooltip(lineHeight) : null;
+      if (tooltip != null && !tooltip.lines().isEmpty()) {
          GuiDrawUtils.flush();
-         var tooltipLines=tooltip.lines();
-         float tooltipWidth=tooltip.width();
-         float tooltipExtentX = tooltipWidth + 4.0F;
-         float preferredTooltipLeft = hoverX + 9.0F;
-         if (preferredTooltipLeft + tooltipExtentX > GuiScaleUtils.getScaledWidth()) {
-            preferredTooltipLeft = hoverX - tooltipWidth - 2.0F;
-         }
-         float tooltipLeft = ScreenTooltipLayout.clampStart(
-            preferredTooltipLeft, tooltipExtentX, GuiScaleUtils.getScaledWidth()
-         );
-         float tooltipRight = tooltipLeft + tooltipExtentX;
-
-         float tooltipHeight = lineHeight * tooltipLines.size() + 3F;
-         float tooltipTop = ScreenTooltipLayout.clampStart(
-            hoverY - 1.0F, tooltipHeight, GuiScaleUtils.getScaledHeight()
-         );
-         float tooltipBottom = tooltipTop + tooltipHeight;
-         float blurLeft = tooltipLeft;
-         float blurRight = tooltipRight;
-         int blurY = Math.max(1,(int)tooltipTop);
-         if (blurModule != null && blurModule.isToggled()) {
-            MaskShaderRenderer.renderBlur(
-               () -> RenderUtils.INSTANCE
-                  .fillRect(
-                     poseStack,
-                     blurLeft,
-                     blurY
-                        - 1.0F,
-                     blurRight,
-                     tooltipBottom,
-                     ColorUtils.packArgb(10, 10, 10, 140)
-                  ),
-               blurModule.getRadius()
-            );
-         }
+         var lines = tooltip.lines();
+         float tooltipWidth = tooltip.width() + 2 * TOOLTIP_PAD;
+         float tooltipHeight = lineHeight * lines.size() + 2 * TOOLTIP_PAD;
+         float viewportWidth = GuiScaleUtils.getScaledWidth();
+         float viewportHeight = GuiScaleUtils.getScaledHeight();
+         float left = ScreenTooltipLayout.clampStart(
+            hoverX + 12 + tooltipWidth <= viewportWidth ? hoverX + 12 : hoverX - tooltipWidth - 8,
+            tooltipWidth, viewportWidth);
+         float top = ScreenTooltipLayout.clampStart(
+            hoverY + 10 + tooltipHeight <= viewportHeight ? hoverY + 10 : hoverY - tooltipHeight - 8,
+            tooltipHeight, viewportHeight);
+         float right = left + tooltipWidth, bottom = top + tooltipHeight;
+         Color accent = uiModule.colorSetting.getValue();
          poseStack.pushPose();
          try {
             poseStack.translate(0.0F, 0.0F, TOOLTIP_BACKGROUND_DEPTH);
-            RenderUtils.INSTANCE
-               .fillRect(
-                  poseStack,
-                  tooltipLeft,
-                  tooltipTop,
-                  tooltipRight,
-                  tooltipBottom,
-                  new Color(10, 10, 10, 80)
-               );
-            int lineIndex = 0;
-
-            for (String tooltipLine : tooltipLines) {
-               FontRenderer.INSTANCE
-                  .drawWithShadow(
-                     poseStack,
-                     tooltipLine,
-                     tooltipLeft
-                        + 1.0F,
-                     tooltipTop + 1.0F + lineHeight * lineIndex,
-                     Color.white
-                  );
-               lineIndex++;
+            GuiDrawUtils.fillRect(poseStack, left, top, right, bottom,
+               ColorUtils.withAlpha(TOOLTIP_SURFACE, Math.round(TOOLTIP_SURFACE.getAlpha() * tooltipAlpha)));
+            GuiDrawUtils.drawRectOutline(poseStack, left, top, right - 1, bottom - 1,
+               ColorUtils.withAlpha(TOOLTIP_EDGE, Math.round(TOOLTIP_EDGE.getAlpha() * tooltipAlpha)));
+            GuiDrawUtils.fillRect(poseStack, left + 1, top + 1, left + 2, bottom - 1,
+               ColorUtils.withAlpha(accent, Math.round(accent.getAlpha() * tooltipAlpha)));
+            GuiDrawUtils.flush();
+            for (int i = 0; i < lines.size(); i++) {
+               Color color = i == 0 ? Color.WHITE : TOOLTIP_DETAIL;
+               FontRenderer.INSTANCE.drawWithoutShadow(poseStack, lines.get(i),
+                  left + TOOLTIP_PAD, top + TOOLTIP_PAD + lineHeight * i,
+                  ColorUtils.withAlpha(color, Math.round(255 * tooltipAlpha)));
             }
-
             this.lastHoverNanos = System.nanoTime();
          } finally {
             poseStack.popPose();
