@@ -1,9 +1,9 @@
 package dev.schizo.client.config;
 
 import java.io.IOException;
-import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Orders asynchronous and synchronous configuration writes.
@@ -18,7 +18,14 @@ public final class ConfigurationSaveGate {
    private long generation;
    private boolean asyncClosed;
    private boolean asyncPending;
-   private final Set<String> protectedRestoredConfigs = new HashSet<>();
+   private final Map<String, SaveProtection> protectedConfigs = new HashMap<>();
+
+   /** Why this session must preserve the configuration on disk. */
+   public enum SaveProtection {
+      RESTORED,
+      LOAD_FAILED,
+      PARTIAL_LOAD
+   }
 
    public synchronized long reserveAsyncSave() {
       if (this.asyncClosed) {
@@ -26,6 +33,18 @@ public final class ConfigurationSaveGate {
       }
       this.asyncPending = true;
       return ++this.generation;
+   }
+
+   /**
+    * Retire an abandoned reservation without reviving older work or affecting
+    * a newer reservation made while the abandoned snapshot was being prepared.
+    */
+   public synchronized boolean abandonAsyncSave(long reservedGeneration) {
+      if (this.asyncClosed || !this.asyncPending || reservedGeneration != this.generation) {
+         return false;
+      }
+      this.asyncPending = false;
+      return true;
    }
 
    /** Consumes a current asynchronous reservation at most once, even if its action fails. */
@@ -55,11 +74,43 @@ public final class ConfigurationSaveGate {
       this.generation++;
       this.asyncPending = false;
       restoration.run();
-      this.protectedRestoredConfigs.add(configName);
+      this.protectedConfigs.put(configName, SaveProtection.RESTORED);
+   }
+
+   /**
+    * Preserve an unreadable or rejected on-disk configuration for recovery.
+    * Invalidate older queued snapshots before reading; a failed load must not
+    * allow the in-memory defaults to replace the source during this session.
+    */
+   public synchronized void loadAndProtectOnFailure(String configName, IoAction loading) throws IOException {
+      Objects.requireNonNull(configName, "configName");
+      Objects.requireNonNull(loading, "loading");
+      this.generation++;
+      this.asyncPending = false;
+      try {
+         loading.run();
+      } catch (IOException | RuntimeException failure) {
+         this.protectedConfigs.put(configName, SaveProtection.LOAD_FAILED);
+         throw failure;
+      }
+   }
+
+   /**
+    * Protects a configuration after a successful but partial load. Callers that
+    * need to make this atomic with loading should invoke it from the load gate action.
+    */
+   public synchronized void protectConfig(String configName) {
+      Objects.requireNonNull(configName, "configName");
+      this.protectedConfigs.put(configName, SaveProtection.PARTIAL_LOAD);
    }
 
    public synchronized boolean isSaveSuspended(String configName) {
-      return this.protectedRestoredConfigs.contains(configName);
+      return this.protectedConfigs.containsKey(configName);
+   }
+
+   /** Null means no session protection was established for this identity. */
+   public synchronized SaveProtection getSaveProtection(String configName) {
+      return this.protectedConfigs.get(configName);
    }
 
    @FunctionalInterface

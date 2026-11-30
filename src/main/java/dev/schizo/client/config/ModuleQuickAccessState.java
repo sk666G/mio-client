@@ -19,8 +19,20 @@ public final class ModuleQuickAccessState {
    public static final int MAX_FAVORITES = 128;
    public static final int MAX_RECENT = 20;
 
-   private final LinkedHashSet<String> favorites = new LinkedHashSet<>();
-   private final ArrayDeque<String> recentlyUsed = new ArrayDeque<>();
+   private LinkedHashSet<String> favorites = new LinkedHashSet<>();
+   private ArrayDeque<String> recentlyUsed = new ArrayDeque<>();
+
+   /** One detached snapshot of both collections under the same state lock. */
+   public synchronized Snapshot snapshot() {
+      return new Snapshot(List.copyOf(this.favorites), List.copyOf(this.recentlyUsed));
+   }
+
+   public record Snapshot(List<String> favorites, List<String> recentlyUsed) {
+      public Snapshot {
+         favorites = List.copyOf(favorites);
+         recentlyUsed = List.copyOf(recentlyUsed);
+      }
+   }
 
    public synchronized boolean isFavorite(String moduleName) {
       return moduleName != null && this.favorites.contains(moduleName);
@@ -84,28 +96,32 @@ public final class ModuleQuickAccessState {
    }
 
    public synchronized void replace(Collection<String> favorites, Collection<String> recent) {
-      this.clear();
+      // Prepare both collections before changing either live collection.
+      LinkedHashSet<String> nextFavorites = new LinkedHashSet<>();
+      ArrayDeque<String> nextRecent = new ArrayDeque<>();
       if (favorites != null) {
          for (String name : favorites) {
-            if (this.favorites.size() >= MAX_FAVORITES) {
+            if (nextFavorites.size() >= MAX_FAVORITES) {
                break;
             }
             if (isValidName(name)) {
-               this.favorites.add(name);
+               nextFavorites.add(name);
             }
          }
       }
       if (recent != null) {
          for (String name : recent) {
-            if (this.recentlyUsed.size() >= MAX_RECENT) {
+            if (nextRecent.size() >= MAX_RECENT) {
                break;
             }
             if (isValidName(name)) {
-               this.recentlyUsed.remove(name);
-               this.recentlyUsed.addLast(name);
+               nextRecent.remove(name);
+               nextRecent.addLast(name);
             }
          }
       }
+      this.favorites = nextFavorites;
+      this.recentlyUsed = nextRecent;
    }
 
    public synchronized void clearFavorites() {

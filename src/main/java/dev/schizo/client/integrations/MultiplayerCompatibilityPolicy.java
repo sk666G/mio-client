@@ -15,6 +15,7 @@ import dev.schizo.client.settings.JsonConfigurable;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -117,6 +118,51 @@ public final class MultiplayerCompatibilityPolicy implements JsonConfigurable {
       this.getAllowedModules().forEach(allowed::add);
       root.add("allowedModules", allowed);
       return root;
+   }
+
+   @Override
+   public void validateForLoad(JsonElement json) {
+      if (json == null || !json.isJsonObject()) {
+         throw new IllegalArgumentException("Multiplayer compatibility configuration must be a JSON object");
+      }
+
+      JsonObject root = json.getAsJsonObject();
+      JsonElement version = root.get("version");
+      if (version == null || !version.isJsonPrimitive() || !version.getAsJsonPrimitive().isNumber()
+         || version.getAsBigDecimal().compareTo(BigDecimal.valueOf(CURRENT_SCHEMA_VERSION)) != 0) {
+         throw new IllegalArgumentException("Unsupported multiplayer compatibility configuration version");
+      }
+
+      JsonElement modeElement = root.get("mode");
+      if (modeElement == null || !modeElement.isJsonPrimitive()
+         || !modeElement.getAsJsonPrimitive().isString()) {
+         throw new IllegalArgumentException("Multiplayer compatibility mode must be a string");
+      }
+      try {
+         Mode.valueOf(modeElement.getAsString().toUpperCase(Locale.ROOT));
+      } catch (IllegalArgumentException invalidMode) {
+         throw new IllegalArgumentException("Unsupported multiplayer compatibility mode", invalidMode);
+      }
+
+      JsonElement allowedElement = root.get("allowedModules");
+      if (allowedElement == null || !allowedElement.isJsonArray()) {
+         throw new IllegalArgumentException("Allowed modules must be an array");
+      }
+      JsonArray values = allowedElement.getAsJsonArray();
+      if (values.size() > MAX_ALLOWED_MODULES) {
+         throw new IllegalArgumentException("Compatibility exception limit exceeded");
+      }
+      for (int index = 0; index < values.size(); index++) {
+         JsonElement value = values.get(index);
+         if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+            throw new IllegalArgumentException("Allowed module at index " + index + " must be a string");
+         }
+         try {
+            validateModuleClass(value.getAsString());
+         } catch (IllegalArgumentException invalidClassName) {
+            throw new IllegalArgumentException("Invalid allowed module at index " + index, invalidClassName);
+         }
+      }
    }
 
    @Override

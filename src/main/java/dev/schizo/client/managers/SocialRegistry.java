@@ -106,6 +106,33 @@ public final class SocialRegistry extends Registry<SocialEntry> implements Clien
    }
 
    @Override
+   public void validateForLoad(JsonElement json) {
+      if (!(json instanceof JsonObject root)
+         || !(root.get("socials") instanceof JsonArray socials)) {
+         throw new IllegalArgumentException("Social configuration must contain a socials array");
+      }
+
+      for (int index = 0; index < socials.size(); index++) {
+         JsonElement entryElement = socials.get(index);
+         if (!(entryElement instanceof JsonObject entryObject)
+            || !entryObject.has("name")
+            || !entryObject.has("role")) {
+            throw new IllegalArgumentException("Social entry at index " + index + " is incomplete");
+         }
+         try {
+            String name = entryObject.get("name").getAsString();
+            SocialRole role = parseRole(entryObject.get("role"));
+            if (name == null || name.isBlank() || role == null) {
+               throw new IllegalArgumentException("Social entry requires a nonblank name and supported role");
+            }
+            new SocialEntry(name, role);
+         } catch (RuntimeException invalidEntry) {
+            throw new IllegalArgumentException("Invalid social entry at index " + index, invalidEntry);
+         }
+      }
+   }
+
+   @Override
    public void fromJson(JsonElement json) {
       if (!(json instanceof JsonObject root)
          || !(root.get("socials") instanceof JsonArray socials)) {

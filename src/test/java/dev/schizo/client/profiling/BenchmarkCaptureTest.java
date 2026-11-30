@@ -80,9 +80,14 @@ class BenchmarkCaptureTest {
       assertFalse(capture.hasSamples());
       capture.onFrame(30, 10);
       assertTrue(capture.hasSamples());
-      assertNotNull(capture.finish());
+      BenchmarkSession completed = capture.finish();
+      assertNotNull(completed);
       assertTrue(capture.hasSamples());
-      capture.start(100);
+      assertFalse(capture.tryStart(100));
+      assertTrue(capture.hasSamples());
+      assertTrue(capture.markSaved(completed));
+      assertFalse(capture.hasCapture());
+      assertTrue(capture.tryStart(100));
       assertFalse(capture.hasSamples());
       assertNull(capture.finish());
       assertFalse(capture.hasSamples());
@@ -92,7 +97,13 @@ class BenchmarkCaptureTest {
       var capture = new BenchmarkCapture();
       capture.start(0L);
       var obsolete = capture.captureEpoch();
-      capture.finish();
+      // Complete a real capture before exercising explicit retirement.
+      capture.onFrame(10L, 10L, obsolete);
+      capture.onFrame(20L, 10L, obsolete);
+      BenchmarkSession previous = capture.finish();
+      assertNotNull(previous);
+      assertFalse(capture.tryStart(100L));
+      assertTrue(capture.discardCompleted(previous));
       capture.start(100L);
       var current = capture.captureEpoch();
       var foreign = new BenchmarkCapture();
@@ -116,6 +127,21 @@ class BenchmarkCaptureTest {
       capture.onFrame(100L + BenchmarkCapture.DURATION_NANOS, 10L, obsolete);
       assertTrue(capture.isActive());
       assertEquals(0, capture.frameCount());
+   }
+
+   @Test void sparseTimelineKeepsUnmeasuredSecondsAsGaps() {
+      var capture = new BenchmarkCapture();
+      capture.start(0L);
+      capture.onFrame(10_000_000L, 10_000_000L);
+      capture.onFrame(20_000_000L, 10_000_000L);
+      capture.onFrame(2_010_000_000L, 10_000_000L);
+
+      var session = capture.finish();
+      assertEquals(2, session.frames());
+      assertEquals(3, session.timeline().size());
+      assertEquals(10.0, session.timeline().get(0), 0.000001);
+      assertNull(session.timeline().get(1));
+      assertEquals(10.0, session.timeline().get(2), 0.000001);
    }
 
    @Test void expiredEmptyCaptureHasNoSaveableSamples() {

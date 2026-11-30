@@ -18,6 +18,7 @@ public final class BenchmarkCenterScreen extends StudioScreen {
    private final BenchmarkCapture capture = BenchmarkCapture.GLOBAL;
    private final BenchmarkStore store = new BenchmarkStore(ConfigurationManager.ROOT_DIRECTORY);
    private BenchmarkSession a, b;
+   private boolean aUnreadable, bUnreadable;
    private JvmMemorySnapshot memory;
    private long refreshed;
    private String notice = "";
@@ -47,20 +48,30 @@ public final class BenchmarkCenterScreen extends StudioScreen {
       int w = Math.max(1, (panelWidth - 8) / 3);
       start = button("Capture 30s", left, buttonsY, w, () -> {
          if (minecraft.player == null) { notice = "Join a world to record gameplay."; return; }
-         capture.start(System.nanoTime());
+         if (!capture.tryStart(System.nanoTime())) {
+            notice = "Save or explicitly discard the previous capture before starting another.";
+            refreshControls();
+            return;
+         }
          minecraft.setScreen(null);
       }).help("Record frame intervals during gameplay, then reopen this workspace.");
       stop = button("Finish", left + w + 4, buttonsY, w, () -> {
-         BenchmarkSession session = capture.finish();
-         notice = session == null ? "No complete frame intervals recorded." : "Capture ready: " + session.frames() + " frames. Save A or B.";
+         if (capture.hasCompletedSession()) {
+            BenchmarkSession pending = capture.finish();
+            capture.discardCompleted(pending);
+            notice = "Unsaved capture discarded.";
+         } else {
+            BenchmarkSession session = capture.finish();
+            notice = session == null ? "No complete frame intervals recorded." : "Capture ready: " + session.frames() + " frames. Save A or B.";
+         }
          refreshControls();
-      }).help("Finish the current capture without overwriting a saved slot.");
+      }).help("Finish an active capture, or explicitly discard an unsaved completed capture.");
       button("Back", left + (w + 4) * 2, buttonsY, w, this::onClose);
       saveA = button("Save A", left, buttonsY + 22, w, () -> save(BenchmarkStore.Slot.A));
       saveB = button("Save B", left + w + 4, buttonsY + 22, w, () -> save(BenchmarkStore.Slot.B));
       button("Copy report", left + (w + 4) * 2, buttonsY + 22, w, () -> {
-         minecraft.keyboardHandler.setClipboard("Schizo frame benchmarks (local)\n" + detail("A", a)
-            + "\n" + detail("B", b) + "\n" + memoryLine() + "\n");
+         minecraft.keyboardHandler.setClipboard("Schizo frame benchmarks (local)\n" + detailA
+            + "\n" + detailB + "\n" + memoryLine() + "\n");
          notice = "Local report copied.";
       });
       loadSlots();
@@ -73,10 +84,23 @@ public final class BenchmarkCenterScreen extends StudioScreen {
    }
 
    private void loadSlots() {
-      try { a = store.load(BenchmarkStore.Slot.A); }
-      catch (IOException failure) { notice = "Slot A could not be read; file preserved."; }
-      try { b = store.load(BenchmarkStore.Slot.B); }
-      catch (IOException failure) { notice = "Slot B could not be read; file preserved."; }
+      a = b = null;
+      aUnreadable = bUnreadable = false;
+      StringBuilder failures = new StringBuilder();
+      try {
+         a = store.load(BenchmarkStore.Slot.A);
+      } catch (IOException failure) {
+         aUnreadable = true;
+         failures.append("Slot A unreadable; original preserved.");
+      }
+      try {
+         b = store.load(BenchmarkStore.Slot.B);
+      } catch (IOException failure) {
+         bUnreadable = true;
+         if (failures.length() > 0) failures.append(' ');
+         failures.append("Slot B unreadable; original preserved.");
+      }
+      notice = failures.toString();
       refreshComparison();
    }
 
@@ -86,8 +110,16 @@ public final class BenchmarkCenterScreen extends StudioScreen {
       if (session == null) { notice = "No completed capture."; return; }
       try {
          store.save(slot, session);
-         if (slot == BenchmarkStore.Slot.A) a = session; else b = session;
+         if (slot == BenchmarkStore.Slot.A) {
+            a = session;
+            aUnreadable = false;
+         } else {
+            b = session;
+            bUnreadable = false;
+         }
+         capture.markSaved(session);
          refreshComparison();
+         refreshControls();
          notice = "Saved slot " + slot + " (previous file backed up).";
       } catch (IOException failure) {
          notice = "Could not save slot " + slot + "; check local storage.";
@@ -99,11 +131,12 @@ public final class BenchmarkCenterScreen extends StudioScreen {
       boolean active = capture.isActive();
       boolean hasSamples = capture.hasSamples();
       captureText = active ? "Recording gameplay | " + capture.frameCount() + " frames"
-         : hasSamples ? "Capture ready to finish or save"
+         : hasSamples ? (capture.hasCompletedSession() ? "Capture ready to save or discard" : "Capture ready to finish or save")
          : capture.hasCapture() ? "No complete frame intervals recorded."
          : "Record in-world, then reopen Benchmarks to save.";
-      start.active = !active && minecraft.player != null;
-      stop.active = capture.hasCapture();
+      start.active = !capture.hasCapture() && minecraft.player != null;
+      stop.active = capture.hasUnfinishedCapture() || capture.hasCompletedSession();
+      stop.setMessage(Component.literal(capture.hasCompletedSession() ? "Discard" : "Finish"));
       saveA.active = !active && hasSamples;
       saveB.active = saveA.active;
    }
@@ -135,11 +168,12 @@ public final class BenchmarkCenterScreen extends StudioScreen {
    }
 
    private void refreshComparison() {
-      detailA=detail("A",a);detailB=detail("B",b);
-      graphMax=50;
-      if(a!=null) for(double sample:a.timeline()) graphMax=Math.max(graphMax,sample);
-      if(b!=null) for(double sample:b.timeline()) graphMax=Math.max(graphMax,sample);
-      graphLabel=String.format(Locale.ROOT,"30s timeline | mean ms / second | scale %.0f ms",graphMax);
+      detailA = aUnreadable ? "A | Unreadable (original file preserved)" : detail("A", a);
+      detailB = bUnreadable ? "B | Unreadable (original file preserved)" : detail("B", b);
+      graphMax = 50;
+      if (a != null) for (Double sample : a.timeline()) if (sample != null) graphMax = Math.max(graphMax, sample);
+      if (b != null) for (Double sample : b.timeline()) if (sample != null) graphMax = Math.max(graphMax, sample);
+      graphLabel = String.format(Locale.ROOT, "30s timeline | mean ms / second | scale %.0f ms", graphMax);
    }
 
    private void line(GuiGraphics graphics, String value, int y, int color) {
@@ -178,8 +212,9 @@ public final class BenchmarkCenterScreen extends StudioScreen {
       if (session == null) return;
       int plotHeight = Math.max(1, graphHeight - 14);
       for (int i = 0; i < session.timeline().size(); i++) {
-         double value = session.timeline().get(i);
-         if (value <= 0) continue;
+         Double sample = session.timeline().get(i);
+         if (sample == null || sample <= 0) continue;
+         double value = sample;
          int left = x + (2 * i + series) * w / 60;
          int right = x + (2 * i + series + 1) * w / 60;
          if (right <= left) continue;

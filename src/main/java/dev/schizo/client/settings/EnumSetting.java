@@ -12,6 +12,7 @@ package dev.schizo.client.settings;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 import dev.schizo.client.config.EnumJsonConverter;
+import dev.schizo.client.utils.ExperimentalFeatures;
 import java.util.function.Predicate;
 
 public final class EnumSetting<E extends Enum<E> & NamedEntry> extends Setting<E> implements CyclingTextSetting {
@@ -36,6 +37,22 @@ public final class EnumSetting<E extends Enum<E> & NamedEntry> extends Setting<E
    @Override
    public boolean matchesText(String text) {
       return this.toJson().getAsString().equalsIgnoreCase(text);
+   }
+
+   @Override
+   public void validateForLoad(JsonElement json) {
+      if (json == null || !json.isJsonPrimitive() || !json.getAsJsonPrimitive().isString()) {
+         throw new IllegalArgumentException("Enum setting must be a string");
+      }
+      String requested = json.getAsString();
+      for (E candidate : this.getValue().getDeclaringClass().getEnumConstants()) {
+         if (candidate instanceof NamedEntry namedCandidate
+            && !ExperimentalFeatures.isEnumConstantHidden(candidate)
+            && requested.equalsIgnoreCase(namedCandidate.getName())) {
+            return;
+         }
+      }
+      throw new IllegalArgumentException("Unsupported enum value for " + this.getConfigName());
    }
 
    @Override

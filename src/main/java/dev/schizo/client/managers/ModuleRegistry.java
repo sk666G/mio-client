@@ -29,6 +29,7 @@ import dev.schizo.client.modules.client.BaritoneModule;
 import dev.schizo.client.modules.movement.ObstaclePasserModule;
 import dev.schizo.client.settings.JsonConfigurable;
 import dev.schizo.client.settings.NamedEntry;
+import dev.schizo.client.settings.Setting;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -269,6 +270,48 @@ public final class ModuleRegistry extends Registry<Module> implements ClientAcce
 
    public ModuleConfigLoadReport.Snapshot getLastConfigLoadReport() {
       return this.lastConfigLoadReport.snapshot();
+   }
+
+   @Override
+   public void validateForLoad(JsonElement config) {
+      if (!(config instanceof JsonObject configObject)) {
+         throw new IllegalArgumentException("Module configuration must be a JSON object");
+      }
+      validateConfigEntries(configObject, this.getRegistry());
+   }
+
+   static void validateConfigEntries(JsonObject configObject, Iterable<Module> modules) {
+      ModuleConfigSchema.validate(configObject);
+      for (Module module : modules) {
+         if (module instanceof HudWidgetModule) {
+            continue;
+         }
+         JsonElement moduleConfig = dev.schizo.client.config.LegacyBranding.findModuleConfig(
+            configObject, module.getConfigName()
+         );
+         if (moduleConfig == null) {
+            continue;
+         }
+         validateModuleConfigEntry(module, moduleConfig);
+      }
+   }
+
+   static void validateModuleConfigEntry(Module module, JsonElement moduleConfig) {
+      if (!(moduleConfig instanceof JsonObject moduleObject)) {
+         throw new IllegalArgumentException("Configuration for module " + module.getName() + " must be an object");
+      }
+      JsonElement settings = moduleObject.get("settings");
+      if (settings == null) {
+         return;
+      }
+      if (!(settings instanceof JsonObject settingsObject)) {
+         throw new IllegalArgumentException("Settings for module " + module.getName() + " must be an object");
+      }
+      for (Setting<?> setting : module.getSettings()) {
+         if (!setting.isExcludedFromConfig() && settingsObject.has(setting.getConfigName())) {
+            setting.validateForLoad(settingsObject.get(setting.getConfigName()));
+         }
+      }
    }
 
    @Override

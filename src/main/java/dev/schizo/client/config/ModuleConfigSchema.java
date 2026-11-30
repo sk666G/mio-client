@@ -10,6 +10,7 @@
 package dev.schizo.client.config;
 
 import com.google.gson.JsonElement;
+import java.math.BigDecimal;
 import com.google.gson.JsonObject;
 
 /** Version gate for modules.json while preserving legacy unversioned configurations. */
@@ -31,11 +32,13 @@ public final class ModuleConfigSchema {
          || !versionElement.getAsJsonPrimitive().isNumber()) {
          throw new IllegalArgumentException("Module configuration version must be numeric");
       }
-      double rawVersion = versionElement.getAsDouble();
-      if (!Double.isFinite(rawVersion) || rawVersion != Math.rint(rawVersion)) {
-         throw new IllegalArgumentException("Module configuration version must be an integer");
+      int version;
+      try {
+         BigDecimal rawVersion = versionElement.getAsBigDecimal();
+         version = rawVersion.intValueExact();
+      } catch (ArithmeticException | NumberFormatException invalidVersion) {
+         throw new IllegalArgumentException("Module configuration version must be an integer", invalidVersion);
       }
-      int version = versionElement.getAsInt();
       if (version < 1 || version > CURRENT_VERSION) {
          throw new IllegalArgumentException("Unsupported module configuration version: " + version);
       }

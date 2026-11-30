@@ -37,10 +37,10 @@ import java.util.UUID;
 public final class ConfigurationBackupManager {
    public static final int MAX_BACKUPS_PER_CONFIG = 5;
    public static final long MAX_CONFIG_BYTES = 8L * 1024L * 1024L;
+   private static final long MAX_FILENAME_TIMESTAMP = 9_999_999_999_999L;
 
    private final Path root;
    private final Path backupDirectory;
-   private long lastTimestampMillis;
 
    public ConfigurationBackupManager(Path root) {
       this.root = root.toAbsolutePath().normalize();
@@ -180,6 +180,10 @@ public final class ConfigurationBackupManager {
 
    public synchronized List<BackupRecord> listBackups(String configName) throws IOException {
       this.resolveConfig(configName);
+      if (Files.notExists(this.root, LinkOption.NOFOLLOW_LINKS)) {
+         return List.of();
+      }
+      this.requireRootDirectory();
       Path configBackupDirectory = this.backupDirectoryFor(configName);
       if (!Files.exists(configBackupDirectory, LinkOption.NOFOLLOW_LINKS)) {
          return List.of();
@@ -434,11 +438,13 @@ public final class ConfigurationBackupManager {
       for (BackupRecord backup : this.listBackups(configName)) {
          newestExisting = Math.max(newestExisting, backup.createdAtMillis());
       }
-      this.lastTimestampMillis = Math.max(
-         System.currentTimeMillis(),
-         Math.max(this.lastTimestampMillis + 1L, newestExisting + 1L)
-      );
-      return this.lastTimestampMillis;
+      // Retention and ordering are per configuration. A future-dated backup for
+      // one config must not exhaust the filename range for unrelated configs.
+      long candidate = Math.max(System.currentTimeMillis(), newestExisting + 1L);
+      if (candidate > MAX_FILENAME_TIMESTAMP) {
+         throw new IOException("Backup timestamp exceeds the supported filename range");
+      }
+      return candidate;
    }
 
    private void pruneBackups(String configName) throws IOException {

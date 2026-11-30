@@ -153,6 +153,20 @@ public final class MacroRegistry extends Registry<Macro> implements ClientAccess
    }
 
    @Override
+   public void validateForLoad(JsonElement json) {
+      if (!(json instanceof JsonObject rootObject)
+         || !(rootObject.get("macros") instanceof JsonArray macroArray)) {
+         throw new IllegalArgumentException("Macro configuration must contain a macros array");
+      }
+
+      for (int index = 0; index < macroArray.size(); index++) {
+         if (parseMacro(macroArray.get(index)) == null) {
+            throw new IllegalArgumentException("Invalid macro entry at index " + index);
+         }
+      }
+   }
+
+   @Override
    public void fromJson(JsonElement json) {
       if (!(json instanceof JsonObject rootObject)
          || !(rootObject.get("macros") instanceof JsonArray macroArray)) {

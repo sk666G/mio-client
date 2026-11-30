@@ -63,4 +63,23 @@ class GlintRegistryTest {
          java.util.Set.copyOf(registry.getItems(GlintRegistry.GlintMode.ALWAYS).getValue())
       );
    }
+   @Test
+   void diskValidationRejectsMalformedEntriesWithoutReplacingExistingLists() {
+      GlintRegistry registry = new GlintRegistry();
+      registry.getItems(GlintRegistry.GlintMode.NEVER).getValue().add(Items.DIAMOND);
+      registry.getItems(GlintRegistry.GlintMode.ALWAYS).getValue().add(Items.NETHER_STAR);
+
+      JsonObject malformed = new JsonObject();
+      JsonArray never = new JsonArray();
+      never.add("not a valid identifier");
+      malformed.add("never", never);
+      malformed.add("always", new JsonArray());
+
+      assertThrows(IllegalArgumentException.class, () -> registry.validateForLoad(malformed));
+      assertEquals(java.util.Set.of(Items.DIAMOND),
+         java.util.Set.copyOf(registry.getItems(GlintRegistry.GlintMode.NEVER).getValue()));
+      assertEquals(java.util.Set.of(Items.NETHER_STAR),
+         java.util.Set.copyOf(registry.getItems(GlintRegistry.GlintMode.ALWAYS).getValue()));
+   }
+
 }

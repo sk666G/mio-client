@@ -64,4 +64,18 @@ class AliasRegistryTest {
       assertEquals(1, savedPlayers.size());
    }
 
+   @Test
+   void diskValidationRejectsMalformedNestedAliasesWithoutReplacingExistingState() {
+      AliasRegistry registry = new AliasRegistry();
+      registry.setPlayerAlias("Player", "Keep");
+
+      JsonObject malformed = new JsonObject();
+      JsonObject players = new JsonObject();
+      players.add("Player", new JsonObject());
+      malformed.add("players", players);
+
+      assertThrows(IllegalArgumentException.class, () -> registry.validateForLoad(malformed));
+      assertEquals("Keep", registry.getPlayerAlias("Player"));
+   }
+
 }

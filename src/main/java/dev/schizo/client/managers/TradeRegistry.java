@@ -37,6 +37,25 @@ public final class TradeRegistry extends Registry<TradeDefinition> implements Cl
    }
 
    @Override
+   public void validateForLoad(JsonElement json) {
+      if (!(json instanceof JsonObject root)
+         || !(root.get("trades") instanceof JsonArray trades)) {
+         throw new IllegalArgumentException("Trade configuration must contain a trades array");
+      }
+
+      for (int index = 0; index < trades.size(); index++) {
+         try {
+            TradeDefinition trade = ClientAccess.gson.fromJson(trades.get(index), TradeDefinition.class);
+            if (!isValidTrade(trade)) {
+               throw new IllegalArgumentException("Trade is incomplete or unsupported");
+            }
+         } catch (RuntimeException invalidTrade) {
+            throw new IllegalArgumentException("Invalid trade entry at index " + index, invalidTrade);
+         }
+      }
+   }
+
+   @Override
    public void fromJson(JsonElement json) {
       if (!(json instanceof JsonObject root)
          || !(root.get("trades") instanceof JsonArray trades)) {

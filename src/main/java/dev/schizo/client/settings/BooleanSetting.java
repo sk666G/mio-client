@@ -24,6 +24,13 @@ public final class BooleanSetting extends Setting<Boolean> {
    }
 
    @Override
+   public void validateForLoad(JsonElement json) {
+      if (json == null || !json.isJsonPrimitive() || !json.getAsJsonPrimitive().isBoolean()) {
+         throw new IllegalArgumentException("Boolean setting must be a JSON boolean");
+      }
+   }
+
+   @Override
    public void fromJson(JsonElement json) {
       this.setValue(json.getAsBoolean());
    }

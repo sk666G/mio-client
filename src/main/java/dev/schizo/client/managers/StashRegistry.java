@@ -54,6 +54,31 @@ public final class StashRegistry extends Registry<StashEntry> implements ClientA
    }
 
    @Override
+   public void validateForLoad(JsonElement element) {
+      if (!(element instanceof JsonObject object)) {
+         throw new IllegalArgumentException("Stash configuration must be an object");
+      }
+      // An empty object is the established representation when stash logging is disabled.
+      if (object.size() == 0) {
+         return;
+      }
+      if (!(object.get("stashes") instanceof JsonArray stashes)) {
+         throw new IllegalArgumentException("Stash configuration must contain a stashes array");
+      }
+
+      for (int index = 0; index < stashes.size(); index++) {
+         try {
+            StashEntry stash = ClientAccess.gson.fromJson(stashes.get(index), StashEntry.class);
+            if (stash == null || !stash.isPersistable()) {
+               throw new IllegalArgumentException("Stash entry is not persistable");
+            }
+         } catch (RuntimeException invalidEntry) {
+            throw new IllegalArgumentException("Invalid stash entry at index " + index, invalidEntry);
+         }
+      }
+   }
+
+   @Override
    public void fromJson(JsonElement element) {
       if (!(element instanceof JsonObject object)) {
          throw new IllegalArgumentException("Stash configuration must be an object");

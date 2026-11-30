@@ -12,6 +12,7 @@ package dev.schizo.client.commands;
 import dev.schizo.client.ClientContext;
 import dev.schizo.client.config.ConfigurationBackupManager;
 import dev.schizo.client.config.ModuleConfigLoadReport;
+import dev.schizo.client.config.ConfigurationSaveGate.SaveProtection;
 import dev.schizo.client.managers.ConfigurationManager;
 import dev.schizo.client.utils.chat.ChatUtils;
 
@@ -75,6 +76,9 @@ public final class ConfigBackupCommand extends Command {
       ModuleConfigLoadReport.Snapshot moduleLoadReport = ClientContext.moduleRegistry == null
          ? new ModuleConfigLoadReport().snapshot()
          : ClientContext.moduleRegistry.getLastConfigLoadReport();
+      ModuleConfigLoadReport.Snapshot hudLoadReport = ClientContext.hudModuleRegistry == null
+         ? new ModuleConfigLoadReport().snapshot()
+         : ClientContext.hudModuleRegistry.getLastConfigLoadReport();
       int valid = 0;
       int issues = 0;
 
@@ -89,10 +93,13 @@ public final class ConfigBackupCommand extends Command {
             backupSummary = "backup directory unavailable";
          }
 
-         boolean partialModuleLoad = configName.equals("modules.json")
-            && diagnostic.status() == ConfigurationBackupManager.ConfigStatus.VALID
-            && moduleLoadReport.totalIssueCount() > 0;
-         if (diagnostic.status() == ConfigurationBackupManager.ConfigStatus.VALID && !partialModuleLoad) {
+         SaveProtection protection = this.configuration().getSaveProtection(configName);
+         ModuleConfigLoadReport.Snapshot loadReport = configName.equals("modules.json") ? moduleLoadReport
+            : configName.equals("hud.json") ? hudLoadReport : null;
+         boolean partialModuleLoad = loadReport != null && loadReport.totalIssueCount() > 0
+            && (protection == SaveProtection.PARTIAL_LOAD || protection == null);
+         boolean validJson = diagnostic.status() == ConfigurationBackupManager.ConfigStatus.VALID;
+         if (validJson && !partialModuleLoad && protection == null) {
             valid++;
          } else {
             issues++;
@@ -100,35 +107,36 @@ public final class ConfigBackupCommand extends Command {
 
          output.append("\n")
             .append(configName).append(": ")
-            .append(partialModuleLoad ? "PARTIAL_LOAD" : diagnostic.status())
+            .append(validJson ? "VALID_JSON" : diagnostic.status())
             .append(" · ").append(backupSummary);
-         if (partialModuleLoad) {
-            output.append(" · ")
-               .append(moduleLoadReport.totalIssueCount())
-               .append(" value(s) failed to apply during the last load");
-         } else if (diagnostic.status() != ConfigurationBackupManager.ConfigStatus.VALID) {
+         if (protection != null) {
+            output.append(" · ").append(protection)
+               .append(" · saves suspended until restart");
+         }
+         if (!validJson) {
             output.append(" · ").append(diagnostic.detail());
          }
-
          if (partialModuleLoad) {
-            int displayed = Math.min(moduleLoadReport.issues().size(), MAX_DISPLAYED_MODULE_ISSUES);
+            output.append(" · ")
+               .append(loadReport.totalIssueCount())
+               .append(" value(s) failed to apply during the last load");
+            int displayed = Math.min(loadReport.issues().size(), MAX_DISPLAYED_MODULE_ISSUES);
             for (int index = 0; index < displayed; index++) {
-               ModuleConfigLoadReport.Issue issue = moduleLoadReport.issues().get(index);
+               ModuleConfigLoadReport.Issue issue = loadReport.issues().get(index);
                output.append("\n  ")
                   .append(issue.moduleName()).append(" / ")
                   .append(issue.settingName()).append(" (")
                   .append(issue.failureType()).append(")");
             }
-            if (moduleLoadReport.omittedIssueCount() > 0) {
-               output.append("\n  … and ")
-                  .append(moduleLoadReport.omittedIssueCount())
+            if (loadReport.omittedIssueCount() > 0) {
+               output.append("\n  … and ").append(loadReport.omittedIssueCount())
                   .append(" additional issue(s)");
             }
          }
       }
 
       output.append("\nSummary: ")
-         .append(valid).append(" valid, ")
+         .append(valid).append(" with valid JSON and no reported load issues, ")
          .append(issues).append(" requiring attention.");
       this.print(output.toString());
       return issues == 0 ? 1 : 0;

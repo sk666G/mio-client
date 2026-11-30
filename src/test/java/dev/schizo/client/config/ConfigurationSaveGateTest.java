@@ -34,6 +34,41 @@ class ConfigurationSaveGateTest {
    }
 
    @Test
+   void abandonedReservationCannotWriteOrReviveOlderWork() {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      long older = gate.reserveAsyncSave();
+      long abandoned = gate.reserveAsyncSave();
+      AtomicInteger writes = new AtomicInteger();
+
+      assertTrue(gate.abandonAsyncSave(abandoned));
+      assertFalse(gate.abandonAsyncSave(abandoned));
+      gate.runIfCurrent(older, writes::incrementAndGet);
+      gate.runIfCurrent(abandoned, writes::incrementAndGet);
+      assertEquals(0, writes.get());
+      gate.runIfCurrent(gate.reserveAsyncSave(), writes::incrementAndGet);
+      assertEquals(1, writes.get());
+   }
+
+   @Test
+   void lateAbandonmentCannotCancelNewerReservationOrReopenShutdown() {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      long older = gate.reserveAsyncSave();
+      long newer = gate.reserveAsyncSave();
+      AtomicInteger writes = new AtomicInteger();
+
+      assertFalse(gate.abandonAsyncSave(older));
+      gate.runIfCurrent(newer, writes::incrementAndGet);
+      assertEquals(1, writes.get());
+      assertFalse(gate.abandonAsyncSave(newer));
+      long closing = gate.reserveAsyncSave();
+      gate.closeAsyncSaves();
+      assertFalse(gate.abandonAsyncSave(closing));
+      assertEquals(ConfigurationSaveGate.NO_ASYNC_SAVE, gate.reserveAsyncSave());
+      gate.runIfCurrent(closing, writes::incrementAndGet);
+      assertEquals(1, writes.get());
+   }
+
+   @Test
    void failedAsyncWriteConsumesReservationButAllowsNewWork() {
       ConfigurationSaveGate gate = new ConfigurationSaveGate();
       long reserved = gate.reserveAsyncSave();
@@ -148,6 +183,64 @@ class ConfigurationSaveGateTest {
    }
 
    @Test
+   void failedLoadProtectsOnlyAffectedConfigFromQueuedAndFutureSaves() throws IOException {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      long queued = gate.reserveAsyncSave();
+      IOException cause = new IOException("read failed");
+      assertSame(cause, assertThrows(IOException.class,
+         () -> gate.loadAndProtectOnFailure("preferences.json", () -> { throw cause; })));
+      assertTrue(gate.isSaveSuspended("preferences.json"));
+      assertFalse(gate.isSaveSuspended("settings.json"));
+      AtomicInteger writes = new AtomicInteger();
+      gate.runIfCurrent(queued, () -> writes.addAndGet(100));
+      gate.runIfCurrent(gate.reserveAsyncSave(), () -> {
+         if (!gate.isSaveSuspended("preferences.json")) writes.addAndGet(10);
+         if (!gate.isSaveSuspended("settings.json")) writes.incrementAndGet();
+      });
+      gate.invalidatePendingAndRun(() -> {
+         if (!gate.isSaveSuspended("preferences.json")) writes.addAndGet(10);
+         if (!gate.isSaveSuspended("settings.json")) writes.incrementAndGet();
+      });
+      assertEquals(2, writes.get());
+   }
+
+   @Test
+   void loadRejectionProtectsSourceAndSuccessfulLoadDoesNotFreezeOtherConfig() throws IOException {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      IllegalArgumentException cause = new IllegalArgumentException("invalid JSON state");
+      assertSame(cause, assertThrows(IllegalArgumentException.class,
+         () -> gate.loadAndProtectOnFailure("bad.json", () -> { throw cause; })));
+      gate.loadAndProtectOnFailure("good.json", () -> {});
+      assertTrue(gate.isSaveSuspended("bad.json"));
+      assertFalse(gate.isSaveSuspended("good.json"));
+      gate.restoreAndProtect("restored.json", () -> {});
+      gate.loadAndProtectOnFailure("restored.json", () -> {});
+      assertTrue(gate.isSaveSuspended("restored.json"));
+   }
+
+   @Test
+   void protectionReasonsDescribeRejectionPartialLoadAndRestoration() throws IOException {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      assertNull(gate.getSaveProtection("preferences.json"));
+      assertThrows(IOException.class, () -> gate.loadAndProtectOnFailure("preferences.json", () -> {
+         throw new IOException("cannot read");
+      }));
+      gate.protectConfig("hud.json");
+      gate.restoreAndProtect("modules.json", () -> {});
+      assertEquals(ConfigurationSaveGate.SaveProtection.LOAD_FAILED, gate.getSaveProtection("preferences.json"));
+      assertEquals(ConfigurationSaveGate.SaveProtection.PARTIAL_LOAD, gate.getSaveProtection("hud.json"));
+      assertEquals(ConfigurationSaveGate.SaveProtection.RESTORED, gate.getSaveProtection("modules.json"));
+      assertNull(gate.getSaveProtection("other.json"));
+      assertThrows(IOException.class, () -> gate.restoreAndProtect("preferences.json", () -> {
+         throw new IOException("restore failed");
+      }));
+      assertEquals(ConfigurationSaveGate.SaveProtection.LOAD_FAILED, gate.getSaveProtection("preferences.json"));
+      gate.restoreAndProtect("preferences.json", () -> {});
+      assertEquals(ConfigurationSaveGate.SaveProtection.RESTORED, gate.getSaveProtection("preferences.json"));
+      assertTrue(gate.isSaveSuspended("preferences.json"));
+   }
+
+   @Test
    void rejectsMissingActions() {
       ConfigurationSaveGate gate = new ConfigurationSaveGate();
       long generation = gate.reserveAsyncSave();
@@ -155,4 +248,13 @@ class ConfigurationSaveGateTest {
       assertThrows(NullPointerException.class, () -> gate.runIfCurrent(generation, null));
       assertThrows(NullPointerException.class, () -> gate.invalidatePendingAndRun(null));
    }
+   @Test
+   void explicitProtectionSuspendsOnlyTheNamedConfiguration() {
+      ConfigurationSaveGate gate = new ConfigurationSaveGate();
+      gate.protectConfig("modules.json");
+
+      assertTrue(gate.isSaveSuspended("modules.json"));
+      assertFalse(gate.isSaveSuspended("socials.json"));
+   }
+
 }

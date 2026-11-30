@@ -184,4 +184,30 @@ class WaypointRegistryTest {
       );
       assertTrue(registry.toJson().getAsJsonObject().getAsJsonArray("waypoints").isEmpty());
    }
+   @Test
+   void diskValidationRejectsInvalidWaypointsWithoutReplacingExistingState() {
+      WaypointRegistry registry = new WaypointRegistry();
+      try {
+         Waypoint existing = new Waypoint("Keep", 1, 64, 2, "overworld", "example.org");
+         assertTrue(registry.registerWaypoint(existing));
+
+         com.google.gson.JsonObject malformed = new com.google.gson.JsonObject();
+         malformed.addProperty("name", "Broken");
+         malformed.addProperty("x", 1);
+         malformed.addProperty("y", 64);
+         malformed.addProperty("z", 2);
+         malformed.addProperty("server", "example.org");
+         com.google.gson.JsonArray waypoints = new com.google.gson.JsonArray();
+         waypoints.add(malformed);
+         com.google.gson.JsonObject root = new com.google.gson.JsonObject();
+         root.add("waypoints", waypoints);
+
+         assertThrows(IllegalArgumentException.class, () -> registry.validateForLoad(root));
+         assertSame(existing, registry.getRegistry().iterator().next());
+         assertEquals(1, registry.getRegistry().size());
+      } finally {
+         dev.schizo.client.ClientAccess.eventBus.unsubscribe(registry);
+      }
+   }
+
 }

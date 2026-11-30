@@ -14,7 +14,6 @@ import dev.schizo.client.settings.JsonConfigurable;
 import dev.schizo.client.settings.NamedEntry;
 import dev.schizo.client.settings.RegistrySetSetting;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.Set;
@@ -35,6 +34,19 @@ public class GlintRegistry implements JsonConfigurable {
       this.alwaysItems = new RegistrySetSetting<>(
          "Always", BuiltInRegistries.ITEM
       );
+   }
+
+   @Override
+   public void validateForLoad(JsonElement element) {
+      if (!(element instanceof JsonObject object)) {
+         throw new IllegalArgumentException("Glint configuration must be a JSON object");
+      }
+      if (object.has("never")) {
+         this.neverItems.validateForLoad(object.get("never"));
+      }
+      if (object.has("always")) {
+         this.alwaysItems.validateForLoad(object.get("always"));
+      }
    }
 
    @Override

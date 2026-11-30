@@ -85,6 +85,11 @@ public final class ConfigurationManager implements ClientAccess {
       return configName != null && this.getConfigurableNames().contains(configName);
    }
 
+   /** Session-specific persistence protection, not a revalidation of disk contents. */
+   public ConfigurationSaveGate.SaveProtection getSaveProtection(String configName) {
+      return this.saveGate.getSaveProtection(configName);
+   }
+
    public PresetUndoState getPresetUndoState() {
       return this.presetUndoState;
    }
@@ -113,19 +118,38 @@ public final class ConfigurationManager implements ClientAccess {
       while (configurableIterator.hasNext()) {
          JsonConfigurable configurable = (JsonConfigurable)configurableIterator.next();
 
+         String configName = configurable.getConfigName();
          try {
-            Path configPath = ConfigPathGuard.resolveForRead(ROOT_DIRECTORY, configurable.getConfigName());
-            if (Files.exists(configPath, LinkOption.NOFOLLOW_LINKS)) {
-               String configText = ConfigFileReader.readUtf8(configPath, (int)ConfigurationBackupManager.MAX_CONFIG_BYTES);
-               JsonElement configJson = JsonParser.parseString(configText);
-               JsonStateTransaction.apply(
-                  configurable::toJson,
-                  configurable::fromJson,
-                  configJson.getAsJsonObject()
-               );
-            }
+            this.saveGate.loadAndProtectOnFailure(configName, () -> {
+               Path configPath = ConfigPathGuard.resolveForRead(ROOT_DIRECTORY, configName);
+               // Only confirmed absence is a normal first-run configuration.
+               if (!Files.notExists(configPath, LinkOption.NOFOLLOW_LINKS)) {
+                  String configText = ConfigFileReader.readUtf8(configPath, (int)ConfigurationBackupManager.MAX_CONFIG_BYTES);
+                  JsonObject configJson = JsonParser.parseString(configText).getAsJsonObject();
+                  configurable.validateForLoad(configJson);
+                  JsonStateTransaction.apply(
+                     configurable::toJson,
+                     configurable::fromJson,
+                     configJson
+                  );
+                  int issueCount = 0;
+                  if (configurable instanceof ModuleRegistry moduleRegistry) {
+                     issueCount = moduleRegistry.getLastConfigLoadReport().totalIssueCount();
+                  } else if (configurable instanceof HudModuleRegistry hudModuleRegistry) {
+                     issueCount = hudModuleRegistry.getLastConfigLoadReport().totalIssueCount();
+                  }
+                  if (issueCount > 0) {
+                     this.saveGate.protectConfig(configName);
+                     ClientAccess.logger.warn(
+                        "Loaded {} with {} invalid module configuration values; preserving the source until restart",
+                        configName, issueCount
+                     );
+                  }
+               }
+            });
          } catch (Exception loadFailure) {
-            ClientAccess.logger.error("Could not load configuration {}", configurable.getConfigName(), loadFailure);
+            ClientAccess.logger.error("Could not load configuration {}; saves to this file are suspended until restart",
+               configName, loadFailure);
          }
       }
 
@@ -240,29 +264,41 @@ public final class ConfigurationManager implements ClientAccess {
          return;
       }
 
-      List<ConfigSnapshot> snapshots = new ArrayList<>();
-      Iterator<?> configurableIterator = this.configurables.iterator();
-      while (configurableIterator.hasNext()) {
-         JsonConfigurable configurable = (JsonConfigurable)configurableIterator.next();
-         if (this.saveGate.isSaveSuspended(configurable.getConfigName())) {
-            continue;
-         }
-         if (SafeModeManager.GLOBAL.isActive() && "modules.json".equals(configurable.getConfigName())) {
-            ClientAccess.logger.info("Preserving module enablement state while Safe Mode is active");
-            continue;
-         }
-         try {
-            JsonElement serialized = configurable.toJson();
-            snapshots.add(new ConfigSnapshot(configurable.getConfigName(), serialized.getAsJsonObject().deepCopy()));
-         } catch (Exception snapshotFailure) {
-            ClientAccess.logger.error("Could not snapshot configuration {}", configurable.getConfigName(), snapshotFailure);
-         }
-      }
-
+      boolean submitted = false;
       try {
-         ClientAccess.executorService.submit(() -> this.writeSnapshots(snapshots, saveVersion));
-      } catch (RejectedExecutionException shutdownRace) {
-         ClientAccess.logger.debug("Skipping asynchronous configuration save because the worker executor is shutting down");
+         List<ConfigSnapshot> snapshots = new ArrayList<>();
+         Iterator<?> configurableIterator = this.configurables.iterator();
+         while (configurableIterator.hasNext()) {
+            JsonConfigurable configurable = (JsonConfigurable)configurableIterator.next();
+            if (this.saveGate.isSaveSuspended(configurable.getConfigName())) {
+               continue;
+            }
+            if (SafeModeManager.GLOBAL.isActive() && "modules.json".equals(configurable.getConfigName())) {
+               ClientAccess.logger.info("Preserving module enablement state while Safe Mode is active");
+               continue;
+            }
+            try {
+               JsonElement serialized = configurable.toJson();
+               snapshots.add(new ConfigSnapshot(configurable.getConfigName(), serialized.getAsJsonObject().deepCopy()));
+            } catch (Exception snapshotFailure) {
+               ClientAccess.logger.error("Could not snapshot configuration {}", configurable.getConfigName(), snapshotFailure);
+            }
+         }
+
+         if (snapshots.isEmpty()) {
+            return;
+         }
+         List<ConfigSnapshot> detachedSnapshots = List.copyOf(snapshots);
+         try {
+            ClientAccess.executorService.submit(() -> this.writeSnapshots(detachedSnapshots, saveVersion));
+            submitted = true;
+         } catch (RejectedExecutionException shutdownRace) {
+            ClientAccess.logger.debug("Skipping asynchronous configuration save because the worker executor is shutting down");
+         }
+      } finally {
+         if (!submitted) {
+            this.saveGate.abandonAsyncSave(saveVersion);
+         }
       }
    }
 

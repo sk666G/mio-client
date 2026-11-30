@@ -28,7 +28,10 @@ public final class BenchmarkStore {
 
    public BenchmarkSession load(Slot slot) throws IOException {
       Path target = ConfigPathGuard.resolveForRead(root, name(slot));
-      if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) return null;
+      if (Files.notExists(target, LinkOption.NOFOLLOW_LINKS)) return null;
+      if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+         throw new IOException("Could not determine whether benchmark slot exists: " + target.getFileName());
+      }
       String json = ConfigFileReader.readUtf8(target, MAX_BYTES);
       try {
          BenchmarkSession result = GSON.fromJson(json, BenchmarkSession.class);

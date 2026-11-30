@@ -23,6 +23,7 @@ import dev.schizo.client.utils.world.WorldUtils;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -240,6 +241,58 @@ public final class ContextProfileRegistry implements ClientAccess, JsonConfigura
       }
       root.add("profiles", entries);
       return root;
+   }
+
+   @Override
+   public synchronized void validateForLoad(JsonElement json) {
+      if (json == null || !json.isJsonObject()) {
+         throw new IllegalArgumentException("Context profile configuration must be a JSON object");
+      }
+
+      JsonObject root = json.getAsJsonObject();
+      JsonElement version = root.get("version");
+      if (version == null || !version.isJsonPrimitive()
+         || !version.getAsJsonPrimitive().isNumber()
+         || version.getAsBigDecimal().compareTo(BigDecimal.valueOf(CURRENT_SCHEMA_VERSION)) != 0) {
+         throw new IllegalArgumentException("Unsupported context profile configuration version");
+      }
+
+      JsonElement profilesElement = root.get("profiles");
+      if (profilesElement == null || !profilesElement.isJsonArray()) {
+         throw new IllegalArgumentException("Context profile configuration must contain a profiles array");
+      }
+      JsonArray profiles = profilesElement.getAsJsonArray();
+      if (profiles.size() > MAX_RULES) {
+         throw new IllegalArgumentException("Context profile rule limit exceeded (" + MAX_RULES + ")");
+      }
+
+      JsonElement enabledElement = root.get("enabled");
+      if (enabledElement != null
+         && (!enabledElement.isJsonPrimitive() || !enabledElement.getAsJsonPrimitive().isBoolean())) {
+         throw new IllegalArgumentException("Context profile enabled value must be a boolean");
+      }
+
+      for (int index = 0; index < profiles.size(); index++) {
+         JsonElement element = profiles.get(index);
+         if (!element.isJsonObject()) {
+            throw new IllegalArgumentException("Context profile rule at index " + index + " must be an object");
+         }
+         JsonObject object = element.getAsJsonObject();
+         try {
+            String server = requiredString(object, "server");
+            String dimension = requiredString(object, "dimension");
+            String gameMode = requiredString(object, "gameMode");
+            String categoryName = requiredString(object, "category");
+            String preset = requiredString(object, "preset");
+            PresetCategory category = PresetCategory.findByName(categoryName);
+            if (category == null) {
+               throw new IllegalArgumentException("Unknown preset category: " + categoryName);
+            }
+            Rule.create(server, dimension, gameMode, category, preset);
+         } catch (RuntimeException invalidRule) {
+            throw new IllegalArgumentException("Invalid context profile rule at index " + index, invalidRule);
+         }
+      }
    }
 
    @Override

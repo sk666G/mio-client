@@ -144,4 +144,25 @@ class KitRegistryTest {
       assertSame(keep, registry.findByName("keep").orElseThrow());
       assertSame(keep, KitRegistry.getCurrentKit(registry));
    }
+   @Test
+   void diskValidationRejectsUnresolvableItemsWithoutReplacingExistingKits() {
+      KitRegistry registry = new KitRegistry();
+      Kit existing = new Kit("keep");
+      assertTrue(registry.registerEntry(existing));
+
+      JsonObject malformed = new JsonObject();
+      JsonArray items = new JsonArray();
+      JsonObject item = new JsonObject();
+      item.addProperty("id", "minecraft:missing_item");
+      JsonObject slot = new JsonObject();
+      slot.addProperty("slot", 0);
+      slot.add("item", item);
+      items.add(slot);
+      malformed.add("broken", items);
+
+      assertThrows(IllegalArgumentException.class, () -> registry.validateForLoad(malformed));
+      assertSame(existing, registry.findByName("keep").orElseThrow());
+      assertEquals(1, registry.getRegistry().size());
+   }
+
 }

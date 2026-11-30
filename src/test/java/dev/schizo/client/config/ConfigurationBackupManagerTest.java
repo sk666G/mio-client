@@ -320,6 +320,42 @@ class ConfigurationBackupManagerTest {
    }
 
    @Test
+   void rejectsTimestampBeyondFilenameRangeWithoutChangingExistingFiles() throws IOException {
+      var manager = this.manager();
+      Path directory = Files.createDirectories(manager.getBackupDirectory());
+      Path existing = Files.writeString(directory.resolve("modules.json.9999999999999-deadbeef.bak"),
+         "{\"revision\":1}");
+      Path live = Files.writeString(this.configPath("modules.json"), "{\"revision\":2}");
+      IOException failure = assertThrows(IOException.class, () -> manager.createBackup("modules.json"));
+      assertTrue(failure.getMessage().contains("timestamp"));
+      assertEquals("{\"revision\":1}", Files.readString(existing));
+      assertEquals("{\"revision\":2}", Files.readString(live));
+      assertEquals(1, manager.listBackups("modules.json").size());
+      try (var entries = Files.list(directory)) {
+         assertEquals(1, entries.count());
+      }
+      Files.delete(existing);
+      var recovered = manager.createBackup("modules.json");
+      assertEquals(recovered, manager.listBackups("modules.json").getFirst());
+   }
+
+   @Test
+   void futureDatedBackupCannotExhaustTimestampRangeForUnrelatedConfig() throws IOException {
+      var manager = this.manager();
+      Path directory = Files.createDirectories(manager.getBackupDirectory());
+      Files.writeString(directory.resolve("modules.json.9999999999998-deadbeef.bak"), "{}");
+      Files.writeString(this.configPath("modules.json"), "{\"revision\":2}");
+      Files.writeString(this.configPath("settings.json"), "{\"revision\":3}");
+
+      assertEquals(9_999_999_999_999L, manager.createBackup("modules.json").createdAtMillis());
+      assertThrows(IOException.class, () -> manager.createBackup("modules.json"));
+      var independent = manager.createBackup("settings.json");
+      assertTrue(independent.createdAtMillis() < 9_999_999_999_999L);
+      assertEquals(independent, manager.listBackups("settings.json").getFirst());
+      assertEquals(2, manager.listBackups("modules.json").size());
+   }
+
+   @Test
    void ordersBackupsByEmbeddedTimestampEvenWithRepeatedJsonSegments() throws IOException {
       var manager = this.manager();
       String name = "settings.json.extra.json";
@@ -357,6 +393,30 @@ class ConfigurationBackupManagerTest {
          ConfigurationBackupManager.ConfigStatus.UNSAFE,
          manager.inspectConfig("linked.json").status()
       );
+   }
+
+   @Test
+   void listingAndClearingCannotTraverseASymlinkedConfigurationRoot() throws IOException {
+      Path realRoot = Files.createDirectory(this.temporaryDirectory.resolve("real-root"));
+      Path backups = Files.createDirectory(realRoot.resolve("backups"));
+      Path existing = Files.writeString(backups.resolve("modules.json.1700000000000-deadbeef.bak"), "{}");
+      Path link = this.temporaryDirectory.resolve("linked-root");
+      try {
+         Files.createSymbolicLink(link, realRoot);
+      } catch (UnsupportedOperationException | SecurityException | IOException unsupported) {
+         Assumptions.assumeTrue(false, "Symbolic links are unavailable on this platform");
+      }
+      var manager = new ConfigurationBackupManager(link);
+      assertThrows(IOException.class, () -> manager.listBackups("modules.json"));
+      assertThrows(IOException.class, () -> manager.clearBackups("modules.json"));
+      assertEquals("{}", Files.readString(existing));
+   }
+
+   @Test
+   void missingConfigurationRootStillHasNoBackups() throws IOException {
+      var manager = new ConfigurationBackupManager(this.temporaryDirectory.resolve("not-created"));
+      assertTrue(manager.listBackups("modules.json").isEmpty());
+      assertEquals(0, manager.clearBackups("modules.json"));
    }
 
    @Test

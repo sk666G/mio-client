@@ -11,6 +11,7 @@ package dev.schizo.client.settings;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
+import java.math.BigDecimal;
 import java.util.function.Predicate;
 
 public final class NumberSetting<N extends Number> extends Setting<N> implements CyclingTextSetting {
@@ -35,11 +36,53 @@ public final class NumberSetting<N extends Number> extends Setting<N> implements
    }
 
    @Override
+   public void validateForLoad(JsonElement json) {
+      if (json == null || !json.isJsonPrimitive()) {
+         throw new IllegalArgumentException("Numeric setting must be a JSON primitive");
+      }
+      BigDecimal value;
+      try {
+         value = json.getAsBigDecimal();
+      } catch (NumberFormatException invalidNumber) {
+         throw new IllegalArgumentException("Numeric setting must contain a number", invalidNumber);
+      }
+      double raw = value.doubleValue();
+      if (!Double.isFinite(raw)) {
+         throw new IllegalArgumentException("Numeric setting requires a finite value");
+      }
+      if (this.getValue() instanceof Integer) {
+         try {
+            value.intValueExact();
+         } catch (ArithmeticException invalidInteger) {
+            throw new IllegalArgumentException("Integer setting requires an in-range whole number", invalidInteger);
+         }
+      } else if (this.getValue() instanceof Float && !Float.isFinite(value.floatValue())) {
+         throw new IllegalArgumentException("Numeric setting exceeds the float range");
+      } else if (!(this.getValue() instanceof Double) && !(this.getValue() instanceof Float)) {
+         throw new IllegalArgumentException("Unsupported numeric setting type");
+      }
+   }
+
+   @Override
    public void fromJson(JsonElement json) {
       if (this.getValue() instanceof Double) {
          this.setNumber(json.getAsDouble());
       } else if (this.getValue() instanceof Integer) {
-         this.setNumber(json.getAsDouble());
+         // Direct application historically clamps oversized whole numbers. Disk
+         // validation separately rejects values outside the integer type.
+         BigDecimal value = json.getAsBigDecimal();
+         if (value.stripTrailingZeros().scale() > 0) {
+            throw new IllegalArgumentException("Integer setting requires a whole-number value");
+         }
+         if (this.isNumericBoundsEnabled()) {
+            value = value.max(BigDecimal.valueOf(this.getMinimumValue().longValue()))
+               .min(BigDecimal.valueOf(this.getMaximumValue().longValue()));
+         }
+         try {
+            this.setNumber(value.intValueExact());
+         } catch (ArithmeticException invalidInteger) {
+            throw new IllegalArgumentException("Integer setting exceeds the supported range", invalidInteger);
+         }
       } else if (this.getValue() instanceof Float) {
          this.setNumber(json.getAsFloat());
       }
@@ -66,8 +109,12 @@ public final class NumberSetting<N extends Number> extends Setting<N> implements
       if (!Double.isFinite(raw)) {
          throw new IllegalArgumentException("Numeric setting requires a finite value");
       }
-      if (this.getValue() instanceof Integer && raw != Math.rint(raw)) {
-         throw new IllegalArgumentException("Integer setting requires a whole-number value");
+      if (this.getValue() instanceof Integer
+         && (raw != Math.rint(raw) || raw < Integer.MIN_VALUE || raw > Integer.MAX_VALUE)) {
+         throw new IllegalArgumentException("Integer setting requires an in-range whole-number value");
+      }
+      if (this.getValue() instanceof Float && !Float.isFinite((float)raw)) {
+         throw new IllegalArgumentException("Value exceeds the range of this float setting");
       }
       N converted = this.convertToValueType(number);
       if (!Double.isFinite(converted.doubleValue())) {

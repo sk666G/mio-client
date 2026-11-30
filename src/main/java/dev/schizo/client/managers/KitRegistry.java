@@ -206,6 +206,54 @@ public final class KitRegistry extends Registry<Kit> implements ClientAccess, Js
    }
 
    @Override
+   public void validateForLoad(JsonElement json) {
+      if (!(json instanceof JsonObject root)) {
+         throw new IllegalArgumentException("Kit configuration must be a JSON object");
+      }
+
+      JsonElement currentElement = root.get(CURRENT_KEY);
+      if (currentElement != null
+         && (!currentElement.isJsonPrimitive() || !currentElement.getAsJsonPrimitive().isString())) {
+         throw new IllegalArgumentException("Current kit selection must be a string");
+      }
+
+      for (Entry<String, JsonElement> kitEntry : root.entrySet()) {
+         String kitName = kitEntry.getKey();
+         if (CURRENT_KEY.equals(kitName)) {
+            continue;
+         }
+         if (CURRENT_KEY.equalsIgnoreCase(kitName)) {
+            throw new IllegalArgumentException("Reserved current kit key must use its canonical spelling");
+         }
+         if (!isValidName(kitName) || !(kitEntry.getValue() instanceof JsonArray itemArray)) {
+            throw new IllegalArgumentException("Invalid kit entry: " + kitName);
+         }
+
+         for (int index = 0; index < itemArray.size(); index++) {
+            JsonElement itemJson = itemArray.get(index);
+            if (!(itemJson instanceof JsonObject slotObject)
+               || !slotObject.has("slot")
+               || !slotObject.has("item")) {
+               throw new IllegalArgumentException("Incomplete item slot in kit " + kitName + " at index " + index);
+            }
+            try {
+               int slot = slotObject.get("slot").getAsBigDecimal().intValueExact();
+               if (slot < 0 || slot >= PLAYER_INVENTORY_SLOTS) {
+                  throw new IllegalArgumentException("Item slot is outside the player inventory");
+               }
+               if (parseDescriptor(slotObject.get("item")) == null) {
+                  throw new IllegalArgumentException("Kit item could not be resolved");
+               }
+            } catch (RuntimeException invalidItem) {
+               throw new IllegalArgumentException(
+                  "Invalid item in kit " + kitName + " at index " + index, invalidItem
+               );
+            }
+         }
+      }
+   }
+
+   @Override
    public void fromJson(JsonElement json) {
       if (!(json instanceof JsonObject root)) {
          throw new IllegalArgumentException("Kit configuration must be a JSON object");

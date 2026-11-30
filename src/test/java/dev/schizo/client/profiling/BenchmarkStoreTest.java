@@ -13,7 +13,7 @@ class BenchmarkStoreTest {
 
    @Test void slotsAreIndependentAndRoundTrip() throws IOException {
       var store = new BenchmarkStore(root);
-      var session = new BenchmarkSession(100, 1, 10, 12, 20, 0, List.of(10.0));
+      var session = new BenchmarkSession(100, 1, 10, 12, 20, 0, java.util.Arrays.asList(10.0, null, 12.0));
       assertNull(store.load(BenchmarkStore.Slot.A));
       store.save(BenchmarkStore.Slot.A, session);
       assertEquals(session, store.load(BenchmarkStore.Slot.A));
@@ -27,6 +27,13 @@ class BenchmarkStoreTest {
          new BenchmarkSession(100, 1, 10, 12, 20, 0, java.util.Collections.nCopies(31, 10.0)));
       assertThrows(IllegalArgumentException.class, () ->
          new BenchmarkSession(100, 1, 10, 12, 20, 0, List.of(21.0)));
+   }
+
+   @Test void inconsistentSummaryStatisticsAreRejected() {
+      assertThrows(IllegalArgumentException.class, () ->
+         new BenchmarkSession(100, 2, 10, 12, 20, 0, List.of(10.0)));
+      assertThrows(IllegalArgumentException.class, () ->
+         new BenchmarkSession(1, 0.00000001, 0.0005, 0.0005, 0.0005, 0, List.of(0.0005)));
    }
 
    @Test void oversizedAndMalformedSummariesAreRejected() throws IOException {

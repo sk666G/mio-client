@@ -95,6 +95,38 @@ class AutoPresetRegistryConfigTest {
    }
 
    @Test
+   void diskValidationRejectsInvalidRootWithoutChangingTolerantDirectLoadState() {
+      AutoPresetRegistry registry = new AutoPresetRegistry();
+      try {
+         registry.setPreset("keep.example", dev.schizo.client.settings.options.PresetCategory.HUD, "keep");
+         com.google.gson.JsonArray malformed = new com.google.gson.JsonArray();
+
+         assertThrows(IllegalArgumentException.class, () -> registry.validateForLoad(malformed));
+         assertDoesNotThrow(() -> registry.fromJson(malformed));
+         assertTrue(registry.getServers().contains("keep.example"));
+      } finally {
+         dev.schizo.client.ClientAccess.eventBus.unsubscribe(registry);
+      }
+   }
+
+   @Test
+   void diskValidationRetainsEstablishedBestEffortHandlingOfIndividualEntries() {
+      JsonObject root = new JsonObject();
+      root.addProperty("malformed", "ignored");
+      JsonObject valid = new JsonObject();
+      valid.addProperty("hud", "layout");
+      root.add("example.org", valid);
+
+      AutoPresetRegistry registry = new AutoPresetRegistry();
+      try {
+         assertDoesNotThrow(() -> registry.validateForLoad(root));
+         assertTrue(registry.getServers().isEmpty());
+      } finally {
+         dev.schizo.client.ClientAccess.eventBus.unsubscribe(registry);
+      }
+   }
+
+   @Test
    void invalidRootIsRejectedAtomically() {
       assertThrows(IllegalArgumentException.class, () -> AutoPresetRegistry.parseSettings(null));
       assertThrows(IllegalArgumentException.class, () -> AutoPresetRegistry.parseSettings(new com.google.gson.JsonArray()));

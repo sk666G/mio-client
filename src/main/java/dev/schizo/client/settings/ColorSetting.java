@@ -77,6 +77,31 @@ public final class ColorSetting extends Setting<Color> {
    }
 
    @Override
+   public void validateForLoad(JsonElement json) {
+      if (json == null) {
+         throw new IllegalArgumentException("Color setting is missing");
+      }
+      if (json.isJsonArray()) {
+         this.colorCodec.fromJson(json);
+         return;
+      }
+      if (!(json instanceof JsonObject object)) {
+         throw new IllegalArgumentException("Color setting must be an RGBA array or object");
+      }
+      JsonElement rgba = object.get("rgba");
+      if (rgba == null) {
+         throw new IllegalArgumentException("Color setting must contain an RGBA value");
+      }
+      this.colorCodec.fromJson(rgba);
+      JsonElement rainbow = object.get("rainbow");
+      JsonElement sync = object.get("sync");
+      if (rainbow == null || !rainbow.isJsonPrimitive() || !rainbow.getAsJsonPrimitive().isBoolean()
+         || sync == null || !sync.isJsonPrimitive() || !sync.getAsJsonPrimitive().isBoolean()) {
+         throw new IllegalArgumentException("Color setting rainbow and sync values must be booleans");
+      }
+   }
+
+   @Override
    public void fromJson(JsonElement json) {
       if (json.isJsonArray()) {
          ColorJsonConverter codec = this.colorCodec;

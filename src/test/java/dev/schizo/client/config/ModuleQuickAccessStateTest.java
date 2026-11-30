@@ -61,6 +61,38 @@ class ModuleQuickAccessStateTest {
    }
 
    @Test
+   void failedReplacementPreservesBothPreviouslyCommittedCollections() {
+      ModuleQuickAccessState state = new ModuleQuickAccessState();
+      state.replace(List.of("OldFavorite"), List.of("OldRecent"));
+      var before = state.snapshot();
+      List<String> broken = new java.util.AbstractList<>() {
+         @Override public int size() { return 2; }
+         @Override public String get(int index) {
+            if (index == 0) return "NewRecent";
+            throw new IllegalStateException("read failed");
+         }
+      };
+
+      assertThrows(IllegalStateException.class, () -> state.replace(List.of("NewFavorite"), broken));
+      assertEquals(before, state.snapshot());
+      state.replace(List.of("NewFavorite"), List.of("NewRecent"));
+      assertEquals(List.of("NewFavorite"), state.getFavorites());
+      assertEquals(List.of("NewRecent"), state.getRecentlyUsed());
+   }
+
+   @Test
+   void combinedSnapshotIsImmutableAndDetachedFromLaterReplacement() {
+      ModuleQuickAccessState state = new ModuleQuickAccessState();
+      state.replace(List.of("Favorite"), List.of("Recent"));
+      var snapshot = state.snapshot();
+      state.replace(List.of("Different"), List.of("New"));
+      assertEquals(List.of("Favorite"), snapshot.favorites());
+      assertEquals(List.of("Recent"), snapshot.recentlyUsed());
+      assertThrows(UnsupportedOperationException.class, () -> snapshot.favorites().clear());
+      assertThrows(UnsupportedOperationException.class, () -> snapshot.recentlyUsed().clear());
+   }
+
+   @Test
    void clearOperationsDoNotAffectTheOtherCollection() {
       ModuleQuickAccessState state = new ModuleQuickAccessState();
       state.addFavorite("Favorite");
