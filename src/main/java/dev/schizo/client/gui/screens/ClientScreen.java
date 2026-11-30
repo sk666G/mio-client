@@ -610,12 +610,15 @@ public class ClientScreen extends Screen implements ClientAccess {
       float blurStrength = blurModule == null ? 0.0F : blurModule.getRadius() * transitionOpacity;
       if (!this.isClosing()
          && blurModule != null
-         && blurModule.isToggled()) {
+         && blurModule.isToggled()
+         && dev.schizo.client.render.BlurWorkPolicy.hasEffectiveRadius(blurStrength)
+         && this.hasVisibleBlurMask()) {
          GuiDrawUtils.flush();
          MaskShaderRenderer.renderBlur(
             () -> {
                for (Panel blurPanel : this.getPanels()) {
-                  if (!this.isPanelVisible(blurPanel)) continue;
+                  if (!this.isPanelVisible(blurPanel) || !dev.schizo.client.render.BlurWorkPolicy.hasMaskArea(
+                     blurPanel.getWidth(), blurPanel.getVisibleHeight())) continue;
                   GuiDrawUtils.fillRect(
                      poseStack,
                      blurPanel.getX(),
@@ -762,6 +765,14 @@ public class ClientScreen extends Screen implements ClientAccess {
          panelX += panel.getWidth()
             + PANEL_GAP;
       }
+   }
+
+   private boolean hasVisibleBlurMask() {
+      for (Panel panel : this.getPanels()) {
+         if (this.isPanelVisible(panel) && dev.schizo.client.render.BlurWorkPolicy.hasMaskArea(
+            panel.getWidth(), panel.getVisibleHeight())) return true;
+      }
+      return false;
    }
 
    public void renderAeroPanels(PoseStack poseStack) {
