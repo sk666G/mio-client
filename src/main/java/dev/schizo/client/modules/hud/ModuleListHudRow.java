@@ -15,6 +15,18 @@ import net.minecraft.network.chat.Component;
 
 public class ModuleListHudRow extends HudTextRow {
    private final Module module;
+   private final HudTextWidthCache sortWidthCache = new HudTextWidthCache();
+   private String sortLabel = "";
+   private float sortWidth;
+
+   void refreshSortKey(boolean byLength, dev.schizo.client.render.FontRenderer font, Object fontIdentity) {
+      this.sortLabel = this.module.getInfoString();
+      if (byLength) this.sortWidth = this.sortWidthCache.measure(this.sortLabel, fontIdentity, font::getWidth);
+      else this.sortWidthCache.clear();
+   }
+
+   String sortLabel() { return this.sortLabel; }
+   float sortWidth() { return this.sortWidth; }
 
    public ModuleListHudRow(ModuleListModule owner, Module module) {
       super(() -> {
