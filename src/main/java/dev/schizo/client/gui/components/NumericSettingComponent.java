@@ -93,6 +93,22 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
 
    private final NumberSetting<N> numberSetting;
 
+   private boolean refinedSlider() {
+      return !this.panel.isDocked() && this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel
+         && this.getUiModule().styleSetting.getValue() == dev.schizo.client.modules.client.UIModule.StyleChoice.SCHIZO;
+   }
+
+   private int trackInset() { return this.panel.isDocked() ? 9 : this.refinedSlider() ? 6 : 0; }
+   private int trackWidth() { return this.panel.getWidth() - (this.trackInset() == 0 ? 2 : 2 * this.trackInset()); }
+
+   private void applyPointer(double mouseX) {
+      double proposed = NumericControlInput.slider(mouseX, this.panel.getX() + this.trackInset(), this.trackWidth(),
+         this.setting.getMinimumValue().doubleValue(), this.setting.getMaximumValue().doubleValue(), this.setting.getValue() instanceof Integer);
+      if (Double.isFinite(proposed) && NumericControlInput.changesValue(proposed, this.setting.getValue())) {
+         this.numberSetting.setNumber(proposed);
+      }
+   }
+
    private void commitEditedValue() {
       if(!this.inputText.isBlank()) {
          Double value=NumericControlInput.parse(this.inputText,setting.getMinimumValue().doubleValue(),
@@ -139,7 +155,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          ClientScreen.cursor = CursorType.INPUT;
       }
 
-      if (!this.panel.isDocked()) {
+      if (!this.panel.isDocked() && !this.refinedSlider()) {
       GuiDrawUtils.fillRect(
          poseStack,
          this.sliderX
@@ -177,17 +193,19 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       String measuredText = this.editing ? displayText + "_" : displayText;
       String drawnText = this.editing && !this.getBlinkingCursor().isEmpty() ? measuredText : displayText;
 
-      if (this.panel.isDocked()) {
+      if (this.panel.isDocked() || this.refinedSlider()) {
          float x = this.panel.getX(), y = this.panel.getY() + this.yOffset;
          float w = this.panel.getWidth(), h = this.getHeight();
          Color accent = this.getUiModule().colorSetting.getValue();
-         float p = StudioControlGeometry.fraction(this.sliderFillAnimation.updateAndGet(), 0, Math.max(1, w - 18));
+         int inset = this.trackInset();
+         float trackWidth = Math.max(1, this.trackWidth());
+         float p = StudioControlGeometry.fraction(this.sliderFillAnimation.updateAndGet(), 0, trackWidth);
          float hover = StudioControlGeometry.clampProgress(this.getHoverAnimationValue());
          StudioControlStyle.softRect(poseStack, x + 5, y + 1, w - 10, h - 2,
             dev.schizo.client.render.ColorUtils.withAlpha(Color.WHITE, Math.round(9 + 14 * hover)));
-         if (h >= 11) StudioControlStyle.slider(poseStack, x + 9, y + h - 4, w - 18, p, accent);
-         FontRenderer.INSTANCE.drawWithoutShadow(poseStack, StudioControlStyle.fitText(drawnText, w - 18),
-            x + 9, y + Math.max(0, this.getTextYOffset() - 2), this.getUiModule().textColorSetting.getValue());
+         if (h >= 11) StudioControlStyle.slider(poseStack, x + inset, y + h - 3, trackWidth, p, accent);
+         FontRenderer.INSTANCE.drawWithoutShadow(poseStack, StudioControlStyle.fitText(drawnText, trackWidth),
+            x + inset, y + Math.max(0, this.getTextYOffset() - 2), this.getUiModule().textColorSetting.getValue());
          return;
       }
 
@@ -229,6 +247,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
             this.commitEditedValue();
          } else {
             this.dragging = true;
+            this.applyPointer(mouseX);
          }
       }
 
@@ -281,9 +300,8 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       this.sliderY = this.panel
             .getY()
          + this.yOffset;
-      boolean docked = this.panel.isDocked();
-      this.sliderX = this.panel.getX() + (docked ? 9 : 0);
-      double sliderWidth = this.getPanel().getWidth() - (docked ? 18 : 2);
+      this.sliderX = this.panel.getX() + this.trackInset();
+      double sliderWidth = this.trackWidth();
       double minimumValue = (this.setting
             .getMinimumValue())
          .doubleValue();
@@ -298,10 +316,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          return;
       }
       if(this.dragging) {
-         double proposed=NumericControlInput.slider(mouseX,sliderX,sliderWidth,minimumValue,maximumValue,
-            setting.getValue() instanceof Integer);
-         if(Double.isFinite(proposed) && Double.compare(proposed,setting.getValue().doubleValue())!=0)
-            this.numberSetting.setNumber(proposed);
+         this.applyPointer(mouseX);
       }
 
       this.sliderFillWidth = (float)sliderWidth * StudioControlGeometry.fraction(
@@ -323,7 +338,9 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
    @Override
    public void mouseReleased(double mouseX, double mouseY, int button) {
       if (button == 0) {
+         boolean wasDragging = this.dragging;
          this.dragging = false;
+         if (wasDragging && !this.isUnavailable() && this.parentCloseState.isOpen()) this.applyPointer(mouseX);
       }
    }
 
