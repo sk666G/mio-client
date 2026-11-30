@@ -90,6 +90,8 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> implement
          this.renderWithTextScroll(
             poseStack,
             settingName,
+            this.setting.groupOnly || this.setting.visibilityDependency
+               ? 8 + (int)Math.ceil(FontRenderer.INSTANCE.getWidth(this.setting.groupOnly ? "..." : this.setting.expanded ? "-" : "+")) : 4,
             () -> FontRenderer.INSTANCE
                .drawWithShadow(
                   poseStack,

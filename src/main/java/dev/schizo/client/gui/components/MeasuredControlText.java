@@ -6,6 +6,16 @@ import java.util.function.ToDoubleFunction;
 final class MeasuredControlText {
    private MeasuredControlText() {}
 
+   static float scrollOverflow(float textWidth, float available) {
+      if (!Float.isFinite(textWidth) || !Float.isFinite(available) || available <= 0F) return 0F;
+      return Math.max(0F, textWidth - available);
+   }
+
+   static float clampScroll(float offset, float overflow) {
+      if (!Float.isFinite(offset) || !Float.isFinite(overflow) || overflow <= 0F) return 0F;
+      return Math.max(0F, Math.min(offset, overflow));
+   }
+
    static String fit(String text,float available,ToDoubleFunction<String> measure) {
       return fit(text,available,measure,false);
    }

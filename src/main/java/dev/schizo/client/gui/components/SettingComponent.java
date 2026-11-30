@@ -58,6 +58,9 @@ public abstract class SettingComponent<T> extends AbstractComponent {
 
    @Override public void cancelInput() {
       this.editing=false;
+      this.wasHoveredForTextScroll = false;
+      this.textScrollHoverStartedNanos = 0L;
+      this.textScrollAnimation.setValue(0F);
       var gui=this.getClickGui();
       if(gui!=null && gui.getEditingSetting()==this) gui.setEditingSetting(null);
    }
@@ -84,77 +87,50 @@ public abstract class SettingComponent<T> extends AbstractComponent {
       this.setting = setting;
    }
 
-   private void updateTextScroll(float textWidth) {
-      if (textWidth
-         <= this.panel
-               .getWidth()
-            - (4)) {
+   private float updateTextScroll(float overflow) {
+      if (overflow <= 0F) {
          this.wasHoveredForTextScroll = false;
-         this.textScrollAnimation
-            .setValue(
-               0.0F
-            );
-      } else {
-         if (this.hovered) {
-            if (!this.wasHoveredForTextScroll) {
-               this.textScrollHoverStartedNanos = System.nanoTime();
-            }
-
-            if (System.nanoTime() - this.textScrollHoverStartedNanos > 750_000_000L) {
-               this.textScrollAnimation
-                  .setTarget(
-                     textWidth
-                        - (
-                           this.panel
-                                 .getWidth()
-                              - (4)
-                        ),
-                     500L
-                  );
-            }
-         } else {
-            this.textScrollAnimation
-               .setTarget(0.0F, 500L);
-         }
-
-         this.wasHoveredForTextScroll = this.hovered;
+         this.textScrollAnimation.setValue(0F);
+         return 0F;
       }
+      long now = System.nanoTime();
+      if (this.hovered && !this.wasHoveredForTextScroll) this.textScrollHoverStartedNanos = now;
+      float target = this.hovered && now - this.textScrollHoverStartedNanos >= 750_000_000L ? overflow : 0F;
+      float sampled = this.textScrollAnimation.getValue();
+      float bounded = MeasuredControlText.clampScroll(sampled, overflow);
+      if (bounded != sampled) this.textScrollAnimation.setValue(bounded);
+      this.textScrollAnimation.setTarget(target, dev.schizo.client.gui.UiMotionPolicy.durationMillis(
+         500L, this.getUiModule().getAnimationSpeed()));
+      this.wasHoveredForTextScroll = this.hovered;
+      return MeasuredControlText.clampScroll(this.textScrollAnimation.getValue(), overflow);
    }
 
-   protected void renderWithTextScroll(
-      PoseStack poseStack, String text, Runnable renderer
-   ) {
+   protected void renderWithTextScroll(PoseStack poseStack, String text, Runnable renderer) {
+      this.renderWithTextScroll(poseStack, text, 4, renderer);
+   }
+
+   /** The label begins four pixels from the left; reserve space for adjacent controls. */
+   protected void renderWithTextScroll(PoseStack poseStack, String text, int rightInset, Runnable renderer) {
+      int width = Math.max(0, this.panel.getWidth() - 4 - Math.max(4, rightInset));
+      if (width <= 0) return;
+      float textWidth = FontRenderer.INSTANCE.getWidth(text);
+      float overflow = MeasuredControlText.scrollOverflow(textWidth, width);
+      float scroll = this.updateTextScroll(overflow);
+      boolean clip = overflow > 0F;
       poseStack.pushPose();
       try {
-         this.updateTextScroll(FontRenderer.INSTANCE.getWidth(text));
-         float scrollOffset = -this.textScrollAnimation.getValue();
-         boolean scissorRequired = scrollOffset != 0.0F && !(this instanceof EnumSettingComponent<?>);
-         if (scissorRequired) {
-            int clipY = this.panel.getY() + this.yOffset;
-            int clipHeight = this.getHeight();
-            if (this.parentCloseState instanceof ModuleComponent parentModule) {
-               clipY = this.panel.getY() + parentModule.getYOffset();
-               clipHeight = parentModule.getHeight();
-            }
+         if (clip) {
             GuiDrawUtils.flush();
-            ScissorStack.pushIntersection(
-               this.panel.getX() + this.getHorizontalPadding(),
-               clipY,
-               this.panel.getWidth() - this.getHorizontalPadding(),
-               clipHeight
-            );
+            ScissorStack.pushIntersection(this.panel.getX() + 4, this.panel.getY() + this.yOffset,
+               width, this.getBaseHeight());
          }
-
          try {
-            poseStack.translate(scrollOffset, 0.0F, 0.0F);
+            poseStack.translate(-scroll, 0.0F, 0.0F);
             renderer.run();
          } finally {
-            if (scissorRequired) {
-               try {
-                  GuiDrawUtils.flush();
-               } finally {
-                  ScissorStack.pop();
-               }
+            if (clip) {
+               try { GuiDrawUtils.flush(); }
+               finally { ScissorStack.pop(); }
             }
          }
       } finally {

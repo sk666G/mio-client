@@ -4,6 +4,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MeasuredControlTextTest {
+   @Test void scrollingUsesVisibleLabelWidthAndClampsAfterResize() {
+      assertEquals(40F, MeasuredControlText.scrollOverflow(120F, 80F));
+      assertEquals(0F, MeasuredControlText.scrollOverflow(80F, 80F));
+      assertEquals(0F, MeasuredControlText.scrollOverflow(40F, 80F));
+      assertEquals(0F, MeasuredControlText.scrollOverflow(Float.NaN, 80F));
+      assertEquals(0F, MeasuredControlText.scrollOverflow(120F, 0F));
+      assertEquals(20F, MeasuredControlText.clampScroll(40F, 20F));
+      assertEquals(0F, MeasuredControlText.clampScroll(-5F, 20F));
+      assertEquals(0F, MeasuredControlText.clampScroll(Float.NaN, 20F));
+      assertEquals(0F, MeasuredControlText.clampScroll(40F, 0F));
+   }
+
    @Test void preservesWholeCodePointsAndFitsMeasuredWidth() {
       assertEquals("😀...",MeasuredControlText.fit("😀😀😀",5,String::length));
       assertEquals("",MeasuredControlText.fit("long",2,String::length));
