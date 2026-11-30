@@ -42,14 +42,12 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
    );
    private boolean expanded = false;
    private int componentYOffset;
-   private int cachedX;
-   private int cachedY;
+   private final ArrayList<E> selectableValues = new ArrayList<>();
    private int selectedIndex;
    private final int selectableValueCount;
 
    private E nextValue() {
-      E value = this.setting.getValue();
-      return value.getDeclaringClass().cast(EnumJsonConverter.nextValue(value));
+      return EnumDropdownGeometry.next(this.selectableValues, this.setting.getValue());
    }
 
    public void setSelectedIndex(int index) {
@@ -58,7 +56,9 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
 
    @Override
    public void setYOffset(int yOffset) {
+      super.setYOffset(yOffset);
       this.componentYOffset = yOffset;
+      this.refreshOptionOffsets();
    }
 
    @Override
@@ -88,6 +88,7 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
          .getDeclaringClass()
          .getEnumConstants()) {
          if (!ExperimentalFeatures.isEnumConstantHidden(candidate)) {
+            this.selectableValues.add(candidate);
             this.optionRows
                .add(
                   new EnumOptionRow<>(
@@ -108,15 +109,16 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
 
    @Override
    public void init() {
-      this.setSelectedIndex(Math.max(0, EnumJsonConverter.findSelectableIndex(this.setting.getValue())));
+      this.refreshSelection();
+      this.refreshOptionOffsets();
    }
 
    public int getY() {
-      return this.cachedY;
+      return this.panel.getY() + this.componentYOffset;
    }
 
    public int getX() {
-      return this.cachedX;
+      return this.panel.getX();
    }
 
    @Override
@@ -127,14 +129,15 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
       }
 
       super.render(poseStack, mouseX, mouseY);
-      this.selectedIndex = Math.max(0, EnumJsonConverter.findSelectableIndex(this.setting.getValue()));
-      if (this.panel.isDocked()) {
-         this.renderStudioRow(poseStack, mouseX, mouseY);
+      this.refreshSelection();
+      this.refreshOptionOffsets();
+      if (this.refinedRow()) {
+         this.renderRefinedRow(poseStack, mouseX, mouseY);
          return;
       }
       this.fillAnimation
          .setTarget(true);
-      if (this.expanded) {
+      if (this.expanded && this.selectedIndex >= 0) {
          this.selectionOffsetAnimation
             .setTarget(
                this.selectedIndex
@@ -266,7 +269,22 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
       }
    }
 
-   private void renderStudioRow(PoseStack pose, double mouseX, double mouseY) {
+   boolean refinedRow() {
+      return this.panel.isDocked() || this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel
+         && this.getUiModule().styleSetting.getValue() == UIModule.StyleChoice.SCHIZO;
+   }
+
+   private void refreshSelection() {
+      this.selectedIndex = EnumDropdownGeometry.selectedIndex(this.selectableValues, this.setting.getValue());
+   }
+
+   private void refreshOptionOffsets() {
+      for (int i = 0; i < this.optionRows.size(); i++) {
+         this.optionRows.get(i).setYOffset(EnumDropdownGeometry.offset(i, this.getBaseHeight()));
+      }
+   }
+
+   private void renderRefinedRow(PoseStack pose, double mouseX, double mouseY) {
       float x = this.panel.getX(), y = this.panel.getY() + this.componentYOffset;
       float w = this.panel.getWidth(), h = this.getBaseHeight();
       Color accent = this.getUiModule().colorSetting.getValue();
@@ -282,9 +300,11 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
       if (this.expanded) {
          this.selectionOffsetAnimation.setTarget(this.selectedIndex * h);
          float offset = Math.max(0, Math.min(Math.max(0, this.selectableValueCount - 1) * h, this.selectionOffsetAnimation.updateAndGet()));
-         StudioControlStyle.softRect(pose, x + 7, y + h + offset + 1, w - 14, h - 2,
-            dev.schizo.client.render.ColorUtils.withAlpha(accent, 60));
-         GuiDrawUtils.fillRect(pose, x + 7, y + h + offset + 3, x + 9, y + 2 * h + offset - 3, accent);
+         if (this.selectedIndex >= 0) {
+            StudioControlStyle.softRect(pose, x + 7, y + h + offset + 1, w - 14, h - 2,
+               dev.schizo.client.render.ColorUtils.withAlpha(accent, 60));
+            GuiDrawUtils.fillRect(pose, x + 7, y + h + offset + 3, x + 9, y + 2 * h + offset - 3, accent);
+         }
          int rowY = this.getBaseHeight();
          for (EnumOptionRow<E> row : this.optionRows) {
             row.setYOffset(rowY);
@@ -300,86 +320,58 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
       return this.expanded;
    }
 
+   boolean hitRow(double mouseX, double mouseY, int offset) {
+      float clipTop = this.panel.getY() + this.panel.getHeaderHeight();
+      float clipBottom = this.panel.getY() + this.panel.getVisibleHeight();
+      if (this.parentCloseState instanceof ModuleComponent module) {
+         clipTop = Math.max(clipTop, this.panel.getY() + module.getYOffset() + module.getBaseHeight());
+         clipBottom = Math.min(clipBottom, this.panel.getY() + module.getYOffset() + module.getHeight());
+      }
+      return EnumDropdownGeometry.hit(mouseX, mouseY, this.getX(), this.panel.getWidth(),
+         this.getY() + offset, this.getBaseHeight(), clipTop, clipBottom);
+   }
+
    @Override
    public boolean isMouseOver(double mouseX, double mouseY) {
-      return mouseX > this.cachedX
-         && mouseX
-            < this.cachedX
-               + this.getPanel()
-                  .getWidth()
-         && mouseY
-            > this.clampYToPanel(
-               this.cachedY
-            )
-         && mouseY
-            < this.clampYToPanel(
-               this.cachedY
-                  + this.getBaseHeight()
-            );
+      return this.hitRow(mouseX, mouseY, 0);
    }
 
    @Override
    public void mouseClicked(double mouseX, double mouseY, int button) {
-      if (this.isUnavailable()) {
+      if (this.isUnavailable() || !this.parentCloseState.isOpen()) return;
+      this.refreshOptionOffsets();
+      if (this.isMouseOver(mouseX, mouseY)) {
+         super.mouseClicked(mouseX, mouseY, button);
+         if (EnumDropdownGeometry.expandHeader(button, this.refinedRow(), mouseX - this.getX(), this.panel.getWidth())) {
+            this.expanded = !this.expanded;
+            this.refreshSelection();
+            this.selectionOffsetAnimation.setValue(Math.max(0, this.selectedIndex) * this.getBaseHeight());
+            this.getPanel().updateLayout();
+         } else if (button == 0) {
+            E next = this.nextValue();
+            if (next != this.setting.getValue() && !ExperimentalFeatures.isEnumConstantHidden(next)) this.setting.setValue(next);
+            this.refreshSelection();
+         }
          return;
       }
-
-      super.mouseClicked(mouseX, mouseY, button);
-      this.optionRows
-         .forEach(row -> row.mouseClicked(mouseX, mouseY, button));
-      if (this.isMouseOver(mouseX, mouseY)) {
-         if (button == 0) {
-            this.setting
-               .setValue(
-                  this.nextValue()
-               );
-            this.selectedIndex = Math.max(0, EnumJsonConverter.findSelectableIndex(this.setting.getValue()));
-         }
-
-         if (button == 1) {
-            int selectableIndex = 0;
-
-            for (int enumIndex = 0;
-               enumIndex
-                  < (
-                     (Enum[])(this.setting.getValue())
-                        .getDeclaringClass()
-                        .getEnumConstants()
-                  ).length;
-               enumIndex++
-            ) {
-               Enum candidate = ((Enum[])(this.setting
-                     .getValue())
-                  .getDeclaringClass()
-                  .getEnumConstants())[enumIndex];
-               if (candidate == this.setting.getValue()) {
-                  this.selectedIndex = selectableIndex;
-                  break;
-               }
-
-               if (!ExperimentalFeatures.isEnumConstantHidden(candidate)) {
-                  selectableIndex++;
-               }
+      if (this.expanded && button == 0) {
+         for (EnumOptionRow<E> row : this.optionRows) {
+            if (row.isMouseOver(mouseX, mouseY)) {
+               row.mouseClicked(mouseX, mouseY, button);
+               break;
             }
-
-            this.expanded = !this.expanded;
-            this.getPanel()
-               .updateLayout();
          }
       }
    }
 
    @Override
-   public void update(double mouseX, double mouseY) {
-      if (this.isUnavailable()) {
-         return;
-      }
-
-      this.cachedY = this.getPanel()
-            .getY()
-         + this.componentYOffset;
-      this.cachedX = this.getPanel()
-         .getX();
+   public void cancelInput() {
+      super.cancelInput();
+      this.expanded = false;
    }
 
+   @Override
+   public void update(double mouseX, double mouseY) {
+      if (!this.isUnavailable()) this.refreshOptionOffsets();
+   }
 }
