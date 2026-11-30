@@ -24,6 +24,9 @@ final class HudLayoutHistory<T> {
    /** Starting a detached layout draft supersedes older handles without discarding history. */
    Object beginDraft() {
       this.requireNotRestoring();
+      if (this.hasPendingEdit()) {
+         throw new IllegalStateException("Finish or cancel the pending HUD edit before opening a detached draft");
+      }
       this.scope = new Object();
       return this.scope;
    }
