@@ -12,6 +12,9 @@ jobs:
   client-gametest:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      SCHIZO_STABILITY_SMOKE: ${{ (github.ref == 'refs/heads/codex/genesis-ii-client-completion' || startsWith(github.ref, 'refs/heads/lunyx/final-')) && '1' || '0' }}
+      SCHIZO_FONT_DIAGNOSTIC: ${{ (github.ref == 'refs/heads/codex/genesis-ii-client-completion' || startsWith(github.ref, 'refs/heads/lunyx/final-')) && '1' || '0' }}
     steps:
       - name: Check out staging source
         uses: actions/checkout@v6
@@ -42,8 +45,6 @@ jobs:
         env:
           ORG_GRADLE_JAVA_INSTALLATIONS_PATHS: ${{ env.JAVA_HOME_21_X64 }}
           JAVA_TOOL_OPTIONS: -Dfabric.client.gametest.disableNetworkSynchronizer=true
-          SCHIZO_STABILITY_SMOKE: ${{ github.ref == 'refs/heads/codex/genesis-ii-client-completion' && '1' || '0' }}
-          SCHIZO_FONT_DIAGNOSTIC: ${{ github.ref == 'refs/heads/codex/genesis-ii-client-completion' && '1' || '0' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -83,6 +84,9 @@ jobs:
           run_dir="build/run/clientGameTest"
           log="$run_dir/logs/latest.log"
           test -s "$log"
+          if [ "$SCHIZO_STABILITY_SMOKE" = 1 ]; then
+            grep -Fq 'Stability smoke completed 25 HUD Editor cycles and 25 Crosshair toggle pairs' "$log"
+          fi
 
 
           if grep -E '\[.*(WARN|ERROR).*\] \(Schizo\)|\(Schizo\).*\[(WARN|ERROR)\]' "$log"; then
@@ -96,9 +100,11 @@ jobs:
           fi
 
           python3 - <<'PY'
-          import pathlib, struct
+          import os, pathlib, struct
           root = pathlib.Path("build/run/clientGameTest/screenshots")
           names = ["schizo-clickgui","schizo-studio-controls","schizo-studio-inspector","schizo-font-size","schizo-font-style","schizo-font-vanilla","schizo-font-restored","schizo-font-resource-reload","schizo-theme-studio","schizo-health-center","schizo-command-palette","schizo-performance-center","schizo-hud-editor","schizo-expedition-discoveries","schizo-expedition-travel","schizo-expedition-profiles","schizo-expedition-compatibility","schizo-hud-layout-preview","schizo-hud-editor-reconnect"]
+          if os.environ.get("SCHIZO_FONT_DIAGNOSTIC") == "1":
+              names.extend(f"schizo-font-diagnostic-{frame}" for frame in range(8))
           files = []
           for name in names:
               matches = list(root.glob(f"[0-9][0-9][0-9][0-9]_{name}.png"))
