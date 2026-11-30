@@ -45,24 +45,17 @@ public class ModuleListModule extends HudWidgetModule {
 
    @EventHandler
    public void onLocalPlayerTickEvent(LocalPlayerTickEvent event) {
-      Setting<ModuleSortMode> sortMode = this.sortSetting;
-      if (sortMode.getValue() == HUDModule.ModuleSortMode.ALPHABET) {
-         this.moduleRows.sort(
-            Comparator.comparing(row -> {
-               Module module = row.getModule();
-               return module.getInfoString();
-            })
-         );
-      } else {
-         this.moduleRows.sort(
-            Comparator.comparingDouble(row -> {
-               FontRenderer font = FontRenderer.INSTANCE;
-               Module module = row.getModule();
-               return -font.getWidth(module.getInfoString());
-            })
-         );
-      }
+      boolean byLength = this.sortSetting.getValue() != HUDModule.ModuleSortMode.ALPHABET;
+      FontRenderer font = FontRenderer.INSTANCE;
+      Object identity = byLength ? font.measurementIdentity() : null;
+      for (ModuleListHudRow row : this.moduleRows) row.refreshSortKey(byLength, font, identity);
+      this.moduleRows.sort(byLength ? LENGTH_ORDER : ALPHABET_ORDER);
    }
+
+   private static final Comparator<ModuleListHudRow> LENGTH_ORDER =
+      Comparator.comparingDouble(row -> -row.sortWidth());
+   private static final Comparator<ModuleListHudRow> ALPHABET_ORDER =
+      Comparator.comparing(ModuleListHudRow::sortLabel);
 
    public ModuleListModule() {
       super("ModuleList", new String[]{"arraylist"});
