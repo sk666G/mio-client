@@ -15,11 +15,9 @@ import dev.schizo.client.modules.misc.ExtraScreenshotModule;
 import java.io.File;
 import java.util.function.Consumer;
 import net.minecraft.client.Screenshot;
-import net.minecraft.util.Util;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Screenshot.class)
@@ -34,23 +32,11 @@ public class ScreenshotMixin {
       NativeImage image, File directory, Consumer messageConsumer, CallbackInfo callback
    ) {
       if (extraScreenshotModule().isToggled()) {
-         Util.ioPool()
-            .execute(
-               () -> extraScreenshotModule().processScreenshot(
-                  image
-               )
-            );
-         if (extraScreenshotModule().shouldDeleteFile()) {
+         boolean deleteRequested = extraScreenshotModule().shouldDeleteFile();
+         if (extraScreenshotModule().processScreenshotBeforeVanilla(image, deleteRequested)) {
             callback.cancel();
+            image.close();
          }
       }
-   }
-
-   @ModifyVariable(method = "grab(Ljava/io/File;Ljava/lang/String;Lcom/mojang/blaze3d/pipeline/RenderTarget;ILjava/util/function/Consumer;)V", at = @At("HEAD"), ordinal = 0, argsOnly = true)
-   private static Consumer suppressVanillaScreenshotMessage(Consumer messageConsumer) {
-      return extraScreenshotModule().isToggled()
-            && !extraScreenshotModule().isModeNone()
-         ? ignoredMessage -> {}
-         : messageConsumer;
    }
 }
