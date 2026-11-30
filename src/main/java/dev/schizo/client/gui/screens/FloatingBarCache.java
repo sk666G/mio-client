@@ -4,6 +4,7 @@ import java.util.function.ToDoubleFunction;
 
 /** One viewport snapshot and one stable-font label layout per toolbar. */
 final class FloatingBarCache {
+   private static final String[] SEARCH_HINTS = {"Search [Ctrl+F]  |  Navigate [Tab]", "Search  [Ctrl+F]", "Search"};
    private FloatingGuiBar geometry;
    private int viewportWidth, viewportHeight;
    private Object fontIdentity;
@@ -29,7 +30,7 @@ final class FloatingBarCache {
    /** Prefer the longest complete hint that fits; do not draw through the clear-button area. */
    static String searchHint(float available, ToDoubleFunction<String> measure) {
       if (!Float.isFinite(available) || available <= 0) return "";
-      for (String candidate : new String[]{"Search [Ctrl+F]  |  Navigate [Tab]", "Search  [Ctrl+F]", "Search"}) {
+      for (String candidate : SEARCH_HINTS) {
          if (fits(measure.applyAsDouble(candidate), available)) return candidate;
       }
       return "";
