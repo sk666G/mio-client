@@ -41,6 +41,10 @@ public class ClampedInterpolatedFloat extends InterpolatedFloat {
       super(speedSupplier, easingEnabled);
    }
 
+   public ClampedInterpolatedFloat(Supplier speedSupplier, boolean easingEnabled, long baseDurationMillis) {
+      super(speedSupplier, easingEnabled, baseDurationMillis);
+   }
+
    public ClampedInterpolatedFloat(float speed) {
       super(speed);
    }
@@ -51,6 +55,10 @@ public class ClampedInterpolatedFloat extends InterpolatedFloat {
 
    @Override
    public float updateAndGet() {
+      if (this.usesElapsedTime()) {
+         super.updateAndGet();
+         return this.getValue();
+      }
       if (UiMotionPolicy.isReducedMotion()) {
          this.setValue(this.targetValue);
          return this.getValue();

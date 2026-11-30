@@ -22,12 +22,33 @@ public class InterpolatedFloat {
    public float previousValue;
    protected boolean easingEnabled;
    protected Supplier speedSupplier;
+   private FloatAnimation timedAnimation;
+   private long baseDurationMillis;
+   private static final java.util.function.Function<Float, Float> EASE_OUT = p -> {
+      float inverse = 1.0F - p;
+      return 1.0F - inverse * inverse * inverse;
+   };
 
    public float getValue() {
       return this.currentValue;
    }
 
    public void setTarget(float value) {
+      if (this.timedAnimation != null) {
+         if (!Float.isFinite(value)) return;
+         if (UiMotionPolicy.isReducedMotion()) {
+            this.setValue(value);
+            return;
+         }
+         if (this.targetValue != value) {
+            this.previousValue = this.sampleTimed();
+            Object speed = this.speedSupplier.get();
+            float multiplier = speed instanceof Number number ? number.floatValue() : 1.0F;
+            this.timedAnimation.setTarget(value, UiMotionPolicy.durationMillis(this.baseDurationMillis, multiplier));
+            this.targetValue = value;
+         }
+         return;
+      }
       if (this.currentValue != value) {
          this.previousValue = this.currentValue;
          this.currentValue = value;
@@ -45,11 +66,35 @@ public class InterpolatedFloat {
       this.easingEnabled = easingEnabled;
    }
 
+   /** Opt-in fixed-duration mode; legacy constructors retain their original semantics. */
+   public InterpolatedFloat(Supplier speedSupplier, boolean easingEnabled, long baseDurationMillis) {
+      this(speedSupplier, easingEnabled, baseDurationMillis, new FloatAnimation());
+   }
+
+   InterpolatedFloat(Supplier speedSupplier, boolean easingEnabled, long baseDurationMillis, FloatAnimation animation) {
+      this(speedSupplier, easingEnabled);
+      if (baseDurationMillis <= 0) throw new IllegalArgumentException("Positive duration required");
+      this.baseDurationMillis = baseDurationMillis;
+      this.timedAnimation = java.util.Objects.requireNonNull(animation);
+      this.timedAnimation.setValue(0);
+   }
+
+   protected boolean usesElapsedTime() { return this.timedAnimation != null; }
+
+   private float sampleTimed() {
+      return this.easingEnabled ? this.timedAnimation.getValue(EASE_OUT) : this.timedAnimation.getValue();
+   }
+
    public InterpolatedFloat(float speed) {
       this(speed, true);
    }
 
    public float updateAndGet() {
+      if (this.timedAnimation != null) {
+         this.currentValue = this.sampleTimed();
+         if (this.currentValue == this.targetValue) this.previousValue = this.targetValue;
+         return this.currentValue;
+      }
       if (UiMotionPolicy.isReducedMotion()) {
          this.setValue(this.targetValue);
          return this.currentValue;
@@ -86,6 +131,7 @@ public class InterpolatedFloat {
    }
 
    public void setValue(float value) {
+      if (this.timedAnimation != null) this.timedAnimation.setValue(value);
       this.previousValue = value;
       this.currentValue = value;
       this.targetValue = value;

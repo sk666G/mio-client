@@ -50,9 +50,9 @@ import org.jetbrains.annotations.Nullable;
 public class ModuleComponent extends AbstractComponent implements CloseState {
    public final ArrayList<GuiElement> children = new ArrayList<>();
    public final InterpolatedFloat heightAnimation = new InterpolatedFloat(
-      () -> this.getUiModule().animSpeedSetting.getValue()
-         * 2.0F,
-      true
+      () -> this.getUiModule().getAnimationSpeed(),
+      true,
+      180L
    );
    private final FloatAnimation enabledAnimation = new FloatAnimation();
    private boolean enabledAnimationInitialized;
