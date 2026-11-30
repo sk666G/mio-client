@@ -32,7 +32,7 @@ import java.util.List;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 
-public class ColorSettingComponent extends SettingComponent<Color> implements CloseState {
+public class ColorSettingComponent extends SettingComponent<Color> implements CloseState, KeyboardSettingControl {
    private static final int SLIDER_HEIGHT = 6;
    private static final int CONTROL_GAP = 5;
    private final List<GuiElement> controls = new ArrayList<>(4);
@@ -571,4 +571,15 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
 
    }
 
+
+   @Override
+   public boolean keyboardAction(KeyboardSettingControl.Action action) {
+      if (this.isUnavailable() || !this.parentCloseState.isOpen()) return false;
+      if (action != KeyboardSettingControl.Action.ACTIVATE && action != KeyboardSettingControl.Action.SECONDARY) return false;
+      this.expanded = !this.expanded;
+      if (!this.expanded) this.cancelInput();
+      else this.refreshStoredColor();
+      this.panel.updateLayout();
+      return true;
+   }
 }
