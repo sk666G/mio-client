@@ -376,7 +376,11 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    private boolean handleModuleNavigation(int key) {
       if (this.hasPanelPointerCapture()) return false;
       if (this.keyboardFocus != null && !this.hasKeyboardOwner(this.keyboardFocus)) this.clearKeyboardFocus();
-      if (this.keyboardSetting != null && !this.keyboardFocus.canFocusSetting(this.keyboardSetting)) this.keyboardSetting = null;
+      if (this.keyboardSetting != null && !this.keyboardFocus.canFocusSetting(this.keyboardSetting)) {
+         this.keyboardSetting = null;
+         this.revealKeyboardRow();
+         return true; // Never reinterpret a stale setting action as module activation.
+      }
       if (key == GLFW.GLFW_KEY_ESCAPE && this.keyboardFocus != null) {
          if (this.keyboardSetting != null) {
             this.keyboardSetting = null;
