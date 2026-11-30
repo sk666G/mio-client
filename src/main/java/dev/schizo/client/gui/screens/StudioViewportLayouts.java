@@ -183,7 +183,13 @@ final class StudioViewportLayouts {
    }
 
    /** HUD preview preserves a cancellation route even when the ordinary action row cannot fit. */
-   record HudPreview(int left,int buttonWidth,int buttonY,int stripBottom,boolean compact) {}
+   record HudPreview(int left,int buttonWidth,int buttonY,int stripBottom,boolean compact) {
+      int surfaceLeft() { return Math.max(0, left - 4); }
+      int surfaceRight(int viewportWidth) {
+         int right = compact ? left + buttonWidth : left + 2 * buttonWidth + 4;
+         return Math.min(viewportWidth, right + 4);
+      }
+   }
 
    static HudPreview hudPreview(int width,int height) {
       boolean compact=width<160 || height<58;
