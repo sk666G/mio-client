@@ -36,7 +36,6 @@ import dev.schizo.client.modules.HudWidgetModule;
 import dev.schizo.client.modules.Module;
 import dev.schizo.client.managers.ModulePreferencesRegistry;
 import dev.schizo.client.modules.PermanentModule;
-import dev.schizo.client.modules.client.FontsModule;
 import dev.schizo.client.modules.client.UIModule;
 import dev.schizo.client.settings.RegistrySetSetting;
 import dev.schizo.client.settings.Setting;
@@ -46,8 +45,6 @@ import java.awt.Color;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Objects;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
 
 public class ModuleComponent extends AbstractComponent implements CloseState {
@@ -96,11 +93,16 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
    @Override public void cancelInput() { this.children.forEach(child -> child.cancelInput()); }
 
    private boolean isFavoriteHandleHovered(double mouseX, double mouseY) {
-      float right = this.panel.getX() + this.panel.getWidth() - 5.0F;
-      float left = right - 12.0F;
+      if (ClientContext.modulePreferencesRegistry == null) return false;
+      float left = ModuleRowText.favoriteLeft(this.panel.getX() + this.panel.getWidth(), this.hasExpandIndicator());
+      float right = left + 14.0F;
       float top = this.panel.getY() + this.yOffset;
       float bottom = top + this.getBaseHeight();
       return mouseX >= left && mouseX <= right && mouseY >= top && mouseY <= bottom;
+   }
+
+   private boolean hasExpandIndicator() {
+      return this.getUiModule().gearSetting.getValue() && !this.children.isEmpty();
    }
 
    public void startSearchHighlight() {
@@ -321,7 +323,8 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       float enabledProgress = this.enabledAnimation
          .updateAndGet();
       boolean docked = this.panel.isDocked();
-      float hoverOffset = docked ? 0.0F : this.getHoverAnimationValue();
+      boolean refined = !docked && this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel
+         && this.getUiModule().styleSetting.getValue() == UIModule.StyleChoice.SCHIZO;
       int baseHeight = this.getBaseHeight();
       if (docked) {
          float x = this.panel.getX();
@@ -341,6 +344,28 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          }
          GuiDrawUtils.fillRect(poseStack, x + 8, y + baseHeight - 0.5F, right - 8, y + baseHeight,
             0x302E3038);
+      } else if (refined) {
+         float x = this.panel.getX(), y = this.panel.getY() + this.yOffset;
+         float width = this.panel.getWidth() - 4.0F;
+         float progress = Math.max(0.0F, Math.min(1.0F, enabledProgress));
+         float hover = Math.max(0.0F, Math.min(1.0F, this.getHoverAnimationValue()));
+         Color surface = this.getUiModule().buttonSetting.getValue();
+         Color accent = this.getUiModule().colorSetting.getValue();
+         Color enabled = this.getUiModule().enabledSetting.getValue();
+         GuiDrawUtils.fillRect(poseStack, x + 2, y + 1, x + 2 + width, y + baseHeight - 1,
+            ColorUtils.withAlpha(surface, Math.round(surface.getAlpha() * (0.25F + 0.30F * hover))));
+         if (progress > 0.001F) {
+            int alpha = Math.round(enabled.getAlpha() * progress);
+            if (gradientEnabled) {
+               GuiDrawUtils.fillHorizontalGradient(poseStack, x + 2, y + 1, width, baseHeight - 2,
+                  ColorUtils.withAlpha(enabled, alpha).getRGB(), ColorUtils.withAlpha(enabled, alpha / 4).getRGB());
+            } else {
+               GuiDrawUtils.fillRect(poseStack, x + 2, y + 1, x + 2 + width * progress,
+                  y + baseHeight - 1, ColorUtils.withAlpha(enabled, alpha));
+            }
+            GuiDrawUtils.fillRect(poseStack, x + 2, y + 2, x + 3.5F, y + baseHeight - 2,
+               ColorUtils.withAlpha(accent, Math.round(accent.getAlpha() * progress)));
+         }
       } else {
          if (this.module.isToggled()
             || enabledProgress > 0.01D) {
@@ -426,105 +451,47 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          }
       }
 
-      FontRenderer.INSTANCE
-         .drawWithShadow(
-            poseStack,
-            this.module.getName(),
-            this.panel
-                  .getX()
-               + (docked ? 9 : 3),
-            this.panel
-                  .getY()
-               + this.getTextYOffset()
-               - hoverOffset
-               + this.yOffset,
-            this.module.isToggled()
-               ? this.getUiModule()
-                  .enabledColorSetting
-                  .getValue()
-               : this.getUiModule().textColorSetting.getValue()
-         );
-      if (this.getUiModule().gearSetting.getValue()
-         && !this.children.isEmpty()) {
-         String expandIndicator = this.requestedOpen ? "-" : "+";
-         FontRenderer.INSTANCE
-            .drawWithShadow(
-               poseStack,
-               expandIndicator,
-               this.panel
-                        .getX()
-                     + this.panel
-                        .getWidth()
-                     - (4)
-                  - FontRenderer.INSTANCE
-                     .getWidth(expandIndicator),
-               this.panel
-                     .getY()
-                  + this.getTextYOffset()
-                  + this.yOffset,
-               this.getUiModule().textColorSetting.getValue()
-            );
-      }
-
-      MutableComponent statusText = Component.empty();
-      if (this.module.isWip()) {
-         statusText.append("beta ");
-      }
-
-      if (this.getUiModule().bindsSetting.getValue()
-         && this.module
-               .getKeybind()
-               .code()
-            != -1) {
-         String bindingName = this.module
-            .getKeybind()
-            .getDisplayName();
-         statusText.append("[").append(bindingName.toUpperCase(Locale.ROOT)).append("]");
-      }
-
-      if (!statusText.getSiblings().isEmpty()) {
-         float statusScale = FontsModule.INSTANCE.isToggled()
-            ? 0.65F
-            : 0.5F;
-         float statusYOffset = FontsModule.INSTANCE.isToggled()
-            ? 0.0F
-            : 1.0F;
-         FontRenderer.INSTANCE
-            .drawWithShadow(
-               poseStack,
-               statusText,
-               this.panel
-                     .getX()
-                  + FontRenderer.INSTANCE
-                     .getWidth(
-                        this.module.getName()
-                     )
-                  + (docked ? 9.0F : 3.0F),
-               this.panel
-                     .getY()
-                  + this.getTextYOffset()
-                  - hoverOffset
-                  + this.yOffset
-                  + statusYOffset,
-               statusScale,
-               this.getUiModule().textColorSetting.getValue()
-            );
-      }
-
+      FontRenderer font = FontRenderer.INSTANCE;
       ModulePreferencesRegistry preferences = ClientContext.modulePreferencesRegistry;
-      if (preferences != null) {
+      boolean favoriteVisible = preferences != null;
+      boolean expandVisible = this.hasExpandIndicator();
+      float rowX = this.panel.getX();
+      float right = rowX + this.panel.getWidth();
+      float textX = rowX + 7;
+      float textY = this.panel.getY() + this.yOffset + this.getTextYOffset();
+      float labelWidth = ModuleRowText.labelWidth(this.panel.getWidth(), favoriteVisible, expandVisible);
+      String name = this.module.getName();
+      Color textColor = this.module.isToggled() ? this.getUiModule().enabledColorSetting.getValue()
+         : this.getUiModule().textColorSetting.getValue();
+      String label = ModuleRowText.fit(name, labelWidth, font::getWidth);
+      if (!label.isEmpty()) font.drawWithShadow(poseStack, label, textX, textY, textColor);
+
+      String status = this.module.isWip() ? "beta" : "";
+      if (this.getUiModule().bindsSetting.getValue() && this.module.getKeybind().code() != -1) {
+         status += (status.isEmpty() ? "" : " ") + "[" + this.module.getKeybind().getDisplayName().toUpperCase(Locale.ROOT) + "]";
+      }
+      if (!status.isEmpty() && label.equals(name)) {
+         float statusScale = font.isCustomRendererAvailable() ? 0.65F : 0.5F;
+         float labelPixels = font.getWidth(label);
+         float available = labelWidth - labelPixels - 3;
+         String fitted = ModuleRowText.fit(status, available / statusScale, font::getWidth);
+         if (!fitted.isEmpty()) {
+            font.drawWithShadow(poseStack, fitted, textX + labelPixels + 3, textY + 1,
+               statusScale, this.getUiModule().textColorSetting.getValue());
+         }
+      }
+      if (expandVisible) {
+         String indicator = this.requestedOpen ? "-" : "+";
+         font.drawWithShadow(poseStack, indicator, right - 4 - font.getWidth(indicator), textY,
+            this.getUiModule().textColorSetting.getValue());
+      }
+      if (favoriteVisible) {
          boolean favorite = preferences.isFavorite(this.module);
-         String favoriteGlyph = favorite ? "★" : "☆";
-         Color favoriteColor = favorite
-            ? ColorUtils.getThemeColor()
+         String glyph = favorite ? "★" : "☆";
+         float left = ModuleRowText.favoriteLeft(right, expandVisible);
+         Color color = favorite ? ColorUtils.getThemeColor()
             : ColorUtils.withAlpha(this.getUiModule().textColorSetting.getValue(), 125);
-         FontRenderer.INSTANCE.drawWithShadow(
-            poseStack,
-            favoriteGlyph,
-            this.panel.getX() + this.panel.getWidth() - 16.0F,
-            this.panel.getY() + this.getTextYOffset() + this.yOffset,
-            favoriteColor
-         );
+         font.drawWithShadow(poseStack, glyph, left + (14 - font.getWidth(glyph)) / 2, textY, color);
       }
 
       poseStack.pushPose();
@@ -568,7 +535,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          && this.isMouseOver(mouseX, mouseY)) {
          ClientContext.getClickGui()
             .setTooltipText(
-               this.module.getDescription() + "\n" + this.module.getRuntimeStatus()
+               this.module.getName() + "\n" + this.module.getDescription() + "\n" + this.module.getRuntimeStatus()
             );
       }
    }
