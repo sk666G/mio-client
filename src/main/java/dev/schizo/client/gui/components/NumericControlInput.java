@@ -27,6 +27,17 @@ final class NumericControlInput {
       return Math.max(min,Math.min(max,value));
    }
 
+   static double keyboardStep(double value, double min, double max, boolean whole, boolean increase) {
+      if (!validRange(min, max) || !Double.isFinite(value)) return Double.NaN;
+      double lower = whole ? Math.ceil(min) : min;
+      double upper = whole ? Math.floor(max) : max;
+      if (lower > upper) return Double.NaN;
+      double step = whole ? 1 : (upper - lower) / 100;
+      if (!Double.isFinite(step)) return Double.NaN;
+      double current = whole ? Math.rint(value) : value;
+      return Math.max(lower, Math.min(upper, current + (increase ? step : -step)));
+   }
+
    /** Compare after conversion to the setting's storage type to avoid redundant float writes. */
    static boolean changesValue(double proposed, Number current) {
       if (!Double.isFinite(proposed)) return false;

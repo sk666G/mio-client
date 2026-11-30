@@ -48,4 +48,18 @@ class NumericControlInputTest {
       assertTrue(NumericControlInput.changesValue(3.0, 2));
       assertFalse(NumericControlInput.changesValue(Double.NaN, 2.0));
    }
+
+   @Test void keyboardStepPreservesIntegerRangeAndClampsEndpoints() {
+      assertEquals(6.0, NumericControlInput.keyboardStep(5, 0, 10, true, true));
+      assertEquals(4.0, NumericControlInput.keyboardStep(5, 0, 10, true, false));
+      assertEquals(10.0, NumericControlInput.keyboardStep(10, 0, 10, true, true));
+      assertEquals(2.0, NumericControlInput.keyboardStep(1, 1.5, 5.5, true, false));
+   }
+
+   @Test void keyboardStepUsesOnePercentAndRejectsInvalidRanges() {
+      assertEquals(5.1, NumericControlInput.keyboardStep(5, 0, 10, false, true), 1e-8);
+      assertEquals(0.0, NumericControlInput.keyboardStep(0.01, 0, 10, false, false));
+      assertTrue(Double.isNaN(NumericControlInput.keyboardStep(1, 10, 0, false, true)));
+      assertTrue(Double.isNaN(NumericControlInput.keyboardStep(Double.NaN, 0, 10, false, true)));
+   }
 }

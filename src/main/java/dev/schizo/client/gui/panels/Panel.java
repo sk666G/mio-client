@@ -77,10 +77,19 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
 
    /** Reveal the header immediately, using the current layout rather than a synthetic mouse wheel event. */
    public void revealModuleHeader(ModuleComponent module) {
+      this.revealModuleRow(module, module);
+   }
+
+   public void revealModuleRow(ModuleComponent module, dev.schizo.client.gui.GuiElement row) {
       if (!this.canFocusModule(module)) return;
+      if (row != module) {
+         if (!module.canFocusSetting(row)) return;
+         module.synchronizeLayoutHeight();
+      }
       this.updateLayout();
-      int rowTop = module.getYOffset() - (int)this.scrollAnimation.getValue();
-      double target = PanelBounds.revealRow(this.scrollOffset, rowTop, module.getBaseHeight(),
+      if (!(row instanceof dev.schizo.client.gui.components.AbstractComponent component)) return;
+      int rowTop = row.getYOffset() - (int)this.scrollAnimation.getValue();
+      double target = PanelBounds.revealRow(this.scrollOffset, rowTop, component.getBaseHeight(),
          this.getHeaderHeight(), this.contentHeight, this.height);
       this.scrollOffset = target;
       this.scrollAnimation.setValue((float)target);

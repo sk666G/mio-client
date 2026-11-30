@@ -28,7 +28,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 import java.util.ArrayList;
 
-public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends SettingComponent<E> {
+public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends SettingComponent<E> implements KeyboardSettingControl {
    private final ArrayList<EnumOptionRow<E>> optionRows = new ArrayList<>();
    private final InterpolatedFloat selectionOffsetAnimation = new InterpolatedFloat(
       () -> 2.0F
@@ -367,5 +367,31 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
    @Override
    public void update(double mouseX, double mouseY) {
       if (!this.isUnavailable()) this.refreshOptionOffsets();
+   }
+
+   @Override
+   public boolean keyboardAction(KeyboardSettingControl.Action action) {
+      if (this.isUnavailable() || !this.parentCloseState.isOpen()) return false;
+      if (action == KeyboardSettingControl.Action.SECONDARY) {
+         this.expanded = !this.expanded;
+         this.refreshSelection();
+         this.selectionOffsetAnimation.setValue(Math.max(0, this.selectedIndex) * this.getBaseHeight());
+         this.panel.updateLayout();
+         return true;
+      }
+      int direction = action == KeyboardSettingControl.Action.DECREASE ? -1 : 1;
+      int count = this.selectableValues.size();
+      if (count == 0) return true;
+      int index = this.selectableValues.indexOf(this.setting.getValue());
+      for (int step = 0; step < count; step++) {
+         index = index < 0 ? (direction < 0 ? count - 1 : 0) : Math.floorMod(index + direction, count);
+         E next = this.selectableValues.get(index);
+         if (!ExperimentalFeatures.isEnumConstantHidden(next)) {
+            if (next != this.setting.getValue()) this.setting.setValue(next);
+            this.refreshSelection();
+            break;
+         }
+      }
+      return true;
    }
 }
