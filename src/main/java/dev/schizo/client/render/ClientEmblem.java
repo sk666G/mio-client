@@ -18,10 +18,17 @@ public final class ClientEmblem {
       return (MASK[y * (WIDTH / 8) + x / 8] & (128 >>> (x % 8))) != 0;
    }
 
-   /** The same silhouette for custom HUD and menu rendering. */
-   public static void draw(com.mojang.blaze3d.vertex.PoseStack poses, float left, float top, int height, int color) {
-      if (height <= 0) return;
+   // Eight sizes cover the usual startup, HUD and utility headers without an unbounded cache.
+   private static final java.util.Map<Integer, java.util.List<Run>> RUN_CACHE =
+      new java.util.LinkedHashMap<>(8, 0.75F, true);
+   record Run(int start, int end, int y) {}
+
+   static synchronized java.util.List<Run> runs(int height) {
+      if (height <= 0) return java.util.List.of();
+      var cached = RUN_CACHE.get(height);
+      if (cached != null) return cached;
       int width = widthForHeight(height);
+      var result = new java.util.ArrayList<Run>();
       for (int y = 0; y < height; y++) {
          int sy = Math.min(HEIGHT - 1, (int)((y + 0.5) * HEIGHT / height));
          for (int x = 0; x < width;) {
@@ -29,24 +36,29 @@ public final class ClientEmblem {
             if (!ink(sx, sy)) { x++; continue; }
             int start = x++;
             while (x < width && ink(Math.min(WIDTH - 1, (int)((x + 0.5) * WIDTH / width)), sy)) x++;
-            GuiDrawUtils.fillRect(poses, left + start, top + y, left + x, top + y + 1, color);
+            result.add(new Run(start, x, y));
          }
+      }
+      var immutable = java.util.List.copyOf(result);
+      if (RUN_CACHE.size() >= 8) RUN_CACHE.remove(RUN_CACHE.keySet().iterator().next());
+      RUN_CACHE.put(height, immutable);
+      return immutable;
+   }
+
+   /** The same silhouette for custom HUD and menu rendering. */
+   public static void draw(com.mojang.blaze3d.vertex.PoseStack poses, float left, float top, int height, int color) {
+      var runs = runs(height);
+      for (int i = 0; i < runs.size(); i++) {
+         Run run = runs.get(i);
+         GuiDrawUtils.fillRect(poses, left + run.start(), top + run.y(), left + run.end(), top + run.y() + 1, color);
       }
    }
 
    public static void draw(GuiGraphics graphics, int left, int top, int height, int color) {
-      if (height <= 0) return;
-      int width = Math.max(1, Math.round(height * WIDTH / (float)HEIGHT));
-      // Sample at the destination resolution, combining adjacent red pixels.
-      for (int y = 0; y < height; y++) {
-         int sy = Math.min(HEIGHT - 1, (int)((y + 0.5) * HEIGHT / height));
-         for (int x = 0; x < width;) {
-            int sx = Math.min(WIDTH - 1, (int)((x + 0.5) * WIDTH / width));
-            if (!ink(sx, sy)) { x++; continue; }
-            int start = x++;
-            while (x < width && ink(Math.min(WIDTH - 1, (int)((x + 0.5) * WIDTH / width)), sy)) x++;
-            graphics.fill(left + start, top + y, left + x, top + y + 1, color);
-         }
+      var runs = runs(height);
+      for (int i = 0; i < runs.size(); i++) {
+         Run run = runs.get(i);
+         graphics.fill(left + run.start(), top + run.y(), left + run.end(), top + run.y() + 1, color);
       }
    }
 
