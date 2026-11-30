@@ -50,6 +50,16 @@ public class ModuleCategoryPanel extends Panel implements ClientAccess {
       super.init();
    }
 
+   /** Screen prepass, before drag placement, backdrop masks and hover ownership. */
+   public final void prepareCategoryFrame() {
+      this.prepareFrameGeometry();
+   }
+
+   /** Only called by the screen after its category prepass. */
+   public final void drawPreparedCategoryFrame(com.mojang.blaze3d.vertex.PoseStack poses, double mouseX, double mouseY) {
+      this.renderPreparedFrame(poses, mouseX, mouseY);
+   }
+
    public boolean hasSearchMatches() {
       for (GuiElement child : this.children) {
          if (this.isChildVisible(child)) return true;
