@@ -251,7 +251,7 @@ public final class ThemeStudioScreen extends StudioScreen {
       StudioScreenTheme theme = StudioScreenTheme.current();
       graphics.fill(0, 0, width, height, theme.backdrop());
       if (compact) {
-         line(graphics,"Reduce GUI scale to use Theme Studio",left,top,panelWidth,0xffeeeeef);
+         line(graphics,"Reduce GUI scale to use Themes",left,top,panelWidth,0xffeeeeef);
          super.render(graphics,mouseX,mouseY,partialTick);
          return;
       }
@@ -268,7 +268,7 @@ public final class ThemeStudioScreen extends StudioScreen {
       if (previewHeight >= 45) {
          int nav = Math.max(22, panelWidth / 4);
          graphics.fill(x + 2, y + 3, x + nav, y + previewHeight - 2, sample.nav());
-         line(graphics, "STUDIO", x + 8, y + 8, nav - 12, sample.navAccent());
+         line(graphics, "MIO", x + 8, y + 8, nav - 12, sample.navAccent());
          line(graphics, "Modules", x + 8, y + 25, nav - 12, 0xffeeeeef);
          int contentX = x + nav + 7;
          graphics.fill(contentX, y + 8, right - 6, y + 24, buttonColor);
