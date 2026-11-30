@@ -36,4 +36,25 @@ class ClickGuiSearchTextTest {
       assertEquals(new ClickGuiSearchText.Selection(0, 0, 0), ClickGuiSearchText.selection(0, 10, -1));
       assertEquals(new ClickGuiSearchText.Selection(3, 3, 3), ClickGuiSearchText.selection(8, 3, 3));
    }
+   @Test
+   void keepsCaretVisibleWithoutSplittingSupplementaryCharacters() {
+      java.util.function.ToDoubleFunction<String> measure = s -> s.codePointCount(0, s.length()) * 10;
+      var window = ClickGuiSearchText.window("ab😀cd", 6, 30, measure);
+      assertEquals(new ClickGuiSearchText.Window(2, 6, "😀cd"), window);
+      assertEquals(2, ClickGuiSearchText.boundary("ab😀cd", 3));
+      assertEquals(new ClickGuiSearchText.Window(2, 2, ""),
+         ClickGuiSearchText.window("ab😀cd", 3, 0, measure));
+   }
+
+   @Test
+   void resolvesPointerToNearestVisibleCodePointBoundary() {
+      java.util.function.ToDoubleFunction<String> measure = s -> s.codePointCount(0, s.length()) * 10;
+      String text = "ab😀cd";
+      var window = ClickGuiSearchText.window(text, 6, 30, measure);
+      assertEquals(2, ClickGuiSearchText.caretAt(window, text, -10, measure));
+      assertEquals(2, ClickGuiSearchText.caretAt(window, text, 4, measure));
+      assertEquals(4, ClickGuiSearchText.caretAt(window, text, 6, measure));
+      assertEquals(5, ClickGuiSearchText.caretAt(window, text, 16, measure));
+      assertEquals(6, ClickGuiSearchText.caretAt(window, text, 100, measure));
+   }
 }
