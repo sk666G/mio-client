@@ -319,8 +319,11 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                   throw new IllegalStateException("Opening the restored ClickGUI rewrote the saved layout");
                }
                dev.schizo.client.ClientAccess.logger.info("Restarted ClickGUI applied persisted position, collapse and stacking order.");
-               layout.clear();
-               gui.reflowPanelPositions();
+            });
+            context.takeScreenshot("schizo-clickgui-restored-layout");
+            context.runOnClient(minecraft -> {
+               dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.clear();
+               ((ClickGuiScreen)minecraft.screen).reflowPanelPositions();
                ClientContext.configurationManager.save();
             });
             context.waitTicks(2);
