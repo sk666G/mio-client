@@ -546,58 +546,60 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
 
       int bodyHeight = dev.schizo.client.gui.AnimatedRowClip.bodyHeight(this.animatedHeight, baseHeight);
       if (bodyHeight > 0) {
-         poseStack.pushPose();
+         boolean posePushed = false;
+         boolean clipPushed = false;
          try {
-            GuiDrawUtils.flush();
-            ScissorStack.pushIntersection(
-               this.panel
-                  .getX(),
-               this.panel
-                     .getY()
-                  + this.yOffset
-                  + baseHeight,
-               this.panel
-                     .getWidth()
-                  - 1,
-               bodyHeight
-            );
-            try {
-               boolean bodyHover = this.acceptsBodyPress(mouseX, mouseY);
-               double childMouseX = bodyHover ? mouseX : -1, childMouseY = bodyHover ? mouseY : -1;
-               int clipTop = Math.max(this.panel.getHeaderHeight(), this.yOffset + baseHeight);
-               int clipBottom = Math.min(this.panel.getVisibleHeight(), this.yOffset + baseHeight + bodyHeight);
-               for (GuiElement child : this.children) {
-                  if (this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel) {
-                     if (child instanceof SettingComponent<?> settingRow
-                        && dev.schizo.client.gui.AnimatedRowClip.shouldCull(settingRow.canSkipClippedRender(),
-                           child.getYOffset(), child.getHeight(), clipTop, clipBottom, 2)) {
-                        settingRow.resetClippedHover();
-                        continue;
-                     }
-                     if (child instanceof KeybindComponent keybindRow
-                        && dev.schizo.client.gui.AnimatedRowClip.shouldCull(keybindRow.canSkipClippedRender(),
-                           child.getYOffset(), child.getHeight(), clipTop, clipBottom, 2)) {
-                        keybindRow.resetClippedHover();
-                        continue;
-                     }
+            boolean bodyHover = this.acceptsBodyPress(mouseX, mouseY);
+            double childMouseX = bodyHover ? mouseX : -1, childMouseY = bodyHover ? mouseY : -1;
+            int clipTop = Math.max(this.panel.getHeaderHeight(), this.yOffset + baseHeight);
+            int clipBottom = Math.min(this.panel.getVisibleHeight(), this.yOffset + baseHeight + bodyHeight);
+            boolean category = this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel;
+            for (GuiElement child : this.children) {
+               if (category) {
+                  if (child instanceof SettingComponent<?> settingRow
+                     && dev.schizo.client.gui.AnimatedRowClip.shouldCull(settingRow.canSkipClippedRender(),
+                        child.getYOffset(), child.getHeight(), clipTop, clipBottom, 2)) {
+                     settingRow.resetClippedHover();
+                     continue;
                   }
-                  child.render(poseStack, childMouseX, childMouseY);
-                  if (ClientContext.getClickGui().isKeyboardSettingFocused(this, child) && child instanceof AbstractComponent row) {
-                     float left = this.panel.getX() + 3, top = this.panel.getY() + child.getYOffset() + 1;
-                     GuiDrawUtils.flush();
-                     GuiDrawUtils.drawRectOutline(poseStack, left, top, this.panel.getX() + this.panel.getWidth() - 4,
-                        top + row.getBaseHeight() - 2, Color.WHITE);
+                  if (child instanceof KeybindComponent keybindRow
+                     && dev.schizo.client.gui.AnimatedRowClip.shouldCull(keybindRow.canSkipClippedRender(),
+                        child.getYOffset(), child.getHeight(), clipTop, clipBottom, 2)) {
+                     keybindRow.resetClippedHover();
+                     continue;
                   }
                }
-            } finally {
-               try {
+               // Fully culled bodies need neither a batch boundary nor a scissor scope.
+               // Active/side-effectful controls still enter the normal drawing path.
+               if (!clipPushed) {
+                  poseStack.pushPose();
+                  posePushed = true;
                   GuiDrawUtils.flush();
-               } finally {
-                  ScissorStack.pop();
+                  ScissorStack.pushIntersection(this.panel.getX(),
+                     this.panel.getY() + this.yOffset + baseHeight,
+                     this.panel.getWidth() - 1, bodyHeight);
+                  clipPushed = true;
+               }
+               child.render(poseStack, childMouseX, childMouseY);
+               if (ClientContext.getClickGui().isKeyboardSettingFocused(this, child) && child instanceof AbstractComponent row) {
+                  float left = this.panel.getX() + 3, top = this.panel.getY() + child.getYOffset() + 1;
+                  GuiDrawUtils.flush();
+                  GuiDrawUtils.drawRectOutline(poseStack, left, top, this.panel.getX() + this.panel.getWidth() - 4,
+                     top + row.getBaseHeight() - 2, Color.WHITE);
                }
             }
          } finally {
-            poseStack.popPose();
+            try {
+               if (clipPushed) {
+                  try {
+                     GuiDrawUtils.flush();
+                  } finally {
+                     ScissorStack.pop();
+                  }
+               }
+            } finally {
+               if (posePushed) poseStack.popPose();
+            }
          }
       }
       if (this.isFavoriteHandleHovered(mouseX, mouseY)) {
