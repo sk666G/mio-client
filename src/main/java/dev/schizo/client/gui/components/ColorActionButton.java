@@ -21,6 +21,7 @@ public abstract class ColorActionButton extends AbstractComponent {
    protected final ColorSettingComponent editor;
    protected final String label;
    protected Runnable action;
+   private final boolean rightHalf;
 
    public abstract float getLabelOffsetX();
 
@@ -28,8 +29,9 @@ public abstract class ColorActionButton extends AbstractComponent {
       return this.label;
    }
 
-   public ColorActionButton(int yOffset, ColorSettingComponent editor, String label, Runnable action) {
+   public ColorActionButton(int yOffset, ColorSettingComponent editor, String label, boolean rightHalf, Runnable action) {
       super(editor.getPanel(), yOffset);
+      this.rightHalf = rightHalf;
       this.editor = editor;
       this.label = label;
       this.action = action;
@@ -73,30 +75,8 @@ public abstract class ColorActionButton extends AbstractComponent {
 
    @Override
    public boolean isMouseOver(double mouseX, double mouseY) {
-      return mouseX
-            > this.panel
-                  .getX()
-               + this.getLabelOffsetX()
-         && mouseX
-            < this.panel
-                  .getX()
-               + this.getLabelOffsetX()
-               + FontRenderer.INSTANCE
-                  .getWidth(this.getName())
-         && mouseY
-            > this.panel
-                     .getY()
-                  + this.yOffset
-               + 0.0F
-         && mouseY
-            < this.panel
-                     .getY()
-                  + this.yOffset
-               + 0.0F
-               + FontRenderer.INSTANCE
-                  .getHeight()
-               + this.getTextYOffset()
-                  * 2.0F;
+      return ColorPickerInput.actionHit(mouseX, mouseY, this.panel.getX(),
+         this.panel.getY() + this.yOffset, this.panel.getWidth(), this.getHeight(), this.rightHalf);
    }
 
 }

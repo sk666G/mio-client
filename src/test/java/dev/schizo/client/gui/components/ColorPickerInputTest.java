@@ -69,6 +69,19 @@ class ColorPickerInputTest {
       }
    }
 
+   @Test void actionButtonsCoverTheWholeVisibleRowWithoutOverlap() {
+      for (int width : new int[]{1, 80, 81, 92}) {
+         double middle = 10 + width / 2.0;
+         assertTrue(ColorPickerInput.actionHit(10, 20, 10, 20, width, 12, false));
+         assertFalse(ColorPickerInput.actionHit(middle, 20, 10, 20, width, 12, false));
+         assertTrue(ColorPickerInput.actionHit(middle, 20, 10, 20, width, 12, true));
+         assertFalse(ColorPickerInput.actionHit(10 + width, 20, 10, 20, width, 12, true));
+         assertFalse(ColorPickerInput.actionHit(middle, 32, 10, 20, width, 12, true));
+      }
+      assertFalse(ColorPickerInput.actionHit(Double.NaN, 20, 10, 20, 80, 12, false));
+      assertFalse(ColorPickerInput.actionHit(10, 20, 10, 20, 0, 12, false));
+   }
+
    @Test void dragMappingIsClampedAndRejectsInvalidCoordinates() {
       assertEquals(0F, ColorPickerInput.fraction(4, 5, 101));
       assertEquals(0.5F, ColorPickerInput.fraction(55, 5, 101));

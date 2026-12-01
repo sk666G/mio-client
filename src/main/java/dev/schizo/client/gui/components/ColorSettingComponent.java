@@ -98,8 +98,8 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       float total = TextEditorGeometry.width(this.hexDraft.text(), this.hexDraft.text().length(), FontRenderer.INSTANCE::getWidth);
       this.hexScroll = TextEditorGeometry.scroll(this.hexScroll, caret, total, Math.max(0, width - 1));
       int offset = TextEditorGeometry.caretAt(this.hexDraft.text(), mouseX - left + this.hexScroll,
-         FontRenderer.INSTANCE::getWidth);
-      this.hexDraft.moveTo(offset, extend);
+         FontRenderer.INSTANCE::getWidth, -1);
+      if (offset >= 0) this.hexDraft.moveTo(offset, extend);
    }
 
    private void commitHexEdit() {
@@ -311,6 +311,11 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       }
 
       this.refreshStoredColor();
+      if (this.expanded && this.parentCloseState.isOpen()
+         && (this.draggingSaturationBrightness || this.draggingHue || this.draggingAlpha)) {
+         ClientScreen.cursor = CursorType.POINTER;
+         this.applyPointer(mouseX, mouseY);
+      }
       String label = StudioControlStyle.fitText(this.setting.getName(), this.panel.getWidth() - 22);
       FontRenderer.INSTANCE.drawWithoutShadow(poses, label, this.panel.getX() + 4,
          this.getPickerY() + this.getTextYOffset(), this.getUiModule().textColorSetting.getValue());
@@ -327,10 +332,6 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       int size = this.pickerSize();
       int squareX = (int)this.getPickerX() + 5;
       int squareY = this.squareY();
-      if (this.draggingSaturationBrightness || this.draggingHue || this.draggingAlpha) {
-         ClientScreen.cursor = CursorType.POINTER;
-         this.applyPointer(mouseX, mouseY);
-      }
       int alpha = this.storedColor().getAlpha();
 
       int hueColor = Color.HSBtoRGB(this.hsb[0], 1.0F, 1.0F);
@@ -417,7 +418,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       int size = this.pickerSize();
       float x = ColorPickerInput.fraction(mouseX, (int)this.getPickerX() + 5, size);
       float y = ColorPickerInput.fraction(mouseY, this.squareY(), size);
-      if (!Float.isFinite(x) || !Float.isFinite(y) || (mouseX == -1 && mouseY == -1)) return;
+      if (!Float.isFinite(x) || !Float.isFinite(y) || !TextEditorGeometry.validPointer(mouseX, mouseY)) return;
       int alpha = this.storedColor().getAlpha();
       if (this.draggingSaturationBrightness) {
          this.hsb[1] = x;
@@ -532,9 +533,11 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       if (button == 0 && this.expanded && this.parentCloseState.isOpen()) this.applyPointer(mouseX, mouseY);
       this.controls.forEach(control -> control.mouseReleased(mouseX, mouseY, button));
       super.mouseReleased(mouseX, mouseY, button);
-      this.draggingSaturationBrightness = false;
-      this.draggingHue = false;
-      this.draggingAlpha = false;
+      if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+         this.draggingSaturationBrightness = false;
+         this.draggingHue = false;
+         this.draggingAlpha = false;
+      }
    }
 
    private void updateHsbFromColor(Color color) {
@@ -560,7 +563,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
 
    private static class PasteControl extends ColorActionButton {
       PasteControl(int yOffset, ColorSettingComponent editor) {
-         super(yOffset, editor, "Paste", () -> {
+         super(yOffset, editor, "Paste", true, () -> {
             try {
                Color pasted = ColorPickerInput.parse(ClientAccess.schizoMinecraft.keyboardHandler.getClipboard(),
                   editor.storedColor().getAlpha(), editor.setting.opaqueColor);
@@ -601,7 +604,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
 
    private static class CopyControl extends ColorActionButton {
       CopyControl(int yOffset, ColorSettingComponent editor) {
-         super(yOffset, editor, "Copy", () -> {
+         super(yOffset, editor, "Copy", false, () -> {
             ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(ColorUtils.toHex(editor.getSelectedColor(), true));
             editor.copyTimer.reset();
          });

@@ -12,6 +12,15 @@ final class ColorPickerInput {
       return (float)Math.max(0, Math.min(1, (pointer - start) / Math.max(1, size - 1)));
    }
 
+   /** The two action buttons occupy adjacent, non-overlapping halves of the visible row. */
+   static boolean actionHit(double x, double y, int left, int top, int width, int height, boolean rightHalf) {
+      if (width <= 0 || height <= 0) return false;
+      double middle = left + width / 2.0;
+      double start = rightHalf ? middle : left;
+      double end = rightHalf ? left + (double)width : middle;
+      return x >= start && x < end && y >= top && y < top + (double)height;
+   }
+
    /** Inverse of fraction() for a normalized visual marker, including tiny tracks. */
    static float markerOffset(float fraction, int size) {
       if (!Float.isFinite(fraction) || size <= 1) return 0F;
