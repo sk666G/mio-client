@@ -1,5 +1,4 @@
 import java.awt.image.BufferedImage
-import java.util.Base64
 import javax.imageio.ImageIO
 
 plugins {
@@ -115,38 +114,29 @@ fabricApi {
     }
 }
 
-// Keep the packaged mod icon identical to the startup and HUD emblem.
-def emblemSource = layout.projectDirectory.file('src/main/java/dev/schizo/client/render/ClientEmblem.java')
+// The Fabric icon uses the same uploaded raster image as the live GUI.
+def emblemSource = layout.projectDirectory.file('src/main/resources/assets/schizo/textures/gui/branding/purple_g.png')
 def emblemResources = layout.buildDirectory.dir('generated/resources/emblem')
 def generateEmblemIcon = tasks.register('generateEmblemIcon') {
     inputs.file(emblemSource).withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.dir(emblemResources)
     doLast {
-        String source = emblemSource.asFile.getText('UTF-8')
-        def maskMatch = source =~ /Base64\.getDecoder\(\)\.decode\(\s*"([A-Za-z0-9+\/=]+)"/
-        def widthMatch = source =~ /public static final int WIDTH = (\d+);/
-        def heightMatch = source =~ /public static final int HEIGHT = (\d+);/
-        if (!maskMatch.find() || !widthMatch.find() || !heightMatch.find()) {
-            throw new GradleException('Could not locate ClientEmblem mask dimensions and bytes')
+        def source = ImageIO.read(emblemSource.asFile)
+        if (source == null || source.width != 186 || source.height != 192) {
+            throw new GradleException('Invalid uploaded client logo PNG')
         }
-        int width = widthMatch.group(1).toInteger()
-        int height = heightMatch.group(1).toInteger()
-        byte[] mask = Base64.getDecoder().decode(maskMatch.group(1))
         int canvas = 128
-        if (width <= 0 || height <= 0 || width > canvas || height > canvas ||
-                width % 8 != 0 || mask.length != width.intdiv(8) * height) {
-            throw new GradleException('Invalid ClientEmblem mask for packaged icon')
-        }
+        int height = canvas
+        int width = Math.round(source.width * canvas / (float) source.height)
         def image = new BufferedImage(canvas, canvas, BufferedImage.TYPE_INT_ARGB)
         try {
-            int left = (canvas - width).intdiv(2)
-            int top = (canvas - height).intdiv(2)
-            for (int y = 0; y < height; y++) {
-                for (int x = 0; x < width; x++) {
-                    if ((mask[y * width.intdiv(8) + x.intdiv(8)] & (128 >>> (x % 8))) != 0) {
-                        image.setRGB(left + x, top + y, 0xFFA855F7 as int)
-                    }
-                }
+            def graphics = image.createGraphics()
+            try {
+                graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+                    java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+                graphics.drawImage(source, (canvas - width).intdiv(2), 0, width, height, null)
+            } finally {
+                graphics.dispose()
             }
             File icon = emblemResources.get().file('assets/schizo/textures/emblem_icon.png').asFile
             icon.parentFile.mkdirs()
@@ -154,6 +144,7 @@ def generateEmblemIcon = tasks.register('generateEmblemIcon') {
                 throw new GradleException('PNG writer unavailable')
             }
         } finally {
+            source.flush()
             image.flush()
         }
     }

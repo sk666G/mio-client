@@ -4,68 +4,64 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ClientEmblemTest {
-   @Test void maskPreservesSourceSilhouetteAndTransparentBackground() {
-      int ink = 0;
-      for (int y = 0; y < ClientEmblem.HEIGHT; y++)
-         for (int x = 0; x < ClientEmblem.WIDTH; x++)
-            if (ClientEmblem.ink(x, y)) ink++;
-      assertEquals(1927, ink);
-      assertFalse(ClientEmblem.ink(0, 0));
-      assertFalse(ClientEmblem.ink(95, 100));
-      assertEquals(0xFFA855F7, ClientEmblem.PRIMARY);
-      assertEquals(0xFF000000, LoadingOverlayRenderer.BACKGROUND);
+   @Test void packagedLogoUsesUploadedRasterWithAlphaAndOriginalColors() throws Exception {
+      try (var stream = ClientEmblemTest.class.getResourceAsStream(ClientEmblem.RESOURCE)) {
+         assertNotNull(stream);
+         byte[] bytes = stream.readAllBytes();
+         assertEquals("88081e52f41d03c276d6b84e4df831b69e907a80c517b6177753ae818e330971",
+            java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes)));
+         var image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+         assertNotNull(image);
+         assertEquals(ClientEmblem.WIDTH, image.getWidth());
+         assertEquals(ClientEmblem.HEIGHT, image.getHeight());
+         assertTrue(image.getColorModel().hasAlpha());
+         assertEquals(0, image.getRGB(0, 0) >>> 24);
+         assertEquals(0, image.getRGB(image.getWidth()-1, image.getHeight()-1) >>> 24);
+         assertEquals(0xFFA855F7, ClientEmblem.PRIMARY);
+         assertEquals(0xFF000000, LoadingOverlayRenderer.BACKGROUND);
+         image.flush();
+      }
    }
 
    @Test void loadingEmblemFitsSmallAndLargeViewports() {
       assertEquals(1, LoadingOverlayRenderer.emblemHeight(1, 1));
       assertEquals(30, LoadingOverlayRenderer.emblemHeight(300, 90));
       assertEquals(160, LoadingOverlayRenderer.emblemHeight(1920, 1080));
-      assertEquals(96, ClientEmblem.widthForHeight(101));
-   }
-   @Test void cachedRunsPreserveSourceCoverageAndStayInsideViewport() {
-      var runs = ClientEmblem.runs(ClientEmblem.HEIGHT);
-      assertSame(runs, ClientEmblem.runs(ClientEmblem.HEIGHT));
-      assertEquals(1927, runs.stream().mapToInt(run -> run.end() - run.start()).sum());
-      for (var run : runs) {
-         assertTrue(run.start() >= 0 && run.end() <= ClientEmblem.WIDTH);
-         assertTrue(run.y() >= 0 && run.y() < ClientEmblem.HEIGHT);
-         for (int x = run.start(); x < run.end(); x++) assertTrue(ClientEmblem.ink(x, run.y()));
-      }
-      assertThrows(UnsupportedOperationException.class, () -> runs.clear());
-      assertTrue(ClientEmblem.runs(0).isEmpty());
+      assertEquals(ClientEmblem.WIDTH, ClientEmblem.widthForHeight(ClientEmblem.HEIGHT));
+      assertEquals(155, ClientEmblem.widthForHeight(160));
    }
 
-   @Test void cacheEvictionDoesNotChangeGeometry() {
-      var original = ClientEmblem.runs(27);
-      for (int height = 30; height < 40; height++) ClientEmblem.runs(height);
-      var restored = ClientEmblem.runs(27);
-      assertNotSame(original, restored);
-      assertEquals(original, restored);
+   @Test void callerColorsOnlyAffectOpacity() {
+      assertEquals(0xFFFFFFFF, ClientEmblem.textureColor(ClientEmblem.PRIMARY));
+      assertEquals(0x80FFFFFF, ClientEmblem.textureColor(0x80000000));
+      assertEquals(0x00FFFFFF, ClientEmblem.textureColor(0));
    }
 
-   @Test void packagedModIconMatchesEveryCanonicalMaskPixel() throws java.io.IOException {
+   @Test void packagedModIconIsResampledFromTheSameImage() throws Exception {
       String path = "/assets/schizo/textures/emblem_icon.png";
-      try (var stream = ClientEmblemTest.class.getResourceAsStream(path)) {
-         assertNotNull(stream, "Generated Fabric icon must be packaged as a resource");
+      try (var stream = ClientEmblemTest.class.getResourceAsStream(path);
+           var sourceStream = ClientEmblemTest.class.getResourceAsStream(ClientEmblem.RESOURCE)) {
+         assertNotNull(stream);
+         assertNotNull(sourceStream);
          var image = javax.imageio.ImageIO.read(stream);
-         assertNotNull(image);
+         var source = javax.imageio.ImageIO.read(sourceStream);
          assertEquals(128, image.getWidth());
          assertEquals(128, image.getHeight());
-         int left = (128 - ClientEmblem.WIDTH) / 2;
-         int top = (128 - ClientEmblem.HEIGHT) / 2;
-         int count = 0;
-         for (int y = 0; y < 128; y++) {
-            for (int x = 0; x < 128; x++) {
-               int sx = x - left, sy = y - top;
-               boolean ink = sx >= 0 && sx < ClientEmblem.WIDTH && sy >= 0
-                  && sy < ClientEmblem.HEIGHT && ClientEmblem.ink(sx, sy);
-               int expected = ink ? ClientEmblem.PRIMARY : 0;
-               assertEquals(expected, image.getRGB(x, y));
-               if (ink) count++;
-            }
+         var expected = new java.awt.image.BufferedImage(128, 128, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+         var graphics = expected.createGraphics();
+         try {
+            graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+               java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            int width = ClientEmblem.widthForHeight(128);
+            graphics.drawImage(source, (128-width)/2, 0, width, 128, null);
+         } finally {
+            graphics.dispose();
          }
-         assertEquals(1927, count);
+         assertArrayEquals(expected.getRGB(0, 0, 128, 128, null, 0, 128),
+            image.getRGB(0, 0, 128, 128, null, 0, 128));
+         expected.flush();
          image.flush();
+         source.flush();
       }
       try (var metadata = ClientEmblemTest.class.getResourceAsStream("/fabric.mod.json")) {
          assertNotNull(metadata);
