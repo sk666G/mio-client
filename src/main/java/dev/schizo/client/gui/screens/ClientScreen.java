@@ -298,12 +298,8 @@ public class ClientScreen extends Screen implements ClientAccess {
    public boolean charTyped(CharacterEvent event) {
       if (this.closing) return true;
       if (this.activeKeybindCapture() != null) return true;
-      SettingComponent<?> owner = this.ownedSetting();
-      if (owner != null) {
-         SettingComponent<?> editor = this.validateFocusedSetting(owner);
-         if (editor != null) editor.textTyped(event.codepointAsString());
-         return true; // An invalidated draft still owns this input event.
-      }
+      if (EditorInputRouting.consume(this.ownedSetting(), this::validateFocusedSetting,
+         editor -> editor.textTyped(event.codepointAsString()))) return true;
       String characters = event.codepointAsString();
       for (int panelIndex = this.panels.size() - 1; panelIndex >= 0; panelIndex--) {
          Panel panel = this.panels.get(panelIndex);
@@ -537,17 +533,12 @@ public class ClientScreen extends Screen implements ClientAccess {
          }
          return true;
       }
-      SettingComponent<?> owner = this.ownedSetting();
-      if (owner != null) {
-         SettingComponent<?> editor = this.validateFocusedSetting(owner);
-         if (editor != null) {
-            editor.keyPressed(event.key());
-            if (!editor.editing && ClientContext.getClickGui().getEditingSetting()==editor) {
-               ClientContext.getClickGui().setEditingSetting(null);
-            }
+      if (EditorInputRouting.consume(this.ownedSetting(), this::validateFocusedSetting, editor -> {
+         editor.keyPressed(event.key());
+         if (!editor.editing && ClientContext.getClickGui().getEditingSetting() == editor) {
+            ClientContext.getClickGui().setEditingSetting(null);
          }
-         return true; // Never reinterpret a stale editor's key as a screen shortcut.
-      }
+      })) return true;
 
       for (int panelIndex = this.panels.size() - 1; panelIndex >= 0; panelIndex--) {
          Panel panel = this.panels.get(panelIndex);
