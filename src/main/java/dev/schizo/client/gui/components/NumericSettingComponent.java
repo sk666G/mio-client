@@ -48,6 +48,11 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       return this.getClass() == NumericSettingComponent.class && !this.dragging && !this.selecting && !this.editing;
    }
 
+   @Override protected void resetClippedHover() {
+      super.resetClippedHover();
+      this.sliderInitialized = false;
+   }
+
    private String getBlinkingCursor() {
       if (this.cursorBlinkTimer
          .hasElapsed(500L)) {
@@ -369,6 +374,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       if (button == 0) {
          this.dragging = true;
          this.applyPointer(mouseX);
+         this.snapSliderToStoredValue();
       }
 
       if (button == 1) this.beginEditing();
@@ -426,9 +432,17 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       }
    }
 
+   private void snapSliderToStoredValue() {
+      float target = StudioControlGeometry.fraction(this.setting.getValue().doubleValue(),
+         this.setting.getMinimumValue().doubleValue(), this.setting.getMaximumValue().doubleValue());
+      this.sliderFillAnimation.setValue(target);
+      this.sliderInitialized = true;
+   }
+
    @Override
    public void cancelInput() {
       super.cancelInput();
+      this.sliderInitialized = false;
       this.dragging=false;
       this.selecting=false;
       this.lastSelectionX=Double.NaN;
@@ -453,8 +467,10 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       }
       boolean wasDragging = this.dragging;
       this.dragging = false;
-      if (wasDragging && TextEditorGeometry.validPointer(mouseX, mouseY)
-         && !this.isUnavailable() && this.parentCloseState.isOpen()) this.applyPointer(mouseX);
+      if (wasDragging && !this.isUnavailable() && this.parentCloseState.isOpen()) {
+         if (TextEditorGeometry.validPointer(mouseX, mouseY)) this.applyPointer(mouseX);
+         this.snapSliderToStoredValue();
+      }
    }
 
    @Override public void textTyped(String text) {
@@ -470,9 +486,8 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          return true;
       }
       if (action == KeyboardSettingControl.Action.SECONDARY) return false;
-      double min = this.setting.getMinimumValue().doubleValue(), max = this.setting.getMaximumValue().doubleValue();
-      double value = this.setting.getValue().doubleValue();
-      double next = NumericControlInput.keyboardStep(value, min, max, this.setting.getValue() instanceof Integer,
+      double next = NumericControlInput.keyboardStepForStorage(this.setting.getValue(),
+         this.setting.getMinimumValue(), this.setting.getMaximumValue(),
          action == KeyboardSettingControl.Action.INCREASE);
       if (!Double.isFinite(next)) return false;
       if (NumericControlInput.changesValue(next, this.setting.getValue())) this.numberSetting.setNumber(next);

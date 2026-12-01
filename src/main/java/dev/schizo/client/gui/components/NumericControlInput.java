@@ -85,6 +85,25 @@ final class NumericControlInput {
       return Math.max(lower, Math.min(upper, current + (increase ? step : -step)));
    }
 
+   /** A keyboard step must advance by at least one representable storage value when possible. */
+   static double keyboardStepForStorage(Number value, Number min, Number max, boolean increase) {
+      double lower = min.doubleValue(), upper = max.doubleValue();
+      double current = value.doubleValue();
+      double next = keyboardStep(current, lower, upper, value instanceof Integer, increase);
+      if (!Double.isFinite(next)) return next;
+      if (value instanceof Float stored) {
+         float candidate = (float)next;
+         if (candidate == stored && (increase ? current < upper : current > lower)) {
+            candidate = increase ? Math.nextUp(stored) : Math.nextDown(stored);
+         }
+         return Math.max(lower, Math.min(upper, candidate));
+      }
+      if (value instanceof Double && next == current && (increase ? current < upper : current > lower)) {
+         return Math.max(lower, Math.min(upper, increase ? Math.nextUp(current) : Math.nextDown(current)));
+      }
+      return next;
+   }
+
    /** Compare after conversion to the setting's storage type to avoid redundant float writes. */
    static boolean changesValue(double proposed, Number current) {
       if (!Double.isFinite(proposed)) return false;

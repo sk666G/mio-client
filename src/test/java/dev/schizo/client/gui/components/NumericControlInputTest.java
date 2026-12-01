@@ -160,6 +160,19 @@ class NumericControlInputTest {
       assertEquals(2.0, NumericControlInput.keyboardStep(1, 1.5, 5.5, true, false));
    }
 
+   @Test void keyboardStepAdvancesAcrossAdjacentRepresentableValues() {
+      float f = 1F, fNext = Math.nextUp(f);
+      assertEquals((double)fNext, NumericControlInput.keyboardStepForStorage(f, f, fNext, true), 0D);
+      assertEquals((double)f, NumericControlInput.keyboardStepForStorage(fNext, f, fNext, false), 0D);
+      assertEquals((double)fNext, NumericControlInput.keyboardStepForStorage(fNext, f, fNext, true), 0D);
+      double d = 1D, dNext = Math.nextUp(d);
+      assertEquals(dNext, NumericControlInput.keyboardStepForStorage(d, d, dNext, true), 0D);
+      assertEquals(d, NumericControlInput.keyboardStepForStorage(dNext, d, dNext, false), 0D);
+      assertEquals(Double.MIN_VALUE, NumericControlInput.keyboardStepForStorage(0D, 0D, Double.MIN_VALUE, true), 0D);
+      assertEquals(6D, NumericControlInput.keyboardStepForStorage(5, 0, 10, true), 0D);
+      assertEquals(5.1D, NumericControlInput.keyboardStepForStorage(5D, 0D, 10D, true), 1e-8);
+   }
+
    @Test void keyboardStepUsesOnePercentAndRejectsInvalidRanges() {
       assertEquals(5.1, NumericControlInput.keyboardStep(5, 0, 10, false, true), 1e-8);
       assertEquals(0.0, NumericControlInput.keyboardStep(0.01, 0, 10, false, false));
