@@ -64,25 +64,34 @@ public class FloatAnimation {
    }
 
    public void setTarget(float newTargetValue, long newDurationMillis) {
+      this.retarget(newTargetValue, newDurationMillis, this.lastEasing);
+   }
+
+   /** Sample the old segment exactly once and return the new interpolation origin.
+    * An explicit curve lets elapsed-time wrappers establish the correct easing
+    * even if the old segment has not yet been rendered.
+    */
+   float retarget(float newTargetValue, long newDurationMillis, Function easing) {
       requireFinite(newTargetValue);
       if (newDurationMillis <= 0L || UiMotionPolicy.isReducedMotion()) {
          this.setValue(newTargetValue);
-         return;
+         return newTargetValue;
       }
       if (this.targetValue != newTargetValue) {
          long nowNanos = this.nanoTime.getAsLong();
-         float sampled = this.valueAt(nowNanos, this.lastEasing);
+         float sampled = this.valueAt(nowNanos, easing);
          // A rapid reversal can return to the still-displayed value. There is
          // no segment to animate, and a settled control needs no clock reads.
          if (Float.compare(sampled, newTargetValue) == 0) {
             this.setValue(newTargetValue);
-            return;
+            return newTargetValue;
          }
          this.startValue = sampled;
          this.targetValue = newTargetValue;
          this.startedAtNanos = nowNanos;
          this.durationNanos = TimeUnit.MILLISECONDS.toNanos(newDurationMillis);
       }
+      return this.startValue;
    }
 
    private boolean settleIfIdleOrReduced() {

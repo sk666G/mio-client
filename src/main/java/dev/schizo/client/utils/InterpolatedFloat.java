@@ -41,10 +41,11 @@ public class InterpolatedFloat {
             return;
          }
          if (this.targetValue != value) {
-            this.previousValue = this.sampleTimed();
             Object speed = this.speedSupplier.get();
             float multiplier = speed instanceof Number number ? number.floatValue() : 1.0F;
-            this.timedAnimation.setTarget(value, UiMotionPolicy.durationMillis(this.baseDurationMillis, multiplier));
+            this.previousValue = this.timedAnimation.retarget(value,
+               UiMotionPolicy.durationMillis(this.baseDurationMillis, multiplier),
+               this.easingEnabled ? EASE_OUT : null);
             this.targetValue = value;
          }
          return;

@@ -342,6 +342,41 @@ class FloatAnimationTest {
    }
 
    @Test
+   void timedWrapperRetargetsFromOneClockSampleEvenBeforeFirstRender() {
+      AtomicLong clock = new AtomicLong();
+      AtomicLong reads = new AtomicLong();
+      var animation = new FloatAnimation(() -> {
+         reads.incrementAndGet();
+         return clock.get();
+      });
+      var wrapper = new InterpolatedFloat(() -> 1F, true, 1000L, animation);
+      wrapper.setTarget(80F);
+      clock.set(500L * MILLIS);
+      long before = reads.get();
+      wrapper.setTarget(0F);
+      assertEquals(before + 1L, reads.get());
+      assertEquals(70F, wrapper.previousValue, 0.000001F);
+      assertEquals(70F, wrapper.updateAndGet(), 0.000001F);
+      clock.set(1000L * MILLIS);
+      assertEquals(8.75F, wrapper.updateAndGet(), 0.000001F);
+      clock.set(1500L * MILLIS);
+      assertEquals(0F, wrapper.updateAndGet());
+   }
+
+   @Test
+   void timedWrapperLinearRetargetKeepsItsActualOrigin() {
+      AtomicLong clock = new AtomicLong();
+      var wrapper = new InterpolatedFloat(() -> 1F, false, 1000L, new FloatAnimation(clock::get));
+      wrapper.setTarget(100F);
+      clock.set(250L * MILLIS);
+      wrapper.setTarget(50F);
+      assertEquals(25F, wrapper.previousValue);
+      assertEquals(25F, wrapper.updateAndGet());
+      clock.set(750L * MILLIS);
+      assertEquals(37.5F, wrapper.updateAndGet());
+   }
+
+   @Test
    void roundedProgressDoesNotSettleBeforeTheDurationBoundary() {
       AtomicLong clock = new AtomicLong();
       AtomicLong reads = new AtomicLong();
