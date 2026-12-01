@@ -19,6 +19,7 @@ import dev.schizo.mixin.KeyMappingAccessor;
 import net.minecraft.locale.Language;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.Font.DisplayMode;
+import net.minecraft.network.chat.Component;
 
 /**
  * Local movement-key display inspired by BlackOut Keys (KassuK and OLEPOSSU).
@@ -29,6 +30,7 @@ public final class KeystrokesModule extends HudWidgetModule {
    private final FloatAnimation[] animations = new FloatAnimation[7];
    private final HudTextWidthCache[] widths = new HudTextWidthCache[7];
    private final KeystrokesLabelCache<KeyMapping>[] labels;
+   private final HudListWork.LabelCache<Component>[] displayLabels;
    private final KeyMapping[] bindings = new KeyMapping[7];
    private final Setting<Boolean> jump;
    private final Setting<Boolean> mouse;
@@ -42,6 +44,7 @@ public final class KeystrokesModule extends HudWidgetModule {
    public KeystrokesModule() {
       super("Keystrokes", "keys", "wasd");
       this.labels = (KeystrokesLabelCache<KeyMapping>[]) new KeystrokesLabelCache<?>[7];
+      this.displayLabels = (HudListWork.LabelCache<Component>[]) new HudListWork.LabelCache<?>[7];
       this.jump = this.add(new BooleanSetting("Jump", true));
       this.mouse = this.add(new BooleanSetting("Mouse", true));
       this.theme = this.add(new BooleanSetting("ThemeColor", true));
@@ -52,6 +55,7 @@ public final class KeystrokesModule extends HudWidgetModule {
       for (int i = 0; i < this.animations.length; i++) {
          this.animations[i] = new FloatAnimation();
          this.widths[i] = new HudTextWidthCache();
+         this.displayLabels[i] = new HudListWork.LabelCache<>(Component::literal);
          this.labels[i] = new KeystrokesLabelCache<>(binding -> binding.getTranslatedKeyMessage().getString(), PREVIEW[i]);
       }
       var widget = new ResizableHudWidgetRenderer(this);
@@ -116,19 +120,20 @@ public final class KeystrokesModule extends HudWidgetModule {
          if (!KeystrokesGeometry.visible(i, showJump, showMouse)) continue;
          KeyMapping binding = this.bindings[i];
          String text = this.labels[i].resolve(binding, ((KeyMappingAccessor)binding).getKey(), language, now);
+         Component display = this.displayLabels[i].get(text);
          float width = this.widths[i].measure(text, identity, font::getWidth);
          float scale = Math.min(1F, (KeystrokesGeometry.width(i) - 4F) / Math.max(1F, width));
          float x = KeystrokesGeometry.x(i) + (KeystrokesGeometry.width(i) - width * scale) / 2F;
          float y = KeystrokesGeometry.y(i, showJump) + (KeystrokesGeometry.CELL - fontHeight * scale) / 2F;
          if (scale == 1F) {
-            font.drawWithoutShadow(poses, text, x, y, 0xFFF2F3F6, DisplayMode.NORMAL);
+            font.drawWithoutShadow(poses, display, x, y, 0xFFF2F3F6, DisplayMode.NORMAL);
             continue;
          }
          poses.pushPose();
          try {
             poses.translate(x, y, 0F);
             poses.scale(scale, scale, 1F);
-            font.drawWithoutShadow(poses, text, 0F, 0F, 0xFFF2F3F6, DisplayMode.NORMAL);
+            font.drawWithoutShadow(poses, display, 0F, 0F, 0xFFF2F3F6, DisplayMode.NORMAL);
          } finally {
             poses.popPose();
          }

@@ -98,20 +98,29 @@ final class HudListWork {
 
    /** Evaluate the live label each time, creating its display object only when it changes. */
    static <T> Supplier<T> reuseLabel(Supplier<String> source, Function<String, T> create) {
-      return new Supplier<>() {
-         private String lastLabel;
-         private T cached;
-         private boolean initialized;
+      LabelCache<T> cache = new LabelCache<>(create);
+      return () -> cache.get(source.get());
+   }
 
-         @Override public T get() {
-            String label = source.get();
-            if (!initialized || !Objects.equals(lastLabel, label)) {
-               cached = create.apply(label);
-               lastLabel = label;
-               initialized = true;
-            }
-            return cached;
+   /** Retain one display object for a label, including across equal-string refreshes. */
+   static final class LabelCache<T> {
+      private final Function<String, T> create;
+      private String lastLabel;
+      private T cached;
+      private boolean initialized;
+
+      LabelCache(Function<String, T> create) {
+         this.create = Objects.requireNonNull(create);
+      }
+
+      T get(String label) {
+         if (!this.initialized || !Objects.equals(this.lastLabel, label)) {
+            T next = this.create.apply(label);
+            this.cached = next;
+            this.lastLabel = label;
+            this.initialized = true;
          }
-      };
+         return this.cached;
+      }
    }
 }
