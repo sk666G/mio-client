@@ -129,6 +129,20 @@ class PanelBoundsTest {
       assertEquals(-10.25, PanelBounds.clampScroll(-10.25, 120, 100), 0.001);
    }
 
+   @Test void viewportHeightChangesWithoutChangingMeasuredContent() {
+      assertEquals(100, PanelBounds.viewportHeight(300, 100, false));
+      assertEquals(180, PanelBounds.viewportHeight(300, 180, false));
+      assertEquals(80, PanelBounds.viewportHeight(80, 180, false));
+      assertEquals(300, PanelBounds.viewportHeight(300, 100, true));
+      assertEquals(-120D, PanelBounds.clampScroll(-200D, 300, 180));
+   }
+
+   @Test void keyboardRevealUsesTheActualTruncatedRowPosition() {
+      assertEquals(-10.75D, PanelBounds.revealRow(-10.75D, 30, 20, 20, 300, 100));
+      assertEquals(-11D, PanelBounds.revealRow(-10.75D, 91, 20, 20, 300, 100));
+      assertEquals(-10D, PanelBounds.revealRow(-11.75D, 30, 20, 20, 300, 100));
+   }
+
    @Test void keyboardRevealUsesDisplayedPositionDuringScroll() {
       // The requested target may already be much farther down than the current sample.
       assertEquals(-15.0, PanelBounds.revealRow(-15, 60, 16, 20, 300, 100), 0.001);

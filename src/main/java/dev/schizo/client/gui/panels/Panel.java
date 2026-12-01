@@ -110,12 +110,15 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    }
 
    public void updateLayout() {
+      this.updateLayout(this.sampleChildVisibility());
+   }
+
+   private void updateLayout(Predicate<GuiElement> visible) {
       int animatedScrollOffset = (int)this.displayedScrollOffset;
       int nextYOffset = this.getHeaderHeight()
          + 1
          + animatedScrollOffset;
 
-      Predicate<GuiElement> visible = this.sampleChildVisibility();
       for (GuiElement child : this.children) {
          if (!visible.test(child)) {
             child.setYOffset(0);
@@ -125,21 +128,21 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          }
       }
 
-      int heightLimit = this.getHeightLimit();
       this.contentHeight = nextYOffset - animatedScrollOffset;
-      if (this.heightLimitDisabled && !this.isDocked()) {
-         this.height = this.contentHeight;
-      } else {
-         this.height = Math.min(
-            this.contentHeight, heightLimit
-         );
-      }
+      this.updateViewportBounds(visible);
+   }
+
+   /** Content geometry is already measured; a vertical move changes only the viewport. */
+   private void updateViewportBounds(Predicate<GuiElement> visible) {
+      this.height = PanelBounds.viewportHeight(this.contentHeight, this.getHeightLimit(),
+         this.heightLimitDisabled && !this.isDocked());
       this.recoverScrollOffset();
       float bounded = (float)PanelBounds.clampScroll(this.displayedScrollOffset, this.contentHeight, this.height);
       if (bounded != this.displayedScrollOffset) {
+         int shift = PanelBounds.scrollPixelDelta(this.displayedScrollOffset, bounded);
          this.displayedScrollOffset = bounded;
          this.scrollAnimation.setValue(bounded);
-         this.shiftVisibleRows((int)bounded - animatedScrollOffset, visible);
+         this.shiftVisibleRows(shift, visible);
       }
    }
 
@@ -249,7 +252,8 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
             this.setY(PanelBounds.clampPosition(mouseY - this.dragOffsetY, clickGui.panelPositionBottom(this), this.getHeaderHeight()));
             // The category prepass already laid out rows at the old Y. Only a
             // vertical move can change its available viewport height.
-            if (!(this instanceof ModuleCategoryPanel) || this.y != previousY) this.updateLayout();
+            if (!(this instanceof ModuleCategoryPanel)) this.updateLayout();
+            else if (this.y != previousY) this.updateViewportBounds(this.sampleChildVisibility());
          } else {
             this.placeWithinViewport(mouseX - this.dragOffsetX, mouseY - this.dragOffsetY, width, height);
          }
@@ -375,16 +379,16 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       // Category heights are sampled before assigning any row positions.
       // Other panel types retain their existing update/draw contract.
       boolean coherentCategory = this instanceof ModuleCategoryPanel;
+      Predicate<GuiElement> visible = coherentCategory ? this.sampleChildVisibility() : null;
       if (coherentCategory) {
          if (this.expanded || expansionValue > 0) {
-            Predicate<GuiElement> visible = this.sampleChildVisibility();
             for (GuiElement child : this.children) {
                if (child instanceof ModuleComponent module && visible.test(child)) {
                   module.prepareFrameHeight();
                }
             }
          }
-         this.updateLayout();
+         this.updateLayout(visible);
       }
       this.recoverScrollOffset();
       this.scrollAnimation.setTarget((float)this.scrollOffset,
@@ -400,7 +404,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          if (bounded != sampled) this.scrollAnimation.setValue(bounded);
          int shift = PanelBounds.scrollPixelDelta(previous, bounded);
          if (shift != 0) {
-            if (coherentCategory) this.shiftVisibleRows(shift, this.sampleChildVisibility());
+            if (coherentCategory) this.shiftVisibleRows(shift, visible);
             else this.updateLayout();
          }
       }

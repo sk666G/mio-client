@@ -44,6 +44,10 @@ final class PanelBounds {
       return outline || bottomAlpha > 0 || topAlpha > 0;
    }
 
+   static int viewportHeight(int contentHeight, int limit, boolean unlimited) {
+      return unlimited ? contentHeight : Math.min(contentHeight, limit);
+   }
+
    static double clampScroll(double offset, int contentHeight, int viewportHeight) {
       if (!Double.isFinite(offset)) return 0.0;
       return Math.clamp(offset, Math.min(0.0, (double)viewportHeight - contentHeight), 0.0);
@@ -65,8 +69,10 @@ final class PanelBounds {
       int body = Math.max(0, viewportHeight - headerHeight);
       if (body == 0 || rowHeight <= 0) return clampScroll(current, contentHeight, viewportHeight);
       double offset = clampScroll(current, contentHeight, viewportHeight);
-      if (rowTop + offset < headerHeight || rowHeight > body) offset = headerHeight - (double)rowTop;
-      else if (rowTop + rowHeight + offset > viewportHeight) offset = viewportHeight - (double)rowTop - rowHeight;
+      // Row drawing uses the truncated pixel offset, not the fractional animation sample.
+      int pixelOffset = (int)offset;
+      if ((long)rowTop + pixelOffset < headerHeight || rowHeight > body) offset = headerHeight - (double)rowTop;
+      else if ((long)rowTop + rowHeight + pixelOffset > viewportHeight) offset = viewportHeight - (double)rowTop - rowHeight;
       return clampScroll(offset, contentHeight, viewportHeight);
    }
 
