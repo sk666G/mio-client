@@ -18,6 +18,20 @@ class HudTextWidthCacheTest {
       }
    }
 
+   @Test void rowSpacingCollapsesContinuouslyWithVisibility() {
+      assertEquals(0F, HudTextRow.rowAdvance(9, 0F));
+      assertEquals(10F, HudTextRow.rowAdvance(9, 1F));
+      assertEquals(5F, HudTextRow.rowAdvance(9, 0.5F));
+      assertEquals(0.01F, HudTextRow.rowAdvance(9, 0.001F), 0.000001F);
+      assertEquals(0F, HudTextRow.rowAdvance(9, Float.NaN));
+      float previous = 0F;
+      for (int i = 0; i <= 1000; i++) {
+         float next = HudTextRow.rowAdvance(9, HudTextRow.easeVisibility(i / 1000F));
+         assertTrue(next >= previous && next <= 10F);
+         previous = next;
+      }
+   }
+
    @Test void hiddenRowsResetWidthAndVisibleRowsKeepRefreshingText() {
       boolean prior = dev.schizo.client.gui.UiMotionPolicy.isReducedMotion();
       try {

@@ -53,7 +53,7 @@ public class HudTextListRenderer extends HudWidgetRenderer {
                sampledIdentity = true;
             }
             float textWidth = row.measureTextWidth(font, identity);
-            height += rowHeight * row.getEasedVisibility() + 1;
+            height += HudTextRow.rowAdvance(rowHeight, row.getEasedVisibility());
             if (textWidth > width) {
                width = textWidth;
             }
@@ -99,7 +99,7 @@ public class HudTextListRenderer extends HudWidgetRenderer {
                );
                poses.scale(scale, scale, 1.0F);
                row.renderRow(poses, 0.0F, 0.0F, rowColor, shadow);
-               rowY += (rowHeight * easedVisibility + 1) * verticalDirection * scale;
+               rowY += HudTextRow.rowAdvance(rowHeight, easedVisibility) * verticalDirection * scale;
             } finally {
                poses.popPose();
             }

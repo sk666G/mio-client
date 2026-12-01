@@ -79,6 +79,12 @@ public class HudTextRow {
 
    float getEasedVisibility() { return this.easedVisibility; }
 
+   /** The inter-row gap must collapse with the row to avoid a one-pixel jump. */
+   static float rowAdvance(int rowHeight, float easedVisibility) {
+      return (Math.max(0, rowHeight) + 1F) *
+         (Float.isFinite(easedVisibility) ? Math.clamp(easedVisibility, 0F, 1F) : 0F);
+   }
+
    /** Set the current width target before alignment samples the animation. */
    float prepareRenderWidth(boolean smoothWidth) {
       if (this.visibility <= 0F || !smoothWidth) {
