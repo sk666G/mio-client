@@ -316,7 +316,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          float p = fillProgress;
          float hover = StudioControlGeometry.clampProgress(this.getHoverAnimationValue());
          StudioControlStyle.softRect(poseStack, x + 5, y + 1, w - 10, h - 2,
-            dev.schizo.client.render.ColorUtils.withAlpha(Color.WHITE, Math.round(9 + 14 * hover)));
+            dev.schizo.client.render.ColorUtils.withAlphaArgb(Color.WHITE, Math.round(9 + 14 * hover)));
          if (h >= 11) StudioControlStyle.slider(poseStack, x + inset, y + h - 3, trackWidth, p, accent);
          FontRenderer font = FontRenderer.INSTANCE;
          float textY = y + Math.max(0, this.getTextYOffset() - 2);

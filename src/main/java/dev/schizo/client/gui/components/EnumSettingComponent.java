@@ -286,7 +286,7 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
       Color accent = this.getUiModule().colorSetting.getValue();
       float hover = StudioControlGeometry.clampProgress(this.getHoverAnimationValue());
       StudioControlStyle.softRect(pose, x + 5, y + 1, w - 10, h - 2,
-         dev.schizo.client.render.ColorUtils.withAlpha(Color.WHITE, Math.round(12 + 18 * hover)));
+         dev.schizo.client.render.ColorUtils.withAlphaArgb(Color.WHITE, Math.round(12 + 18 * hover)));
       FontRenderer font = FontRenderer.INSTANCE;
       float textWidth = Math.max(0F, w - 33F);
       float textY = y + this.getTextYOffset();
@@ -304,7 +304,7 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
          float offset = this.sampleSelectionOffset();
          if (this.selectedIndex >= 0) {
             StudioControlStyle.softRect(pose, x + 7, y + h + offset + 1, w - 14, h - 2,
-               dev.schizo.client.render.ColorUtils.withAlpha(accent, 60));
+               dev.schizo.client.render.ColorUtils.withAlphaArgb(accent, 60));
             GuiDrawUtils.fillRect(pose, x + 7, y + h + offset + 3, x + 9, y + 2 * h + offset - 3, accent);
          }
          this.renderOptions(pose, mouseX, mouseY);

@@ -14,6 +14,11 @@ final class StudioControlStyle {
    private StudioControlStyle() {}
 
    static void softRect(PoseStack pose, float x, float y, float w, float h, Color color) {
+      softRect(pose, x, y, w, h, color.hashCode());
+   }
+
+   /** Same three-quad geometry without allocating a temporary alpha-adjusted Color. */
+   static void softRect(PoseStack pose, float x, float y, float w, float h, int color) {
       if (w <= 0 || h <= 0) return;
       float inset = Math.min(2.0F, Math.min(w, h) / 3.0F);
       GuiDrawUtils.fillRect(pose, x + inset, y, x + w - inset, y + h, color);

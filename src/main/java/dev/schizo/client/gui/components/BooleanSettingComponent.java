@@ -160,7 +160,7 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> implement
       Color accent = this.getUiModule().colorSetting.getValue();
       float hover = StudioControlGeometry.clampProgress(this.getHoverAnimationValue());
       StudioControlStyle.softRect(pose, x + 3, y + 1, w - 6, h - 2,
-         dev.schizo.client.render.ColorUtils.withAlpha(Color.WHITE, Math.round(8 + 14 * hover)));
+         dev.schizo.client.render.ColorUtils.withAlphaArgb(Color.WHITE, Math.round(8 + 14 * hover)));
       if (!group) {
          StudioControlStyle.toggle(pose, x + BooleanRowGeometry.toggleLeft(w, dependency),
             y + (h - 10) / 2, progress, accent);
