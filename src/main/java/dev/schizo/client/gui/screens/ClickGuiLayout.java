@@ -44,16 +44,18 @@ final class ClickGuiLayout {
       double baseMultiplier,
       int requiredWidth
    ) {
-      if (preferredScale <= 0.0F || viewportWidth <= 0 || baseMultiplier <= 0.0D || requiredWidth <= 0) {
-         return preferredScale;
-      }
+      // A corrupted/non-finite setting must never reach the pose-stack transform.
+      if (!Float.isFinite(preferredScale) || preferredScale <= 0.0F) return 1.0F;
+      if (viewportWidth <= 0 || !Double.isFinite(baseMultiplier)
+         || baseMultiplier <= 0.0D || requiredWidth <= 0) return preferredScale;
 
-      double availableAtPreferred = viewportWidth / (baseMultiplier * preferredScale);
-      if (availableAtPreferred >= requiredWidth) {
-         return preferredScale;
-      }
+      double availableAtPreferred = viewportWidth / baseMultiplier / preferredScale;
+      if (availableAtPreferred >= requiredWidth) return preferredScale;
 
-      float fitted = (float)(viewportWidth / (baseMultiplier * requiredWidth));
+      double fittedValue = viewportWidth / baseMultiplier / requiredWidth;
+      if (!Double.isFinite(fittedValue)) return preferredScale;
+      float fitted = (float)fittedValue;
+      if (!Float.isFinite(fitted)) return preferredScale;
       return Math.max(MIN_EFFECTIVE_SCALE, Math.min(preferredScale, fitted));
    }
 }

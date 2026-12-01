@@ -27,6 +27,22 @@ class ClickGuiLayoutTest {
    }
 
    @Test
+   void nonFinitePreferredScaleFallsBackToAUsableDefault() {
+      assertEquals(1.0F, ClickGuiLayout.fitScale(Float.NaN, 800, 1.0D, 700));
+      assertEquals(1.0F, ClickGuiLayout.fitScale(Float.POSITIVE_INFINITY, 800, 1.0D, 700));
+      assertEquals(1.0F, ClickGuiLayout.fitScale(Float.NEGATIVE_INFINITY, 800, 1.0D, 700));
+      assertEquals(1.0F, ClickGuiLayout.fitScale(-1.0F, 800, 1.0D, 700));
+   }
+
+   @Test
+   void invalidBaseMultiplierPreservesFiniteUserPreference() {
+      assertEquals(0.8F, ClickGuiLayout.fitScale(0.8F, 800, Double.NaN, 700));
+      assertEquals(0.8F, ClickGuiLayout.fitScale(0.8F, 800, Double.POSITIVE_INFINITY, 700));
+      assertEquals(0.8F, ClickGuiLayout.fitScale(0.8F, 800, Double.NEGATIVE_INFINITY, 700));
+      assertEquals(0.8F, ClickGuiLayout.fitScale(0.8F, 800, 0.0D, 700));
+   }
+
+   @Test
    void defaultRowRetainsOriginalCoordinatesWhenItFits() {
       assertEquals(10, ClickGuiLayout.defaultX(10, 100, 741, 741));
       assertEquals(628, ClickGuiLayout.defaultX(628, 100, 741, 1920));
