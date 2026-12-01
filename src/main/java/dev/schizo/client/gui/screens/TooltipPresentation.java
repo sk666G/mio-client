@@ -7,10 +7,12 @@ final class TooltipPresentation {
    static final float MIN_VISIBLE_OPACITY = 0.94F;
    private String candidate;
    private long started;
+   private float revealedOpacity;
 
    void reset() {
       this.candidate = null;
       this.started = 0;
+      this.revealedOpacity = 0F;
    }
 
    float opacity(String text, long now, boolean blocked, boolean reducedMotion) {
@@ -29,12 +31,20 @@ final class TooltipPresentation {
       if (!heading.equals(this.candidate) || now - this.started < 0) {
          this.candidate = heading;
          this.started = now;
+         this.revealedOpacity = 0F;
       }
       long elapsed = now - this.started;
       if (elapsed < DELAY_NANOS) return 0;
-      if (reducedMotion) return 1;
+      if (reducedMotion || this.revealedOpacity >= 1F) {
+         this.revealedOpacity = 1F;
+         return 1F;
+      }
       long fadeMillis = dev.schizo.client.gui.UiMotionPolicy.durationMillis(FADE_NANOS / 1_000_000L, speed);
       float t = Math.clamp((elapsed - DELAY_NANOS) / (fadeMillis * 1_000_000F), 0.0F, 1.0F);
-      return MIN_VISIBLE_OPACITY + (1F - MIN_VISIBLE_OPACITY) * t * t * (3 - 2 * t);
+      float opacity = MIN_VISIBLE_OPACITY + (1F - MIN_VISIBLE_OPACITY) * t * t * (3 - 2 * t);
+      // A speed change may move the nominal fade progress backward. Never dim
+      // an already revealed tooltip until the heading or hover session changes.
+      this.revealedOpacity = Math.max(this.revealedOpacity, opacity);
+      return this.revealedOpacity;
    }
 }

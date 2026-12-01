@@ -40,6 +40,20 @@ class TooltipPresentationTest {
       assertEquals(1F, presentation.opacity("Help", start + 290_000_000L, false, false, Float.NaN));
    }
 
+   @Test void changingSpeedOrMotionPolicyCannotDimAnAlreadyRevealedTooltip() {
+      var presentation = new TooltipPresentation();
+      long start = 1_000_000_000L;
+      presentation.opacity("Help", start, false, false, 2F);
+      float revealed = presentation.opacity("Help", start + 210_000_000L, false, false, 2F);
+      assertTrue(revealed > TooltipPresentation.MIN_VISIBLE_OPACITY);
+      assertEquals(revealed, presentation.opacity("Help", start + 211_000_000L, false, false, 0.25F));
+      assertEquals(1F, presentation.opacity("Help", start + 212_000_000L, false, true, 0.25F));
+      assertEquals(1F, presentation.opacity("Help", start + 213_000_000L, false, false, 0.25F));
+      assertEquals(0F, presentation.opacity("Other", start + 214_000_000L, false, false));
+      assertEquals(TooltipPresentation.MIN_VISIBLE_OPACITY,
+         presentation.opacity("Other", start + 394_000_000L, false, false));
+   }
+
    @Test void reducedMotionSkipsFadeButPreservesHoverDelay() {
       var presentation = new TooltipPresentation();
       assertEquals(0F, presentation.opacity("Help", 10L, false, true));
