@@ -45,12 +45,12 @@ public class HudAnchorGroup implements ClientAccess, GuiElement {
       }
    }
 
-   private float getBottomMargin(boolean rightAligned) {
+   private float getBottomMargin(HUDModule hud, boolean rightAligned) {
       float sideOffset = rightAligned
-         ? hud().getBottomHudOffset()
-         : hud().getChatInputOffset();
+         ? hud.getBottomHudOffset()
+         : hud.getChatInputOffset();
       return Mth.clamp(
-         hud().getSafeY()
+         hud.getSafeY()
             + sideOffset,
          0.0F,
          16.0F
@@ -58,24 +58,28 @@ public class HudAnchorGroup implements ClientAccess, GuiElement {
    }
 
    private float calculateY(
-      float height, HudHorizontalAlignment horizontalAlignment, HudVerticalAlignment verticalAlignment
+      HUDModule hud, int screenHeight, float height, HudHorizontalAlignment horizontalAlignment, HudVerticalAlignment verticalAlignment
    ) {
       return switch (verticalAlignment) {
-         case TOP -> hud().getSafeY()
-            + (horizontalAlignment == HudHorizontalAlignment.RIGHT ? hud().getEffectIconOffset() : 0.0F);
-         case BOTTOM -> ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight()
-            - height - this.getBottomMargin(horizontalAlignment == HudHorizontalAlignment.RIGHT);
-         case CENTER -> (ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight() - height) / 2.0F;
+         case TOP -> hud.getSafeY()
+            + (horizontalAlignment == HudHorizontalAlignment.RIGHT ? hud.getEffectIconOffset() : 0.0F);
+         case BOTTOM -> screenHeight
+            - height - this.getBottomMargin(hud, horizontalAlignment == HudHorizontalAlignment.RIGHT);
+         case CENTER -> (screenHeight - height) / 2.0F;
          default -> throw new IllegalStateException("Unexpected value: " + verticalAlignment);
       };
    }
 
    @Override
    public void render(PoseStack poseStack, double mouseX, double mouseY) {
+      if (this.widgets.isEmpty()) return;
+      HUDModule hud = hud();
+      var window = ClientAccess.schizoMinecraft.getWindow();
+      int screenWidth = window.getGuiScaledWidth(), screenHeight = window.getGuiScaledHeight();
       poseStack.pushPose();
       try {
          if (this.anchor != HudAnchor.NONE) {
-            this.applyHudTranslation(poseStack);
+            poseStack.translate(hud.getParallaxOffset());
          }
 
          for (int widgetIndex = 0; widgetIndex < this.widgets.size(); widgetIndex++) {
@@ -91,9 +95,9 @@ public class HudAnchorGroup implements ClientAccess, GuiElement {
                widget.setDimensions(size);
             }
             if (this.anchor != HudAnchor.NONE) {
-               this.layoutAnchoredWidget(widget, size, widgetIndex);
+               this.layoutAnchoredWidget(hud, screenWidth, screenHeight, widget, size, widgetIndex);
             } else {
-               this.layoutFreeWidget(widget, size);
+               this.layoutFreeWidget(hud, screenWidth, screenHeight, widget, size);
             }
 
             this.prepareWidgetRender(enabledProgress);
@@ -145,28 +149,28 @@ public class HudAnchorGroup implements ClientAccess, GuiElement {
       }
    }
 
-   private void layoutFreeWidget(HudWidgetRenderer widget, float[] size) {
+   private void layoutFreeWidget(HUDModule hud, int screenWidth, int screenHeight, HudWidgetRenderer widget, float[] size) {
       HudHorizontalAlignment horizontalAlignment = widget.getHorizontalAlignment();
       HudVerticalAlignment verticalAlignment = widget.getVerticalAlignment();
       if (horizontalAlignment != HudHorizontalAlignment.FREE) {
          widget.setX(
-            this.calculateX(size[0], horizontalAlignment), true
+            this.calculateX(hud, screenWidth, size[0], horizontalAlignment), true
          );
       }
 
       if (verticalAlignment != HudVerticalAlignment.FREE) {
          widget.setY(
-            this.calculateY(size[1], horizontalAlignment, verticalAlignment), true
+            this.calculateY(hud, screenHeight, size[1], horizontalAlignment, verticalAlignment), true
          );
       }
    }
 
    private void layoutAnchoredWidget(
-      HudWidgetRenderer widget, float[] size, int widgetIndex
+      HUDModule hud, int screenWidth, int screenHeight, HudWidgetRenderer widget, float[] size, int widgetIndex
    ) {
       widget.setX(
          this.calculateX(
-            size[0],
+            hud, screenWidth, size[0],
             this.anchor
                .getHorizontalAlignment()
          ),
@@ -175,7 +179,7 @@ public class HudAnchorGroup implements ClientAccess, GuiElement {
       if (widgetIndex == 0) {
          widget.setY(
             this.calculateY(
-               size[1],
+               hud, screenHeight, size[1],
                this.anchor
                   .getHorizontalAlignment(),
                this.anchor
@@ -194,19 +198,13 @@ public class HudAnchorGroup implements ClientAccess, GuiElement {
       }
    }
 
-   private float calculateX(float width, HudHorizontalAlignment horizontalAlignment) {
+   private float calculateX(HUDModule hud, int screenWidth, float width, HudHorizontalAlignment horizontalAlignment) {
       return switch (horizontalAlignment) {
-         case LEFT -> hud().getSafeX();
-         case RIGHT -> ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth() - width - hud().getSafeX();
-         case CENTER -> ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth() / 2.0F - width / 2.0F;
+         case LEFT -> hud.getSafeX();
+         case RIGHT -> screenWidth - width - hud.getSafeX();
+         case CENTER -> screenWidth / 2.0F - width / 2.0F;
          default -> throw new IllegalStateException("Unexpected value: " + horizontalAlignment);
       };
-   }
-
-   private void applyHudTranslation(PoseStack poseStack) {
-      poseStack.translate(
-         hud().getParallaxOffset()
-      );
    }
 
    public HudAnchor getAnchor() {

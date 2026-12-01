@@ -273,20 +273,10 @@ public abstract class HudWidgetRenderer implements ClientAccess, GuiElement {
    @Override
    public boolean isMouseOver(double mouseX, double mouseY) {
       float[] size = this.getDimensions();
-      return mouseX >= this.getX()
-         && mouseX
-            <= this.getX()
-               + Math.max(
-                  size[0],
-                  4.0F
-               )
-         && mouseY >= this.getY()
-         && mouseY
-            <= this.getY()
-               + Math.max(
-                  size[1],
-                  4.0F
-               );
+      float x = this.getX();
+      if (!(mouseX >= x && mouseX <= x + Math.max(size[0], 4.0F))) return false;
+      float y = this.getY();
+      return mouseY >= y && mouseY <= y + Math.max(size[1], 4.0F);
    }
 
    public void setX(float x, boolean screenCoordinates) {
