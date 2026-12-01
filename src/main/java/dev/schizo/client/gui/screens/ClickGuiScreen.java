@@ -349,6 +349,14 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       this.keyboardFocus = null;
    }
 
+   @Override
+   protected void cancelTransientInput() {
+      // Window focus loss, removal and screen reinitialization must discard
+      // keyboard row ownership as well as pointer and editor ownership.
+      this.clearKeyboardFocus();
+      super.cancelTransientInput();
+   }
+
    private void moveSettingFocus(int direction) {
       this.keyboardSetting = ModuleKeyboardNavigation.move(this.keyboardFocus.keyboardSettings(), this.keyboardSetting, direction);
       this.revealKeyboardRow();
