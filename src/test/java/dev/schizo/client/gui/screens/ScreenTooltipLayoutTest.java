@@ -77,6 +77,28 @@ class ScreenTooltipLayoutTest {
    }
 
    @Test
+   void invalidFontMeasurementsCannotPublishInvalidTooltipGeometry() {
+      for (double invalid : new double[]{Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, -1D}) {
+         var layout = ScreenTooltipLayout.wrap("hello world", 20, 2, ignored -> invalid);
+         assertEquals(java.util.List.of(), layout.lines());
+         assertEquals(0F, layout.width());
+      }
+      var calls = new java.util.concurrent.atomic.AtomicInteger();
+      var changed = ScreenTooltipLayout.wrap("hello", 20, 2,
+         text -> calls.getAndIncrement() == 0 ? 5D : Double.NaN);
+      assertEquals(java.util.List.of(), changed.lines());
+      assertEquals(0F, changed.width());
+   }
+
+   @Test
+   void validEllipsisCanRecoverFromAnUnmeasurableLabel() {
+      var layout = ScreenTooltipLayout.wrap("hello", 5, 2,
+         text -> text.equals("…") ? 1D : Double.NaN);
+      assertEquals(java.util.List.of("…"), layout.lines());
+      assertEquals(1F, layout.width());
+   }
+
+   @Test
    void longUnbrokenWordsAndLargeInputsAreBounded() {
       var layout=ScreenTooltipLayout.wrap("a".repeat(10000),10,100,String::length);
       assertEquals(24,layout.lines().size());

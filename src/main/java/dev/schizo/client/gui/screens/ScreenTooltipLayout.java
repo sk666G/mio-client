@@ -71,29 +71,41 @@ final class ScreenTooltipLayout {
             rest=rest.substring(next).stripLeading();
          }
       }
-      if(truncated && measure.applyAsDouble("…")<=maxWidth) {
+      double ellipsisWidth = truncated ? measuredWidth("…", measure) : Double.POSITIVE_INFINITY;
+      if(truncated && ellipsisWidth<=maxWidth) {
          if(lines.size()<limit) lines.add("…");
          else {
             String last=lines.removeLast();
-            float room=maxWidth-(float)measure.applyAsDouble("…");
+            float room=maxWidth-(float)ellipsisWidth;
             int end=fitPrefix(last,room,measure);
             String finalLine=last.substring(0,end).stripTrailing()+"…";
-            lines.add(measure.applyAsDouble(finalLine)<=maxWidth?finalLine:"…");
+            lines.add(measuredWidth(finalLine,measure)<=maxWidth?finalLine:"…");
          }
       }
       float width=0F;
-      for(String line:lines) width=Math.max(width,(float)measure.applyAsDouble(line));
+      for(String line:lines) {
+         double measured = measuredWidth(line, measure);
+         // Trimming or a dynamic font substitution can change the width after
+         // fitting. Never submit non-finite or out-of-viewport geometry.
+         if (measured > maxWidth) return new Wrapped(List.of(), 0F);
+         width = Math.max(width, (float)measured);
+      }
       return new Wrapped(List.copyOf(lines),width);
+   }
+
+   private static double measuredWidth(String text, ToDoubleFunction<String> measure) {
+      double width = measure.applyAsDouble(text);
+      return Double.isFinite(width) && width >= 0D ? width : Double.POSITIVE_INFINITY;
    }
 
    private static int fitPrefix(String text,float width,ToDoubleFunction<String> measure) {
       if(width<=0 || text.isEmpty()) return 0;
-      if(measure.applyAsDouble(text)<=width) return text.length();
+      if(measuredWidth(text,measure)<=width) return text.length();
       int low=0,high=text.codePointCount(0,text.length());
       while(low<high) {
          int mid=low+(high-low+1)/2;
          int end=text.offsetByCodePoints(0,mid);
-         if(measure.applyAsDouble(text.substring(0,end))<=width) low=mid;
+         if(measuredWidth(text.substring(0,end),measure)<=width) low=mid;
          else high=mid-1;
       }
       return text.offsetByCodePoints(0,low);
