@@ -44,6 +44,26 @@ class ClickGuiLayoutTest {
    }
 
    @Test
+   void dragReleaseKeepsLastPositionForInvalidPointerOrScale() {
+      var last = new ClickGuiLayout.DragPosition(40, 50);
+      assertEquals(last, ClickGuiLayout.releasePosition(40, 50, Double.NaN, 90, 1, 5, 5, 300, 200));
+      assertEquals(last, ClickGuiLayout.releasePosition(40, 50, 90, Double.POSITIVE_INFINITY, 1, 5, 5, 300, 200));
+      assertEquals(last, ClickGuiLayout.releasePosition(40, 50, 90, 90, 0, 5, 5, 300, 200));
+      assertEquals(new ClickGuiLayout.DragPosition(30, 25),
+         ClickGuiLayout.releasePosition(40, 50, Double.NaN, 90, 1, 5, 5, 30, 25));
+   }
+
+   @Test
+   void dragReleaseRetainsFractionalScaleAndClampsExtremeCoordinates() {
+      assertEquals(new ClickGuiLayout.DragPosition(45, 28),
+         ClickGuiLayout.releasePosition(0, 0, 101.9, 65.9, 2, 5, 4, 300, 200));
+      assertEquals(new ClickGuiLayout.DragPosition(0, 200),
+         ClickGuiLayout.releasePosition(0, 0, -Double.MAX_VALUE, Double.MAX_VALUE, 1, 5, 4, 300, 200));
+      assertEquals(new ClickGuiLayout.DragPosition(300, 0),
+         ClickGuiLayout.releasePosition(0, 0, Double.MAX_VALUE, -Double.MAX_VALUE, 1, 5, 4, 300, 200));
+   }
+
+   @Test
    void impossibleOrFractionalBoundsRemainSafe() {
       assertEquals(0, ClickGuiLayout.defaultX(500, 100, 741, 80));
       assertEquals(0, ClickGuiLayout.defaultX(500, 100, 741, Double.NaN));

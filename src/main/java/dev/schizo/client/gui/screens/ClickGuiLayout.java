@@ -21,6 +21,23 @@ final class ClickGuiLayout {
       return (int)Math.clamp(coordinate, 0L, (long)Math.min(Integer.MAX_VALUE, Math.floor(span)));
    }
 
+   record DragPosition(int x, int y) {}
+
+   /** Resolve a release atomically, retaining the last displayed position on invalid input. */
+   static DragPosition releasePosition(int currentX, int currentY, double pointerX, double pointerY,
+                                       double scale, int offsetX, int offsetY, double spanX, double spanY) {
+      if (!Double.isFinite(scale) || scale <= 0D || !Double.isFinite(pointerX) || !Double.isFinite(pointerY)) {
+         return new DragPosition(clampCoordinate(currentX, spanX), clampCoordinate(currentY, spanY));
+      }
+      double x = pointerX / scale, y = pointerY / scale;
+      if (!Double.isFinite(x) || !Double.isFinite(y)) {
+         return new DragPosition(clampCoordinate(currentX, spanX), clampCoordinate(currentY, spanY));
+      }
+      // Subtract in double precision before narrowing so a huge pointer cannot wrap an integer.
+      return new DragPosition(clampCoordinate((long)(x < 0D ? Math.ceil(x) - offsetX : Math.floor(x) - offsetX), spanX),
+         clampCoordinate((long)(y < 0D ? Math.ceil(y) - offsetY : Math.floor(y) - offsetY), spanY));
+   }
+
    static float fitScale(
       float preferredScale,
       int viewportWidth,

@@ -907,10 +907,13 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          }
          if (dragged != null) {
             double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
-            dragged.setX(Math.clamp((int)(event.x() / scale) - dragged.dragOffsetX, 0, (int)this.positionSpanX(dragged)));
-            dragged.setY(Math.clamp((int)(event.y() / scale) - dragged.dragOffsetY, 0, (int)this.positionSpanY(dragged)));
+            double spanX = this.positionSpanX(dragged), spanY = this.positionSpanY(dragged);
+            var position = ClickGuiLayout.releasePosition(dragged.getX(), dragged.getY(), event.x(), event.y(),
+               scale, dragged.dragOffsetX, dragged.dragOffsetY, spanX, spanY);
+            dragged.setX(position.x());
+            dragged.setY(position.y());
             dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.commitDrag(floatingId(dragged),
-               dragged.getX(), dragged.getY(), this.positionSpanX(dragged), this.positionSpanY(dragged),
+               dragged.getX(), dragged.getY(), spanX, spanY,
                this.panels.stream().map(ClickGuiScreen::floatingId).toList());
             dragged.updateLayout();
          }
