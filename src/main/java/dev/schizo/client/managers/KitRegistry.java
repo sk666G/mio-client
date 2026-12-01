@@ -317,7 +317,7 @@ public final class KitRegistry extends Registry<Kit> implements ClientAccess, Js
       String selectedName = requestedCurrent;
       this.currentKitName = selectedName == null
          ? null
-         : this.findByName(selectedName).map(Kit::getName).orElse(null);
+         : this.findByName(selectedName).map(Kit::getName).orElse(selectedName);
    }
 
    private static Kit.ItemDescriptor parseDescriptor(JsonElement itemElement) {

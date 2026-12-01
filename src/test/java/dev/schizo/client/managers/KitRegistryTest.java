@@ -89,6 +89,21 @@ class KitRegistryTest {
    }
 
    @Test
+   void unresolvedCurrentSelectionSurvivesRoundTripUntilKitIsAvailable() {
+      KitRegistry registry = new KitRegistry();
+      JsonObject input = new JsonObject();
+      input.addProperty("current", "OptionalKit");
+      registry.validateForLoad(input);
+      registry.fromJson(input);
+      assertNull(KitRegistry.getCurrentKit(registry));
+      assertEquals("OptionalKit", registry.toJson().getAsJsonObject().get("current").getAsString());
+
+      Kit available = new Kit("optionalkit");
+      assertTrue(registry.registerEntry(available));
+      assertSame(available, KitRegistry.getCurrentKit(registry));
+   }
+
+   @Test
    void renamePreservesItemsAndCurrentSelection() {
       KitRegistry registry = new KitRegistry();
       Kit kit = new Kit("tools");
