@@ -298,10 +298,11 @@ public class ClientScreen extends Screen implements ClientAccess {
    public boolean charTyped(CharacterEvent event) {
       if (this.closing) return true;
       if (this.activeKeybindCapture() != null) return true;
-      SettingComponent<?> editor = this.focusedSetting();
-      if (editor != null) {
-         editor.textTyped(event.codepointAsString());
-         return true;
+      SettingComponent<?> owner = this.ownedSetting();
+      if (owner != null) {
+         SettingComponent<?> editor = this.validateFocusedSetting(owner);
+         if (editor != null) editor.textTyped(event.codepointAsString());
+         return true; // An invalidated draft still owns this input event.
       }
       String characters = event.codepointAsString();
       for (int panelIndex = this.panels.size() - 1; panelIndex >= 0; panelIndex--) {
@@ -473,11 +474,20 @@ public class ClientScreen extends Screen implements ClientAccess {
       }
    }
 
-   protected SettingComponent<?> focusedSetting() {
+   private SettingComponent<?> ownedSetting() {
       ClickGuiScreen clickGui = ClientContext.getClickGui();
       if (clickGui == null) return null;
       SettingComponent<?> editor = clickGui.getEditingSetting();
-      if (editor == null || !this.panels.contains(editor.getPanel())) return null;
+      return editor != null && this.panels.contains(editor.getPanel()) ? editor : null;
+   }
+
+   protected SettingComponent<?> focusedSetting() {
+      SettingComponent<?> editor = this.ownedSetting();
+      return editor == null ? null : this.validateFocusedSetting(editor);
+   }
+
+   private SettingComponent<?> validateFocusedSetting(SettingComponent<?> editor) {
+      ClickGuiScreen clickGui = ClientContext.getClickGui();
       if (!this.isPanelVisible(editor.getPanel())) {
          clickGui.setEditingSetting(null);
          return null;
@@ -527,13 +537,16 @@ public class ClientScreen extends Screen implements ClientAccess {
          }
          return true;
       }
-      SettingComponent<?> editor = this.focusedSetting();
-      if (editor != null) {
-         editor.keyPressed(event.key());
-         if (!editor.editing && ClientContext.getClickGui().getEditingSetting()==editor) {
-            ClientContext.getClickGui().setEditingSetting(null);
+      SettingComponent<?> owner = this.ownedSetting();
+      if (owner != null) {
+         SettingComponent<?> editor = this.validateFocusedSetting(owner);
+         if (editor != null) {
+            editor.keyPressed(event.key());
+            if (!editor.editing && ClientContext.getClickGui().getEditingSetting()==editor) {
+               ClientContext.getClickGui().setEditingSetting(null);
+            }
          }
-         return true;
+         return true; // Never reinterpret a stale editor's key as a screen shortcut.
       }
 
       for (int panelIndex = this.panels.size() - 1; panelIndex >= 0; panelIndex--) {
