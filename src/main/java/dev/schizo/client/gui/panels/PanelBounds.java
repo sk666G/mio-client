@@ -29,6 +29,11 @@ final class PanelBounds {
       return (int)(0.3F * fade * 255F);
    }
 
+   /** Skip the overlay matrix scope when neither fade nor outline submits geometry. */
+   static boolean hasOverlay(int bottomAlpha, int topAlpha, boolean outline) {
+      return outline || bottomAlpha > 0 || topAlpha > 0;
+   }
+
    static double clampScroll(double offset, int contentHeight, int viewportHeight) {
       if (!Double.isFinite(offset)) return 0.0;
       return Math.clamp(offset, Math.min(0.0, (double)viewportHeight - contentHeight), 0.0);

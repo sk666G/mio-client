@@ -94,6 +94,19 @@ class PanelBoundsTest {
       }
    }
 
+   @Test void overlayScopeIsNeededOnlyForVisibleGeometry() {
+      for (int bottom : new int[]{0, 1, 38, 76}) {
+         for (int top : new int[]{0, 1, 38, 76}) {
+            org.junit.jupiter.api.Assertions.assertEquals(bottom > 0 || top > 0,
+               PanelBounds.hasOverlay(bottom, top, false));
+            org.junit.jupiter.api.Assertions.assertTrue(PanelBounds.hasOverlay(bottom, top, true));
+         }
+      }
+      org.junit.jupiter.api.Assertions.assertFalse(PanelBounds.hasOverlay(
+         PanelBounds.scrollFadeAlpha(1F, 0F, 100),
+         PanelBounds.scrollFadeAlpha(0.001F, 1F, 100), false));
+   }
+
    @Test void contentShrinkClampsBothDisplayedSampleAndRequestedTarget() {
       assertEquals(-20.0, PanelBounds.clampScroll(-75.5, 120, 100), 0.001);
       assertEquals(-20.0, PanelBounds.clampScroll(-150, 120, 100), 0.001);

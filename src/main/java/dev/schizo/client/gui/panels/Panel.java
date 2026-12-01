@@ -344,17 +344,15 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       return this.x;
    }
 
-   private boolean renderScrollFade(PoseStack poseStack, float fadeAmount, boolean top,
-                                    int headerHeight, int visibleContent, float expansionValue, Color uiColor) {
-      int alpha = PanelBounds.scrollFadeAlpha(fadeAmount, expansionValue, visibleContent);
-      if (alpha == 0) return false;
+   private void renderScrollFade(PoseStack poseStack, int alpha, boolean top,
+                                 int headerHeight, int visibleContent, int panelWidth, Color uiColor) {
+      if (alpha == 0) return;
       int transparent = ColorUtils.toArgb(uiColor, 0);
       int opaque = ColorUtils.toArgb(uiColor, alpha);
       float fadeHeight = Math.min(10F, visibleContent);
       GuiDrawUtils.fillVerticalGradient(poseStack, this.x,
          top ? this.y + headerHeight : this.y + headerHeight + visibleContent - fadeHeight,
-         this.getWidth(), fadeHeight, top ? opaque : transparent, top ? transparent : opaque);
-      return true;
+         panelWidth, fadeHeight, top ? opaque : transparent, top ? transparent : opaque);
    }
 
    public void addChildren(GuiElement... children) {
@@ -554,55 +552,31 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          }
       }
 
-      boolean overlayDrawn = false;
-      poseStack.pushPose();
-      try {
-         poseStack.translate(
-            0.0F,
-            0.0F,
-            500.0F
-         );
-         this.bottomScrollFadeAnimation
-            .setTarget(
-               this.displayedScrollOffset
-                  > Math.min(
-                     -this.contentHeight
-                        + this.height,
-                     0
-                  ),
-               dev.schizo.client.gui.UiMotionPolicy.durationMillis(200L, this.getUiModule().getAnimationSpeed())
-            );
-         this.topScrollFadeAnimation
-            .setTarget(
-               this.displayedScrollOffset < 0,
-               dev.schizo.client.gui.UiMotionPolicy.durationMillis(200L, this.getUiModule().getAnimationSpeed())
-            );
-         overlayDrawn = this.renderScrollFade(poseStack, this.bottomScrollFadeAnimation.getValue(),
-            false, headerHeight, visibleContent, expansionValue, uiColor);
-         overlayDrawn |= this.renderScrollFade(poseStack, this.topScrollFadeAnimation.getValue(),
-            true, headerHeight, visibleContent, expansionValue, uiColor);
-         if (!this.isDocked() && UIModule.INSTANCE.lineSetting.getValue()) {
-            overlayDrawn = true;
-            float outlineHeight = this.getVisibleHeight()
-               + 0.5F;
-            if (outlineHeight
-               <= this.getHeaderHeight()
-                  + (2)) {
-               outlineHeight = this.getHeaderHeight();
+      long fadeDuration = dev.schizo.client.gui.UiMotionPolicy.durationMillis(200L, ui.getAnimationSpeed());
+      this.bottomScrollFadeAnimation.setTarget(
+         this.displayedScrollOffset > Math.min(-this.contentHeight + this.height, 0), fadeDuration);
+      this.topScrollFadeAnimation.setTarget(this.displayedScrollOffset < 0, fadeDuration);
+      int bottomAlpha = PanelBounds.scrollFadeAlpha(this.bottomScrollFadeAnimation.getValue(), expansionValue, visibleContent);
+      int topAlpha = PanelBounds.scrollFadeAlpha(this.topScrollFadeAnimation.getValue(), expansionValue, visibleContent);
+      boolean drawOutline = !docked && outline;
+      boolean overlayDrawn = PanelBounds.hasOverlay(bottomAlpha, topAlpha, drawOutline);
+      // Advance the animations even when no geometry is visible. The idle
+      // overlay does not need a matrix copy, depth translation or buffer work.
+      if (overlayDrawn) {
+         poseStack.pushPose();
+         try {
+            poseStack.translate(0.0F, 0.0F, 500.0F);
+            this.renderScrollFade(poseStack, bottomAlpha, false, headerHeight, visibleContent, panelWidth, uiColor);
+            this.renderScrollFade(poseStack, topAlpha, true, headerHeight, visibleContent, panelWidth, uiColor);
+            if (drawOutline) {
+               float outlineHeight = headerHeight + visibleContent + 0.5F;
+               if (outlineHeight <= headerHeight + 2) outlineHeight = headerHeight;
+               GuiDrawUtils.drawRectOutline(poseStack, this.x - 1, this.y - 1,
+                  this.x + panelWidth, this.y + outlineHeight, this.applyHeaderAlpha(uiColor));
             }
-
-            GuiDrawUtils.drawRectOutline(
-               poseStack,
-               this.x - 1,
-               this.y - 1,
-               this.x
-                  + this.getWidth(),
-               this.y + outlineHeight,
-               this.applyHeaderAlpha(uiColor)
-            );
+         } finally {
+            poseStack.popPose();
          }
-      } finally {
-         poseStack.popPose();
       }
       // Keep the category's displayed row positions until the next layout pass.
       if (!coherentCategory) this.updateLayout();
