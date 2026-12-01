@@ -407,43 +407,49 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
 
    /** Draw the already-sampled frame without advancing expansion or scrolling again. */
    protected final void renderPreparedFrame(PoseStack poseStack, double mouseX, double mouseY) {
-      Color uiColor = this.getUiModule().colorSetting.getValue();
+      UIModule ui = this.getUiModule();
+      int panelWidth = this.getWidth();
+      int headerHeight = this.getHeaderHeight();
+      boolean docked = this.isDocked();
+      boolean outline = ui.lineSetting.getValue();
+      boolean headerHovered = PanelBounds.containsHeader(this.x, this.y, panelWidth, headerHeight, mouseX, mouseY);
+      Color uiColor = ui.colorSetting.getValue();
       float expansionValue = this.getExpansionValue();
       boolean coherentCategory = this instanceof ModuleCategoryPanel;
       this.headerAlphaAnimation
          .setTarget(
             expansionValue
                   > 0.25F
-               || this.isMouseOverHeader(mouseX, mouseY),
-            dev.schizo.client.gui.UiMotionPolicy.durationMillis(200L, this.getUiModule().getAnimationSpeed())
+               || headerHovered,
+            dev.schizo.client.gui.UiMotionPolicy.durationMillis(200L, ui.getAnimationSpeed())
          );
-      UIModule.StyleChoice style = this.getUiModule().styleSetting.getValue();
-      boolean schizoStyle = this.isDocked() || style == UIModule.StyleChoice.SCHIZO;
-      boolean refined = !this.isDocked() && this instanceof ModuleCategoryPanel;
-      Color headerSurface = refined ? this.getUiModule().backgroundSetting.getValue()
-         : schizoStyle ? this.getUiModule().buttonSetting.getValue() : uiColor;
-      float headerVerticalOffset = this.getUiModule().lineSetting.getValue()
+      UIModule.StyleChoice style = ui.styleSetting.getValue();
+      boolean schizoStyle = docked || style == UIModule.StyleChoice.SCHIZO;
+      boolean refined = !docked && this instanceof ModuleCategoryPanel;
+      Color headerSurface = refined ? ui.backgroundSetting.getValue()
+         : schizoStyle ? ui.buttonSetting.getValue() : uiColor;
+      float headerVerticalOffset = outline
          ? 0.0F
          : 0.5F;
       GuiDrawUtils.fillRect(
          poseStack,
          this.x,
          this.y,
-         this.x + this.getWidth(),
-         this.y + this.getHeaderHeight() + headerVerticalOffset,
+         this.x + panelWidth,
+         this.y + headerHeight + headerVerticalOffset,
          this.applyHeaderAlpha(headerSurface)
       );
       if (refined) {
-         this.headerHoverAnimation.setTarget(this.isMouseOverHeader(mouseX, mouseY) || this.dragging,
-            dev.schizo.client.gui.UiMotionPolicy.durationMillis(120L, this.getUiModule().getAnimationSpeed()));
+         this.headerHoverAnimation.setTarget(headerHovered || this.dragging,
+            dev.schizo.client.gui.UiMotionPolicy.durationMillis(120L, ui.getAnimationSpeed()));
          float hover = this.headerHoverAnimation.getValue();
-         if (hover > 0) GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + this.getWidth(),
-            this.y + this.getHeaderHeight(), ColorUtils.withAlpha(uiColor, Math.round(24 * hover)));
-         if (!this.getUiModule().lineSetting.getValue()) {
-            GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + this.getWidth(), this.y + 1,
+         if (hover > 0) GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + panelWidth,
+            this.y + headerHeight, ColorUtils.withAlpha(uiColor, Math.round(24 * hover)));
+         if (!outline) {
+            GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + panelWidth, this.y + 1,
                this.applyHeaderAlpha(uiColor));
          }
-         float cx = this.x + this.getWidth() - 9, cy = this.y + this.getHeaderHeight() / 2.0F;
+         float cx = this.x + panelWidth - 9, cy = this.y + headerHeight / 2.0F;
          GuiDrawUtils.fillRect(poseStack, cx - 3, cy - 0.5F, cx + 3, cy + 0.5F, this.applyHeaderAlpha(Color.WHITE));
          float vertical = 3.0F * (1.0F - expansionValue);
          if (vertical > 0.01F) GuiDrawUtils.fillRect(poseStack, cx - 0.5F, cy - vertical,
@@ -455,43 +461,42 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
             this.x,
             this.y,
             this.x + 2.0F,
-            this.y + this.getHeaderHeight(),
+            this.y + headerHeight,
             railColor
          );
          GuiDrawUtils.fillRect(
             poseStack,
             this.x + 2.0F,
-            this.y + this.getHeaderHeight() - 1.0F,
-            this.x + this.getWidth(),
-            this.y + this.getHeaderHeight(),
-            ColorUtils.withAlpha(railColor, this.isDocked() ? 35 : 90)
+            this.y + headerHeight - 1.0F,
+            this.x + panelWidth,
+            this.y + headerHeight,
+            ColorUtils.withAlpha(railColor, docked ? 35 : 90)
          );
       }
 
       FontRenderer headerFont = FontRenderer.INSTANCE;
       float titleInset = schizoStyle || refined ? 7.0F : 2.0F;
-      String title = HEADER_LABELS.fit(this.name, this.getWidth() - titleInset - (refined ? 16 : 3),
-         headerFont.measurementIdentity(), headerFont::getWidth);
+      String title = HEADER_LABELS.fit(this.name, panelWidth - titleInset - (refined ? 16 : 3),
+         headerFont.isCustomRendererAvailable() ? headerFont.measurementIdentity() : null, headerFont::getWidth);
       headerFont.drawWithShadow(
          poseStack,
          title,
          this.x + titleInset,
          this.y
-            + this.getHeaderHeight() / 2.0F
+            + headerHeight / 2.0F
             - FontRenderer.INSTANCE.getHeight() / 2.0F
             + headerVerticalOffset,
-         this.applyHeaderAlpha(this.isDocked() || refined ? Color.WHITE : schizoStyle ? uiColor : Color.white)
+         this.applyHeaderAlpha(docked || refined ? Color.WHITE : schizoStyle ? uiColor : Color.white)
       );
-      int headerHeight = this.getHeaderHeight();
-      int visibleContent = Math.max(0, this.getVisibleHeight() - headerHeight);
+      int visibleContent = Math.max(0, PanelBounds.visibleHeight(headerHeight, this.height, expansionValue) - headerHeight);
       int clipBottom = headerHeight + visibleContent;
       if (visibleContent > 0) {
          GuiDrawUtils.flush();
          ScissorStack.push(
             this.x - 1,
             this.y
-               + this.getHeaderHeight(),
-            this.getWidth() + 1,
+               + headerHeight,
+            panelWidth + 1,
             visibleContent
          );
       }
@@ -505,9 +510,9 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
                poseStack,
                this.x,
                this.y
-                  + this.getHeaderHeight(),
+                  + headerHeight,
                this.x
-                  + this.getWidth(),
+                  + panelWidth,
                this.y
                      + this.height
                   + 0.5F,
@@ -719,14 +724,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    }
 
    public boolean isMouseOverHeader(double mouseX, double mouseY) {
-      return mouseX >= this.x
-         && mouseX
-            <= this.x
-               + this.getWidth()
-         && mouseY >= this.y
-         && mouseY
-            <= this.y
-               + this.getHeaderHeight();
+      return PanelBounds.containsHeader(this.x, this.y, this.getWidth(), this.getHeaderHeight(), mouseX, mouseY);
    }
 
 }

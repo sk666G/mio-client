@@ -4,6 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 
 class PanelBoundsTest {
+   @org.junit.jupiter.api.Test void headerHitUsesInclusiveEdgesAndRejectsNonFinitePointer() {
+      org.junit.jupiter.api.Assertions.assertTrue(PanelBounds.containsHeader(10, 20, 92, 14, 10, 20));
+      org.junit.jupiter.api.Assertions.assertTrue(PanelBounds.containsHeader(10, 20, 92, 14, 102, 34));
+      org.junit.jupiter.api.Assertions.assertFalse(PanelBounds.containsHeader(10, 20, 92, 14, 102.01, 34));
+      org.junit.jupiter.api.Assertions.assertFalse(PanelBounds.containsHeader(10, 20, 92, 14, 10, 34.01));
+      org.junit.jupiter.api.Assertions.assertFalse(PanelBounds.containsHeader(10, 20, 92, 14, Double.NaN, 20));
+      org.junit.jupiter.api.Assertions.assertFalse(PanelBounds.containsHeader(10, 20, 92, 14, 10, Double.POSITIVE_INFINITY));
+      org.junit.jupiter.api.Assertions.assertTrue(PanelBounds.containsHeader(Integer.MAX_VALUE - 1, 0, 10, 10, (double)Integer.MAX_VALUE + 1, 5));
+   }
+
    @Test
    void keepsTheHeaderReachableWhenThePanelExceedsTheWindow() {
       assertEquals(0, PanelBounds.clampPosition(54, 80, 120));

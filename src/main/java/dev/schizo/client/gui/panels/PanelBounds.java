@@ -9,6 +9,12 @@ final class PanelBounds {
       return Math.clamp(coordinate, 0, limit);
    }
 
+   /** Inclusive header edges, matching the existing pointer routing. */
+   static boolean containsHeader(int x, int y, int width, int height, double mouseX, double mouseY) {
+      return mouseX >= x && mouseX <= x + (double)width
+         && mouseY >= y && mouseY <= y + (double)height;
+   }
+
    static int visibleHeight(int headerHeight, int totalHeight, float expansion) {
       int body = Math.max(0, totalHeight - headerHeight);
       float progress = Float.isFinite(expansion) ? Math.clamp(expansion, 0.0F, 1.0F) : 0.0F;
