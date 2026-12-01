@@ -21,6 +21,21 @@ class FontFormattingColorTest {
    }
 
    @Test
+   void scaledGradientOpacityMatchesLegacyAcrossAllAlphaValues() {
+      for (int alpha = 0; alpha <= 255; alpha++) {
+         for (int rgb : new int[]{0, 0xFFFFFF, 0xA855F7, 0x0102FE}) {
+            var color = new java.awt.Color(alpha << 24 | rgb, true);
+            for (float scale : new float[]{0F, 0.1F, 0.5F, 1F}) {
+               var legacy = ColorUtils.withAlpha(color, color.getAlpha() / 255.0F * scale);
+               int packed = ColorUtils.scaledAlphaArgb(color, scale);
+               assertEquals(legacy.getRGB(), packed);
+               assertEquals(ColorUtils.toArgb(legacy, 0), packed & 0x00FFFFFF);
+            }
+         }
+      }
+   }
+
+   @Test
    void packedAnimationBlendMatchesExistingColorInterpolation() {
       var colors = new java.awt.Color[]{
          new java.awt.Color(168, 85, 247), new java.awt.Color(58, 60, 69, 240),

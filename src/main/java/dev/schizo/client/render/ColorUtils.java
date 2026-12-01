@@ -254,6 +254,11 @@ public final class ColorUtils {
    }
 
    /** Packed equivalent of withAlpha(color, alpha).getRGB(), without allocating a Color. */
+   /** Multiply existing opacity using the original normalized-alpha rounding. */
+   public static int scaledAlphaArgb(Color color, float scale) {
+      return withAlphaArgb(color, Math.round(color.getAlpha() / 255.0F * scale * 255.0F));
+   }
+
    public static int withAlphaArgb(Color color, int alpha) {
       return (color.getRGB() & 0x00FFFFFF) | (Mth.clamp(alpha, 0, 255) << 24);
    }

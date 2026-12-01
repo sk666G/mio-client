@@ -74,12 +74,7 @@ public class ButtonComponent extends AbstractComponent {
 
    protected void renderButtonBackground(PoseStack poseStack) {
       Color buttonColor = this.getUiModule().buttonSetting.getValue();
-      buttonColor = ColorUtils.withAlpha(
-         buttonColor,
-         buttonColor.getAlpha()
-            / 255.0F
-            * 0.1F
-      );
+      int gradientStart = ColorUtils.scaledAlphaArgb(buttonColor, 0.1F);
       if (this.getUiModule().elementGradientSetting.getValue()
          )
        {
@@ -97,8 +92,8 @@ public class ButtonComponent extends AbstractComponent {
                - 1,
             this.getHeight()
                - 0.5F,
-            buttonColor.hashCode(),
-            ColorUtils.toArgb(buttonColor, 0)
+            gradientStart,
+            gradientStart & 0x00FFFFFF
          );
       } else {
          RenderUtils.INSTANCE

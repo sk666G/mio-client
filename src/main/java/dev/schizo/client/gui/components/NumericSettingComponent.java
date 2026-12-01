@@ -232,7 +232,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
             float start = this.prefixWidths.width(this.draft.selectionStart(), font::getWidth);
             float end = this.prefixWidths.width(this.draft.selectionEnd(), font::getWidth);
             GuiDrawUtils.fillRect(pose, textX + start, top + 2, textX + end, top + height - 2,
-               ColorUtils.withAlpha(accent, 115));
+               ColorUtils.withAlphaArgb(accent, 115));
             GuiDrawUtils.flush();
          }
          font.drawWithoutShadow(pose, value, textX, top + this.getTextYOffset(), textColor);

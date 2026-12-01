@@ -254,12 +254,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          Color buttonColor = this.getUiModule()
             .buttonSetting
             .getValue();
-         buttonColor = ColorUtils.withAlpha(
-            buttonColor,
-            buttonColor.getAlpha()
-               / 255.0F
-               * 0.1F
-         );
+         int gradientStart = ColorUtils.scaledAlphaArgb(buttonColor, 0.1F);
          GuiDrawUtils.fillVerticalGradient(
             poseStack,
             this.panel
@@ -277,8 +272,8 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
                * enabledProgress,
             this.getBaseHeight()
                - 0.5F,
-            buttonColor.hashCode(),
-            ColorUtils.toArgb(buttonColor, 0)
+            gradientStart,
+            gradientStart & 0x00FFFFFF
          );
       } else {
          float right = this.panel
