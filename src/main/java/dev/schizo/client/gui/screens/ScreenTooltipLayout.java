@@ -59,7 +59,8 @@ final class ScreenTooltipLayout {
             int end=fitPrefix(rest,maxWidth,measure);
             if(end==0) { truncated=true; break outer; }
             int next=end;
-            if(end<rest.length()) {
+            // A boundary immediately before whitespace already fits a complete word.
+            if(end<rest.length() && !Character.isWhitespace(rest.codePointAt(end))) {
                for(int i=end;i>0;) {
                   int cp=rest.codePointBefore(i);
                   i-=Character.charCount(cp);

@@ -59,6 +59,15 @@ class ScreenTooltipLayoutTest {
    }
 
    @Test
+   void retainsCompleteWordsAtExactWidthBeforeWhitespace() {
+      var layout = ScreenTooltipLayout.wrap("ab cd ef gh", 5, 2, String::length);
+      assertEquals(java.util.List.of("ab cd", "ef gh"), layout.lines());
+      assertEquals(5F, layout.width());
+      var unicode = ScreenTooltipLayout.wrap("😀 ab cd", 5, 2, String::length);
+      assertEquals(java.util.List.of("😀 ab", "cd"), unicode.lines());
+   }
+
+   @Test
    void truncatesToViewportAndDoesNotSplitSurrogatePairs() {
       var layout=ScreenTooltipLayout.wrap("😀😀😀😀",2,2,String::length);
       assertEquals(java.util.List.of("😀","…"),layout.lines());
