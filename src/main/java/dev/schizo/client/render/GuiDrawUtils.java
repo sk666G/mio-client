@@ -311,6 +311,16 @@ public final class GuiDrawUtils implements ClientAccess {
       );
    }
 
+   /** Submit a self-contained GUI batch; partial geometry must not escape a failed producer. */
+   public static void flushBatch(Runnable produce) {
+      flush(true);
+      RenderType previousRenderType = MeshDrawContext.getRenderType();
+      RenderFailureCleanup.run(produce,
+         quadBuffer::discardPending, lineBuffer::discardPending, AtlasTextRenderer::discardPending,
+         () -> MeshDrawContext.setRenderType(previousRenderType));
+      flush(true);
+   }
+
    public static void flush(boolean flushText) {
       flush(ClientRenderTypes.gui(), flushText);
    }

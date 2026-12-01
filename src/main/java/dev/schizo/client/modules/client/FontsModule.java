@@ -104,12 +104,12 @@ public class FontsModule extends Module {
    private void flushQueuedDraws(PoseStack poseStack) {
       if (!this.queuedDraws.isEmpty()) {
          try {
-            GuiDrawUtils.flush(true);
-            for (QueuedDraw draw : this.queuedDraws) draw.render(poseStack);
+            GuiDrawUtils.flushBatch(() -> {
+               for (QueuedDraw draw : this.queuedDraws) draw.render(poseStack);
+            });
          } finally {
             this.queuedDraws.clear();
          }
-         GuiDrawUtils.flush(true);
       }
    }
 
@@ -120,6 +120,9 @@ public class FontsModule extends Module {
 
       try (var projection = GuiProjectionUtils.openGuiProjection()) {
          this.flushQueuedDraws(new PoseStack());
+      } finally {
+         // Acquisition can fail before the regular batch cleanup is entered.
+         this.queuedDraws.clear();
       }
    }
 
