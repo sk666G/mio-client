@@ -75,8 +75,9 @@ public abstract class ColorActionButton extends AbstractComponent {
 
    @Override
    public boolean isMouseOver(double mouseX, double mouseY) {
-      return ColorPickerInput.actionHit(mouseX, mouseY, this.panel.getX(),
-         this.panel.getY() + this.yOffset, this.panel.getWidth(), this.getHeight(), this.rightHalf);
+      return this.editor.acceptsControlPointer(mouseX, mouseY)
+         && ColorPickerInput.actionHit(mouseX, mouseY, this.panel.getX(),
+            this.panel.getY() + this.yOffset, this.panel.getWidth(), this.getHeight(), this.rightHalf);
    }
 
 }

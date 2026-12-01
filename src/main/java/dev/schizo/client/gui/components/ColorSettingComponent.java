@@ -415,6 +415,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    }
 
    private void applyPointer(double mouseX, double mouseY) {
+      if (!this.draggingSaturationBrightness && !this.draggingHue && !this.draggingAlpha) return;
       int size = this.pickerSize();
       float x = ColorPickerInput.fraction(mouseX, (int)this.getPickerX() + 5, size);
       float y = ColorPickerInput.fraction(mouseY, this.squareY(), size);
@@ -439,6 +440,11 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       }
       return EnumDropdownGeometry.hit(mouseX, mouseY, this.panel.getX(), this.panel.getWidth(),
          this.getPickerY(), this.getHeight(), top, bottom);
+   }
+
+   /** Child actions share the same clip and open-state checks as the editor's click routing. */
+   boolean acceptsControlPointer(double mouseX, double mouseY) {
+      return !this.isUnavailable() && !this.isClosed() && this.visiblePointer(mouseX, mouseY);
    }
 
    @Override
@@ -472,6 +478,8 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       this.updateControls(mouseX, mouseY);
       this.controls.forEach(control -> control.mouseClicked(mouseX, mouseY, button));
       if (button == 0) {
+         // Input may arrive after an external color update but before the next render.
+         this.refreshStoredColor();
          int left = (int)this.getPickerX() + 5;
          int top = this.squareY();
          int size = this.pickerSize();
