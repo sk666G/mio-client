@@ -98,6 +98,13 @@ class ColorPickerInputTest {
       assertFalse(ColorPickerInput.actionHit(10, 20, 10, 20, 0, 12, false));
    }
 
+   @Test void onlyIdlePickersCanSkipClippedRendering() {
+      assertTrue(ColorPickerInput.canCull(false, false));
+      assertFalse(ColorPickerInput.canCull(true, false));
+      assertFalse(ColorPickerInput.canCull(false, true));
+      assertFalse(ColorPickerInput.canCull(true, true));
+   }
+
    @Test void unchangedPointerSkipsColorConversionButHueSurvivesGrayAndBlack() {
       float[] hsb = {0F, 0F, 0F};
       assertFalse(ColorPickerInput.updateHue(hsb, 0F));

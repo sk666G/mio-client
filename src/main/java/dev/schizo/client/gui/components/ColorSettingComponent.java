@@ -299,19 +299,41 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       }
    }
 
+   private boolean hasDragCapture() {
+      return this.draggingSaturationBrightness || this.draggingHue || this.draggingAlpha;
+   }
+
+   @Override
+   protected boolean canSkipClippedRender() {
+      // Active input must retain its lifecycle even while the row is clipped.
+      return this.getClass() == ColorSettingComponent.class
+         && ColorPickerInput.canCull(this.editing, this.hasDragCapture());
+   }
+
+   @Override
+   protected void resetClippedHover() {
+      super.resetClippedHover();
+      this.markersInitialized = false;
+      for (GuiElement control : this.controls) {
+         if (control instanceof SettingComponent<?> row) row.resetClippedHover();
+         else if (control instanceof ColorActionButton action) {
+            action.hovered = false;
+            action.hoverAnimation.setValue(0F);
+         }
+      }
+   }
+
    @Override
    public void render(PoseStack poses, double mouseX, double mouseY) {
-      super.render(poses, mouseX, mouseY);
-      if (this.isUnavailable() || !this.expanded) {
-         this.markersInitialized = false;
-      }
       if (this.isUnavailable()) {
+         this.resetClippedHover();
          return;
       }
+      if (!this.expanded) this.markersInitialized = false;
+      super.render(poses, mouseX, mouseY);
 
       this.refreshStoredColor();
-      if (this.expanded && this.parentCloseState.isOpen()
-         && (this.draggingSaturationBrightness || this.draggingHue || this.draggingAlpha)) {
+      if (this.expanded && this.parentCloseState.isOpen() && this.hasDragCapture()) {
          ClientScreen.cursor = CursorType.POINTER;
          this.applyPointer(mouseX, mouseY);
       }
@@ -405,7 +427,8 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          FontRenderer.INSTANCE.drawWithoutShadow(poses, StudioControlStyle.fitText(this.storedHex, hexWidth - 6),
             hexLeft + 3, hexY + this.getTextYOffset(), Color.WHITE);
       }
-      if (inside(mouseX, mouseY, hexLeft, hexY, hexWidth, this.getBaseHeight())) {
+      if (this.acceptsControlPointer(mouseX, mouseY)
+         && inside(mouseX, mouseY, hexLeft, hexY, hexWidth, this.getBaseHeight())) {
          ClientScreen.cursor = CursorType.INPUT;
          this.getClickGui().setTooltipText(this.hexError.isEmpty()
             ? "Stored color\n#RRGGBB or #AARRGGBB. Enter applies, Escape cancels."
@@ -452,12 +475,15 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
 
    /** Child actions share the same clip and open-state checks as the editor's click routing. */
    boolean acceptsControlPointer(double mouseX, double mouseY) {
-      return !this.isUnavailable() && !this.isClosed() && this.visiblePointer(mouseX, mouseY);
+      return !this.isUnavailable() && this.expanded && this.parentCloseState.isOpen()
+         && this.panel.isExpanded() && this.visiblePointer(mouseX, mouseY);
    }
 
    @Override
    public boolean isMouseOver(double mouseX, double mouseY) {
-      return super.isMouseOver(mouseX, mouseY) || this.draggingHue || this.draggingSaturationBrightness || this.draggingAlpha;
+      return this.panel.isExpanded() && this.parentCloseState.isOpen() && this.setting.isVisible()
+         && (this.visiblePointer(mouseX, mouseY)
+            || this.expanded && this.hasDragCapture() && TextEditorGeometry.validPointer(mouseX, mouseY));
    }
 
    @Override
@@ -465,9 +491,9 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       if (this.isUnavailable()) {
          return;
       }
-      if (!this.visiblePointer(mouseX, mouseY) || !this.parentCloseState.isOpen()) return;
+      if (!this.panel.isExpanded() || !this.visiblePointer(mouseX, mouseY) || !this.parentCloseState.isOpen()) return;
       // An active left-button gesture owns the picker until release or cancellation.
-      if (button == 0 && (this.draggingSaturationBrightness || this.draggingHue || this.draggingAlpha)) return;
+      if (button == 0 && this.hasDragCapture()) return;
       if (this.isHeaderHovered(mouseX, mouseY) && (button == 1 || button == 0)) {
          this.expanded = !this.expanded;
          if (!this.expanded) this.cancelInput();
@@ -575,6 +601,12 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
             if (requested != this.readMode.getAsBoolean()) writeMode.accept(requested);
          });
          this.addFlags(ComponentFlag.PADDING_SHIFT);
+      }
+
+      @Override
+      public boolean isMouseOver(double mouseX, double mouseY) {
+         return ((ColorSettingComponent)this.parentCloseState).acceptsControlPointer(mouseX, mouseY)
+            && super.isMouseOver(mouseX, mouseY);
       }
 
       void refreshMode() {

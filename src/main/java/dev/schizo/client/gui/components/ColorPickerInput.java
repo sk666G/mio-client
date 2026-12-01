@@ -12,6 +12,11 @@ final class ColorPickerInput {
       return (float)Math.max(0, Math.min(1, (pointer - start) / Math.max(1, size - 1)));
    }
 
+   /** Hidden idle pickers can skip geometry, but never interrupt an input owner. */
+   static boolean canCull(boolean editing, boolean dragging) {
+      return !editing && !dragging;
+   }
+
    /** Retain the unquantized picker state, but avoid recomputing RGB for unchanged input. */
    static boolean updateHue(float[] hsb, float hue) {
       if (hsb[0] == hue) return false;
