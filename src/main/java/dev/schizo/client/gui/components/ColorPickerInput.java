@@ -12,6 +12,20 @@ final class ColorPickerInput {
       return (float)Math.max(0, Math.min(1, (pointer - start) / Math.max(1, size - 1)));
    }
 
+   /** Retain the unquantized picker state, but avoid recomputing RGB for unchanged input. */
+   static boolean updateHue(float[] hsb, float hue) {
+      if (hsb[0] == hue) return false;
+      hsb[0] = hue;
+      return true;
+   }
+
+   static boolean updateSaturationBrightness(float[] hsb, float saturation, float brightness) {
+      if (hsb[1] == saturation && hsb[2] == brightness) return false;
+      hsb[1] = saturation;
+      hsb[2] = brightness;
+      return true;
+   }
+
    /** The two action buttons occupy adjacent, non-overlapping halves of the visible row. */
    static boolean actionHit(double x, double y, int left, int top, int width, int height, boolean rightHalf) {
       if (width <= 0 || height <= 0) return false;

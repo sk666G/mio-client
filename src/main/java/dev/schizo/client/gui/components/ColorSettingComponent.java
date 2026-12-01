@@ -243,14 +243,9 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    private void renderPreviewCheckerboard(PoseStack poses) {
       int x = (int)this.getPickerX() + this.panel.getWidth() - 11;
       int y = (int)this.getPickerY() + 2;
-      int light = 0xFFFFFFFF;
-      int dark = 0xFFAAAAAA;
-      for (int row = 0; row < 2; row++) {
-         for (int column = 0; column < 2; column++) {
-            int color = (row + column) % 2 == 0 ? light : dark;
-            GuiDrawUtils.fillRect(poses, x + column * 4, y + row * 4, x + column * 4 + 4, y + row * 4 + 4, color);
-         }
-      }
+      GuiDrawUtils.fillRect(poses, x, y, x + 8, y + 8, 0xFFFFFFFF);
+      GuiDrawUtils.fillRect(poses, x + 4, y, x + 8, y + 4, 0xFFAAAAAA);
+      GuiDrawUtils.fillRect(poses, x, y + 4, x + 4, y + 8, 0xFFAAAAAA);
    }
 
    private int squareY() {
@@ -275,13 +270,14 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    private int controlsY() { return this.hexY() + this.getBaseHeight() + CONTROL_GAP; }
 
    private void renderAlphaSlider(PoseStack poses, int x, int y, int width, Color color, float alpha) {
+      if (width <= 0) return;
       int cell = 4;
+      // One opaque base plus one dark tile per column, rather than two tiles per column.
+      GuiDrawUtils.fillRect(poses, x, y, x + width, y + SLIDER_HEIGHT, 0xFFFFFFFF);
       for (int left = 0; left < width; left += cell) {
-         for (int top = 0; top < SLIDER_HEIGHT; top += cell) {
-            int checker = ((left / cell + top / cell) & 1) == 0 ? 0xFFFFFFFF : 0xFF999999;
-            GuiDrawUtils.fillRect(poses, x + left, y + top, Math.min(x + width, x + left + cell),
-               Math.min(y + SLIDER_HEIGHT, y + top + cell), checker);
-         }
+         int top = (left / cell & 1) == 0 ? cell : 0;
+         GuiDrawUtils.fillRect(poses, x + left, y + top, x + Math.min(width, left + cell),
+            y + Math.min(SLIDER_HEIGHT, top + cell), 0xFF999999);
       }
       int rgb = color.getRGB() & 0x00FFFFFF;
       GuiDrawUtils.fillHorizontalGradient(poses, x, y, width, SLIDER_HEIGHT, rgb | 0xFF000000, rgb);
@@ -425,14 +421,21 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       float x = ColorPickerInput.fraction(mouseX, (int)this.getPickerX() + 5, size);
       float y = ColorPickerInput.fraction(mouseY, this.squareY(), size);
       if (!Float.isFinite(x) || !Float.isFinite(y) || !TextEditorGeometry.validPointer(mouseX, mouseY)) return;
-      int alpha = this.storedColor().getAlpha();
+      // A release can arrive after an external update without an intervening render.
+      this.refreshStoredColor();
+      Color stored = this.storedColor();
+      int alpha = stored.getAlpha();
       if (this.draggingSaturationBrightness) {
-         this.hsb[1] = x;
-         this.hsb[2] = 1 - y;
-      } else if (this.draggingHue) this.hsb[0] = x;
-      else if (this.draggingAlpha && !this.setting.opaqueColor) alpha = Math.round((1 - x) * 255);
-      else return;
-      Color rgb = this.draggingAlpha ? this.storedColor() : Color.getHSBColor(this.hsb[0], this.hsb[1], this.hsb[2]);
+         if (!ColorPickerInput.updateSaturationBrightness(this.hsb, x, 1 - y)) return;
+      } else if (this.draggingHue) {
+         if (!ColorPickerInput.updateHue(this.hsb, x)) return;
+      } else if (this.draggingAlpha && !this.setting.opaqueColor) {
+         int requested = Math.round((1 - x) * 255);
+         if (requested == alpha) return;
+         this.commitColor(ColorUtils.withAlpha(stored, requested));
+         return;
+      } else return;
+      Color rgb = Color.getHSBColor(this.hsb[0], this.hsb[1], this.hsb[2]);
       this.commitColor(ColorUtils.withAlpha(rgb, this.setting.opaqueColor ? 255 : alpha));
    }
 
@@ -463,6 +466,8 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          return;
       }
       if (!this.visiblePointer(mouseX, mouseY) || !this.parentCloseState.isOpen()) return;
+      // An active left-button gesture owns the picker until release or cancellation.
+      if (button == 0 && (this.draggingSaturationBrightness || this.draggingHue || this.draggingAlpha)) return;
       if (this.isHeaderHovered(mouseX, mouseY) && (button == 1 || button == 0)) {
          this.expanded = !this.expanded;
          if (!this.expanded) this.cancelInput();

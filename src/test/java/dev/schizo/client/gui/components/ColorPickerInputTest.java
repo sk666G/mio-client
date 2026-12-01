@@ -98,6 +98,17 @@ class ColorPickerInputTest {
       assertFalse(ColorPickerInput.actionHit(10, 20, 10, 20, 0, 12, false));
    }
 
+   @Test void unchangedPointerSkipsColorConversionButHueSurvivesGrayAndBlack() {
+      float[] hsb = {0F, 0F, 0F};
+      assertFalse(ColorPickerInput.updateHue(hsb, 0F));
+      assertTrue(ColorPickerInput.updateHue(hsb, 0.5F));
+      assertFalse(ColorPickerInput.updateHue(hsb, 0.5F));
+      assertEquals(Color.BLACK, Color.getHSBColor(hsb[0], hsb[1], hsb[2]));
+      assertTrue(ColorPickerInput.updateSaturationBrightness(hsb, 1F, 1F));
+      assertEquals(Color.CYAN, Color.getHSBColor(hsb[0], hsb[1], hsb[2]));
+      assertFalse(ColorPickerInput.updateSaturationBrightness(hsb, 1F, 1F));
+   }
+
    @Test void dragMappingIsClampedAndRejectsInvalidCoordinates() {
       assertEquals(0F, ColorPickerInput.fraction(4, 5, 101));
       assertEquals(0.5F, ColorPickerInput.fraction(55, 5, 101));
