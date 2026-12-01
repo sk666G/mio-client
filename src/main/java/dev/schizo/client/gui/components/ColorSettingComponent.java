@@ -335,9 +335,11 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       int alpha = this.storedColor().getAlpha();
 
       int hueColor = Color.HSBtoRGB(this.hsb[0], 1.0F, 1.0F);
-      GuiDrawUtils.fillRect(poses, squareX, squareY, squareX + size, squareY + size, hueColor);
-      GuiDrawUtils.fillGradientRect(poses.last().pose(), squareX, squareY, size, size,
-         0xFFFFFFFF, hueColor, 0xFF000000, 0xFF000000);
+      // Saturation and brightness are independent axes. A single four-corner
+      // quad interpolates over two triangles and does not reproduce HSB values.
+      // Compose white-to-hue with transparent-to-black to multiply by brightness.
+      GuiDrawUtils.fillHorizontalGradient(poses, squareX, squareY, size, size, 0xFFFFFFFF, hueColor);
+      GuiDrawUtils.fillVerticalGradient(poses, squareX, squareY, size, size, 0x00000000, 0xFF000000);
       Matrix4f matrix = poses.last().pose();
       int hueX = squareX;
       int hueY = this.hueY();
