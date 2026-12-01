@@ -34,7 +34,6 @@ public class HudTextRow {
    private Component cachedText;
    private float measuredTextWidth;
    private float sortWidth;
-   private final HudTextWidthCache sortWidthCache = new HudTextWidthCache();
    public final InterpolatedFloat widthAnimation;
 
    public void updateVisibility() {
@@ -105,12 +104,18 @@ public class HudTextRow {
    }
 
    public float measureTextWidth(FontRenderer font) {
-      this.measuredTextWidth = this.widthCache.measure(this.cachedText.getString(), font.measurementIdentity(), font::getWidth);
+      return this.measureTextWidth(font, font.isCustomRendererAvailable() ? font.measurementIdentity() : null);
+   }
+
+   float measureTextWidth(FontRenderer font, Object identity) {
+      this.measuredTextWidth = this.widthCache.measure(this.cachedText.getString(), identity, font::getWidth);
       return this.measuredTextWidth;
    }
 
    void refreshSortWidth(FontRenderer font, Object identity) {
-      this.sortWidth = this.sortWidthCache.measure(this.cachedText.getString(), identity, font::getWidth);
+      // Both consumers measure the same live display string. Keep their sampled
+      // results separate, but share the stable-font measurement itself.
+      this.sortWidth = this.widthCache.measure(this.cachedText.getString(), identity, font::getWidth);
    }
 
    float sortWidth() { return this.sortWidth; }

@@ -39,11 +39,20 @@ public class HudTextListRenderer extends HudWidgetRenderer {
       float height = 0.0F;
       float width = 0.0F;
       int rowHeight = this.getHeight();
+      FontRenderer font = FontRenderer.INSTANCE;
+      Object identity = null;
+      boolean sampledIdentity = false;
       for (HudTextRow row : this.rows) {
          row.updateVisibility();
          if (row.getVisibility()
             != 0.0F) {
-            float textWidth = row.measureTextWidth(FontRenderer.INSTANCE);
+            if (!sampledIdentity) {
+               // Vanilla font objects may survive resource reloads; cache only
+               // a stable custom atlas token, and never dynamic name substitution.
+               identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
+               sampledIdentity = true;
+            }
+            float textWidth = row.measureTextWidth(font, identity);
             height += rowHeight * row.getEasedVisibility() + 1;
             if (textWidth > width) {
                width = textWidth;

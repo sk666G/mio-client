@@ -77,6 +77,24 @@ class HudTextWidthCacheTest {
       assertEquals(40F, cache.measure("name", font, s -> 40));
    }
 
+   @Test void sharedMeasurementInvalidatesAcrossFallbackAndReplacementAtlases() {
+      var cache = new HudTextWidthCache();
+      var calls = new java.util.concurrent.atomic.AtomicInteger();
+      Object originalAtlas = new Object();
+      Object replacementAtlas = new Object();
+      assertEquals(20F, cache.measure("FPS 60", originalAtlas, s -> { calls.incrementAndGet(); return 20; }));
+      // A second consumer can reuse the same stable measurement.
+      assertEquals(20F, cache.measure("FPS 60", originalAtlas, s -> { calls.incrementAndGet(); return 99; }));
+      assertEquals(1, calls.get());
+      // An unchanged label must be measured again with an unstable fallback.
+      assertEquals(22F, cache.measure("FPS 60", null, s -> 22));
+      assertEquals(24F, cache.measure("FPS 60", null, s -> 24));
+      assertEquals(26F, cache.measure("FPS 60", replacementAtlas, s -> 26));
+      assertEquals(26F, cache.measure("FPS 60", replacementAtlas, s -> 99));
+      assertEquals(28F, cache.measure("FPS 61", replacementAtlas, s -> 28));
+      assertEquals(30F, cache.measure("FPS 61", originalAtlas, s -> 30));
+   }
+
    @Test void nonFiniteOrNegativeMeasurementsAreNotCached() {
       var cache = new HudTextWidthCache();
       Object font = new Object();
