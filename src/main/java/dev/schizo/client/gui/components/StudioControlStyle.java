@@ -45,6 +45,12 @@ final class StudioControlStyle {
       return LABELS.width(text, identity, font::getWidth);
    }
 
+   static float measureTextOrNaN(String text) {
+      FontRenderer font = FontRenderer.INSTANCE;
+      Object identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
+      return LABELS.widthOrNaN(text, identity, font::getWidth);
+   }
+
    static String fitText(String text,float width) {
       FontRenderer font = FontRenderer.INSTANCE;
       Object identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;

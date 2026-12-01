@@ -124,11 +124,11 @@ public abstract class SettingComponent<T> extends AbstractComponent {
    protected void renderWithTextScroll(PoseStack poseStack, String text, int rightInset, Runnable renderer) {
       int width = Math.max(0, this.panel.getWidth() - 4 - Math.max(4, rightInset));
       if (width <= 0) return;
-      float textWidth = FontRenderer.INSTANCE.getWidth(text);
+      float textWidth = StudioControlStyle.measureTextOrNaN(text);
       float overflow = MeasuredControlText.scrollOverflow(textWidth, width);
       float scroll = this.updateTextScroll(overflow);
-      // Most labels fit. Avoid a pose copy, identity translation and pop in that case.
-      if (overflow <= 0F) {
+      // Only a valid measurement can prove that clipping is unnecessary.
+      if (Float.isFinite(textWidth) && overflow <= 0F) {
          renderer.run();
          return;
       }

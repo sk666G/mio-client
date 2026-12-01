@@ -145,6 +145,21 @@ class FittedLabelCacheTest {
       assertEquals("ab...", cache.fit("abcdefgh", 5F, font, measure));
    }
 
+   @Test void rawWidthDistinguishesFailedMeasurementsFromZeroAndSharesCache() {
+      var cache = new FittedLabelCache(16);
+      Object font = new Object();
+      for (double invalid : new double[]{Double.NaN, Double.POSITIVE_INFINITY, -1D, Double.MAX_VALUE}) {
+         assertTrue(Float.isNaN(cache.widthOrNaN("label", font, s -> invalid)));
+      }
+      assertEquals(5F, cache.widthOrNaN("label", font, String::length));
+      assertEquals(5F, cache.width("label", font, s -> { throw new AssertionError(); }));
+      assertEquals("label", cache.fit("label", 5F, font, s -> { throw new AssertionError(); }));
+      assertEquals(0F, cache.widthOrNaN("empty", font, s -> 0D));
+      assertEquals(0F, cache.widthOrNaN("empty", font, s -> { throw new AssertionError(); }));
+      assertTrue(Float.isNaN(cache.widthOrNaN("label", null, s -> Double.NaN)));
+      assertEquals(10F, cache.widthOrNaN("label", font, s -> s.length() * 2D));
+   }
+
    @Test void invalidWidthsDoNotMeasure() {
       var cache = new FittedLabelCache(2);
       assertEquals("", cache.fit("label", Float.NaN, new Object(), s -> { throw new AssertionError(); }));

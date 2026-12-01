@@ -46,9 +46,15 @@ public final class FittedLabelCache {
 
    /** Cache repeated alignment measurements only while the font identity is stable. */
    public synchronized float width(String text, Object fontIdentity, ToDoubleFunction<String> measure) {
+      float measured = this.widthOrNaN(text, fontIdentity, measure);
+      return Float.isNaN(measured) ? 0F : measured;
+   }
+
+   /** Distinguish invalid measurements from genuinely zero-width labels. */
+   public synchronized float widthOrNaN(String text, Object fontIdentity, ToDoubleFunction<String> measure) {
       this.selectIdentity(fontIdentity);
       double measured = this.measureWidth(text, measure);
-      return validMeasurement(measured) ? (float)measured : 0F;
+      return validMeasurement(measured) ? (float)measured : Float.NaN;
    }
 
    /** Share exact measurements across fitting and alignment without treating an invalid width as zero. */
