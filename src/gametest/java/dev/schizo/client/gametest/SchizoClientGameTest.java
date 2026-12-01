@@ -231,6 +231,13 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             firstLevel.set(minecraft.level);
             firstPlayer.set(minecraft.player);
             if ("2".equals(restartPass)) {
+               var kits = ClientContext.kitRegistry;
+               var savedCurrent = kits.toJson().getAsJsonObject().get("current");
+               if (savedCurrent == null || !"omega-restart-missing-kit".equals(savedCurrent.getAsString())
+                  || dev.schizo.client.managers.KitRegistry.getCurrentKit(kits) != null) {
+                  throw new IllegalStateException("Unresolved kit selection did not survive restart safely");
+               }
+               kits.setCurrentKitName(null);
                var preferences = ClientContext.modulePreferencesRegistry;
                var module = ClientContext.getModule(UIModule.class);
                if (!preferences.removeFavorite(module)) {
@@ -716,6 +723,10 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
 
       if ("1".equals(restartPass)) {
          context.runOnClient(minecraft -> {
+            if (ClientContext.kitRegistry.findByName("omega-restart-missing-kit").isPresent()) {
+               throw new IllegalStateException("Restart smoke kit fixture unexpectedly exists");
+            }
+            ClientContext.kitRegistry.setCurrentKitName("omega-restart-missing-kit");
             var module = ClientContext.getModule(UIModule.class);
             if (!ClientContext.modulePreferencesRegistry.addFavorite(module)) {
                throw new IllegalStateException("Restart smoke already has the UI favorite");
