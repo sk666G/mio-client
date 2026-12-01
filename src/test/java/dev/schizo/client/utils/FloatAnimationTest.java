@@ -377,6 +377,39 @@ class FloatAnimationTest {
    }
 
    @Test
+   void settledLegacyAnimationsNeedNoFrameTimingOrSpeedSupplier() {
+      java.util.function.Supplier<Float> unused = () -> {
+         throw new AssertionError("Idle animation sampled speed");
+      };
+      var plain = new InterpolatedFloat(unused, true);
+      var clamped = new ClampedInterpolatedFloat(unused, true);
+      for (float value : new float[]{-2F, 0F, 0.5F, 1F, 5F}) {
+         plain.setValue(value);
+         clamped.setValue(value);
+         for (int i = 0; i < 100; i++) {
+            assertEquals(value, plain.updateAndGet());
+            assertEquals(Math.max(0F, Math.min(1F, value)), clamped.updateAndGet());
+         }
+      }
+   }
+
+   @Test
+   void legacySettledCheckDoesNotHidePendingTransitionsOrInvalidFields() {
+      var animation = new InterpolatedFloat(1F);
+      animation.setValue(0F);
+      org.junit.jupiter.api.Assertions.assertTrue(animation.isLegacySettled());
+      animation.setTarget(1F);
+      org.junit.jupiter.api.Assertions.assertFalse(animation.isLegacySettled());
+      animation.setValue(1F);
+      animation.targetValue = 0F;
+      org.junit.jupiter.api.Assertions.assertFalse(animation.isLegacySettled());
+      animation.setValue(Float.POSITIVE_INFINITY);
+      org.junit.jupiter.api.Assertions.assertFalse(animation.isLegacySettled());
+      animation.setValue(Float.NaN);
+      org.junit.jupiter.api.Assertions.assertFalse(animation.isLegacySettled());
+   }
+
+   @Test
    void roundedProgressDoesNotSettleBeforeTheDurationBoundary() {
       AtomicLong clock = new AtomicLong();
       AtomicLong reads = new AtomicLong();

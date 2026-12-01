@@ -82,6 +82,13 @@ public class InterpolatedFloat {
 
    protected boolean usesElapsedTime() { return this.timedAnimation != null; }
 
+   /** Legacy fields are public: checking only the target can miss a newly queued transition. */
+   protected final boolean isLegacySettled() {
+      return Float.isFinite(this.currentValue)
+         && Float.compare(this.currentValue, this.previousValue) == 0
+         && Float.compare(this.currentValue, this.targetValue) == 0;
+   }
+
    private float sampleTimed() {
       return this.easingEnabled ? this.timedAnimation.getValue(EASE_OUT) : this.timedAnimation.getValue();
    }
@@ -96,6 +103,7 @@ public class InterpolatedFloat {
          if (this.currentValue == this.targetValue) this.previousValue = this.targetValue;
          return this.currentValue;
       }
+      if (this.isLegacySettled()) return this.currentValue;
       if (UiMotionPolicy.isReducedMotion()) {
          this.setValue(this.targetValue);
          return this.currentValue;
