@@ -117,6 +117,19 @@ class ClickGuiSearchTextTest {
    }
 
    @Test
+   void completionPreviewRequiresVisibleEndAndNoSelection() {
+      var full = new ClickGuiSearchText.Window(0, 3, "abc");
+      var clipped = new ClickGuiSearchText.Window(0, 2, "ab");
+      var atEnd = ClickGuiSearchText.selection(3, 3, 3);
+      assertTrue(ClickGuiSearchText.canPreviewCompletion(3, full, atEnd));
+      assertFalse(ClickGuiSearchText.canPreviewCompletion(3, full, ClickGuiSearchText.selection(3, 3, 1)));
+      assertFalse(ClickGuiSearchText.canPreviewCompletion(3, full, ClickGuiSearchText.selection(3, 1, 3)));
+      assertFalse(ClickGuiSearchText.canPreviewCompletion(3, full, ClickGuiSearchText.selection(3, 1, 1)));
+      assertFalse(ClickGuiSearchText.canPreviewCompletion(3, clipped, atEnd));
+      assertTrue(ClickGuiSearchText.canPreviewCompletion(3, new ClickGuiSearchText.Window(2, 3, "c"), atEnd));
+   }
+
+   @Test
    void resolvesPointerToNearestVisibleCodePointBoundary() {
       java.util.function.ToDoubleFunction<String> measure = s -> s.codePointCount(0, s.length()) * 10;
       String text = "ab😀cd";

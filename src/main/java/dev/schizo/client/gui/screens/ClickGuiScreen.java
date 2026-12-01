@@ -129,6 +129,17 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_CONTROL) == GLFW.GLFW_PRESS;
    }
 
+   private static boolean isShiftDown() {
+      long window = ClientAccess.schizoMinecraft.getWindow().handle();
+      return GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
+         || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+   }
+
+   private void restartSearchCaret() {
+      this.searchCursorVisible = true;
+      this.searchCursorTimer.reset();
+   }
+
    private void handleFocusedSearchKey(KeyEvent event) {
       int keyCode = event.key();
       if (keyCode == GLFW.GLFW_KEY_ESCAPE
@@ -162,9 +173,12 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
             if (!this.searchCompletion.isEmpty()) {
                this.searchBox.setValue(TextUtils.normalizeKeyboardLayout(searchText + this.searchCompletion));
                this.searchBox.moveCursorToEnd(false);
+               this.restartSearchCaret();
             }
          }
-         default -> this.searchBox.keyPressed(event);
+         default -> {
+            if (this.searchBox.keyPressed(event)) this.restartSearchCaret();
+         }
       }
    }
 
@@ -375,9 +389,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          return true;
       }
       if (isControlDown()) return false;
-      long window = ClientAccess.schizoMinecraft.getWindow().handle();
-      boolean shift = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
-         || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+      boolean shift = isShiftDown();
       if (this.keyboardSetting instanceof dev.schizo.client.gui.components.KeyboardSettingControl control) {
          switch (key) {
             case GLFW.GLFW_KEY_TAB -> this.moveSettingFocus(shift ? -1 : 1);
@@ -498,7 +510,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          }
          String visibleQuery = visible.text();
          font.drawWithoutShadow(poseStack, visibleQuery, x, y, Color.WHITE);
-         if (this.searchBox.isFocused() && end == query.length() && caret == query.length()
+         if (this.searchBox.isFocused() && ClickGuiSearchText.canPreviewCompletion(query.length(), visible, selection)
             && !this.searchCompletion.isEmpty()
             && font.getWidth(visibleQuery + this.searchCompletion) <= available) {
             font.drawWithoutShadow(poseStack, this.searchCompletion, x + font.getWidth(visibleQuery), y, BAR_MUTED);
@@ -525,6 +537,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       this.setEditingSetting(null);
       this.clearKeyboardFocus();
       this.setInitialFocus(this.searchBox);
+      this.restartSearchCaret();
       this.syncSearchViewport();
    }
 
@@ -602,13 +615,13 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             if (x >= l.right() - 28 && !this.searchBox.getValue().isEmpty()) this.clearSearch();
             else {
+               boolean extendSelection = this.searchBox.isFocused() && isShiftDown();
                this.openSearch();
                String query = this.searchBox.getValue();
                FontRenderer font = FontRenderer.INSTANCE;
                var visible = this.searchWindow(query, this.searchBox.getCursorPosition(), Math.max(1, l.width() - SEARCH_TEXT_INSET - 24) - 5, font);
-               this.searchBox.moveCursorTo(ClickGuiSearchText.caretAt(visible, query, x - l.x() - SEARCH_TEXT_INSET, font::getWidth), false);
-               this.searchCursorVisible = true;
-               this.searchCursorTimer.reset();
+               this.searchBox.moveCursorTo(ClickGuiSearchText.caretAt(visible, query, x - l.x() - SEARCH_TEXT_INSET, font::getWidth), extendSelection);
+               this.restartSearchCaret();
             }
          }
          return true;
@@ -816,7 +829,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          return true;
       }
       if (this.searchBox.isFocused()) {
-         this.searchBox.charTyped(event);
+         if (this.searchBox.charTyped(event)) this.restartSearchCaret();
          return true;
       }
       return super.charTyped(event);

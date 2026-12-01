@@ -120,6 +120,12 @@ final class ClickGuiSearchText {
       }
    }
 
+   /** Ghost text is useful only at the end of an unselected, visible query. */
+   static boolean canPreviewCompletion(int textLength, Window window, Selection selection) {
+      return window.end() == textLength && selection.caret() == textLength
+         && selection.start() == selection.end();
+   }
+
    record Window(int start, int end, String text) { }
    record Selection(int start, int end, int caret) { }
 }
