@@ -304,6 +304,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          verifyFloatingWindowResize(context);
          verifyFloatingScrollReachability(context);
          verifyFontLifecycle(context);
+         verifyKeyboardFocusCancellation(context);
 
          context.runOnClient(minecraft -> {
             ClickGuiScreen studio = (ClickGuiScreen)minecraft.screen;
@@ -974,6 +975,45 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
       dev.schizo.client.gui.panels.Panel panel,
       dev.schizo.client.gui.components.ModuleComponent first,
       dev.schizo.client.gui.components.ModuleComponent last) {}
+
+   /** Exercise the same cancellation hook used for native focus loss, without requiring an OS focus switch. */
+   private static void verifyKeyboardFocusCancellation(ClientGameTestContext context) {
+      context.runOnClient(minecraft -> {
+         var gui = (ClickGuiScreen)minecraft.screen;
+         var tab = new net.minecraft.client.input.KeyEvent(GLFW.GLFW_KEY_TAB, 0, 0);
+         gui.keyPressed(tab);
+         gui.keyReleased(tab);
+         dev.schizo.client.gui.components.ModuleComponent focused = null;
+         for (var panel : gui.getPanels()) {
+            for (var child : panel.getRegistry()) {
+               if (child instanceof dev.schizo.client.gui.components.ModuleComponent row
+                  && gui.isKeyboardFocused(row)) focused = row;
+            }
+         }
+         if (focused == null) throw new IllegalStateException("Tab did not establish module keyboard ownership");
+         try {
+            var cancel = ClickGuiScreen.class.getDeclaredMethod("cancelTransientInput");
+            cancel.setAccessible(true);
+            cancel.invoke(gui);
+            if (gui.isKeyboardFocused(focused)) {
+               throw new IllegalStateException("Transient input cancellation retained module keyboard ownership");
+            }
+            gui.keyPressed(tab);
+            gui.keyReleased(tab);
+            boolean reacquired = false;
+            for (var panel : gui.getPanels()) {
+               for (var child : panel.getRegistry()) {
+                  if (child instanceof dev.schizo.client.gui.components.ModuleComponent row
+                     && gui.isKeyboardFocused(row)) reacquired = true;
+               }
+            }
+            if (!reacquired) throw new IllegalStateException("Tab failed to reacquire focus after cancellation");
+            cancel.invoke(gui);
+         } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Could not exercise the transient input cancellation hook", failure);
+         }
+      });
+   }
 
    /** Prove clipped rows remain reachable by wheel input and the keyboard reveal path. */
    private static void verifyFloatingScrollReachability(ClientGameTestContext context) {
