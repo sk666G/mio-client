@@ -77,12 +77,22 @@ public class StringSettingComponent extends SettingComponent<String> implements 
             this.cancelInput();
          }
          case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> this.commitDraft();
-         case GLFW.GLFW_KEY_BACKSPACE -> { this.draft.backspace(); this.editError = ""; }
-         case GLFW.GLFW_KEY_DELETE -> { this.draft.delete(); this.editError = ""; }
+         case GLFW.GLFW_KEY_BACKSPACE -> {
+            if (ctrl) this.draft.backspaceWord(); else this.draft.backspace();
+            this.editError = "";
+         }
+         case GLFW.GLFW_KEY_DELETE -> {
+            if (ctrl) this.draft.deleteWord(); else this.draft.delete();
+            this.editError = "";
+         }
          case GLFW.GLFW_KEY_HOME -> this.draft.home(shift);
          case GLFW.GLFW_KEY_END -> this.draft.end(shift);
-         case GLFW.GLFW_KEY_RIGHT -> this.draft.right(shift);
-         case GLFW.GLFW_KEY_LEFT -> this.draft.left(shift);
+         case GLFW.GLFW_KEY_RIGHT -> {
+            if (ctrl) this.draft.wordRight(shift); else this.draft.right(shift);
+         }
+         case GLFW.GLFW_KEY_LEFT -> {
+            if (ctrl) this.draft.wordLeft(shift); else this.draft.left(shift);
+         }
          default -> { return; }
       }
       this.resetBlink();

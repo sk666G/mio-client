@@ -74,6 +74,59 @@ class LegacyTextDraftTest {
       assertEquals("", draft.text());
    }
 
+   @Test void wordNavigationHandlesWhitespaceAndSupplementaryCharacters() {
+      var draft = new LegacyTextDraft("one  😀two\u00A0three");
+      draft.home();
+      draft.wordRight(false);
+      assertEquals(5, draft.caret());
+      draft.wordRight(false);
+      assertEquals(11, draft.caret());
+      draft.wordRight(false);
+      assertEquals(draft.text().length(), draft.caret());
+      draft.wordLeft(false);
+      assertEquals(11, draft.caret());
+      draft.wordLeft(false);
+      assertEquals(5, draft.caret());
+      draft.wordLeft(false);
+      assertEquals(0, draft.caret());
+   }
+
+   @Test void shiftWordNavigationExtendsAndCollapsesSelectionWithoutSplittingPairs() {
+      var draft = new LegacyTextDraft("a 😀b c");
+      draft.home();
+      draft.wordRight(false);
+      draft.wordRight(true);
+      assertEquals("😀b ", draft.selectedText());
+      draft.wordLeft(true);
+      assertFalse(draft.hasSelection());
+      draft.wordLeft(true);
+      assertEquals("a ", draft.selectedText());
+      draft.wordRight(false);
+      assertEquals(2, draft.caret());
+      assertFalse(draft.hasSelection());
+   }
+
+   @Test void wordDeletionUsesSelectionFirstAndRetainsOriginalDraftBaseline() {
+      var draft = new LegacyTextDraft("one 😀two three");
+      draft.backspaceWord();
+      assertEquals("one 😀two ", draft.text());
+      draft.backspaceWord();
+      assertEquals("one ", draft.text());
+      draft.home();
+      draft.deleteWord();
+      assertEquals("", draft.text());
+      draft.deleteWord();
+      draft.backspaceWord();
+      assertEquals(0, draft.caret());
+      assertTrue(draft.matchesLive("one 😀two three"));
+      draft.insert("a 😀b c");
+      draft.home();
+      draft.wordRight(false);
+      draft.right(true);
+      draft.deleteWord();
+      assertEquals("a b c", draft.text());
+   }
+
    @Test void pointerOffsetInsideSurrogatePairSnapsToBoundary() {
       var draft = new LegacyTextDraft("a😀b");
       draft.moveTo(2, false);
