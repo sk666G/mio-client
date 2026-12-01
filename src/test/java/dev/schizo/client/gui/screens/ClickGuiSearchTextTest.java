@@ -67,7 +67,7 @@ class ClickGuiSearchTextTest {
       assertEquals(new ClickGuiSearchText.Window(2, 6, "😀cd"),
          ClickGuiSearchText.window(text, 6, 30F, s -> s.codePointCount(0, s.length()) * 10D));
       assertEquals(new ClickGuiSearchText.Window(2, 2, ""),
-         ClickGuiSearchText.window(text, 6, Float.NaN, String::length));
+         ClickGuiSearchText.window(text, 3, Float.NaN, String::length));
    }
 
    @Test
@@ -76,6 +76,44 @@ class ClickGuiSearchTextTest {
       var window = new ClickGuiSearchText.Window(1, 3, "bc");
       assertEquals(1, ClickGuiSearchText.caretAt(window, text, 10D, ignored -> Double.NaN));
       assertEquals(1, ClickGuiSearchText.caretAt(window, text, Double.NaN, String::length));
+   }
+
+   @Test
+   void failedWindowMeasurementsRetryWithoutChangingFontOrQuery() {
+      var cache = new ClickGuiSearchText.WindowCache();
+      Object font = new Object();
+      assertEquals("", cache.resolve("abc", 3, 30F, font, s -> Double.NaN).text());
+      var valid = cache.resolve("abc", 3, 30F, font, s -> s.length() * 10D);
+      assertEquals("abc", valid.text());
+      assertSame(valid, cache.resolve("abc", 3, 30F, font, s -> {
+         throw new AssertionError("Valid window was not cached");
+      }));
+   }
+
+   @Test
+   void fallbackWindowFromOneInvalidSampleIsNotCached() {
+      var cache = new ClickGuiSearchText.WindowCache();
+      Object font = new Object();
+      var calls = new java.util.concurrent.atomic.AtomicInteger();
+      var fallback = cache.resolve("abc", 3, 30F, font,
+         s -> calls.getAndIncrement() == 0 ? -1D : s.length() * 10D);
+      assertEquals("bc", fallback.text());
+      assertEquals("abc", cache.resolve("abc", 3, 30F, font, s -> s.length() * 10D).text());
+   }
+
+   @Test
+   void validEmptyWindowCanBeCachedButDynamicFontsAndResetInvalidateIt() {
+      var cache = new ClickGuiSearchText.WindowCache();
+      Object font = new Object();
+      var empty = cache.resolve("abc", 3, 1F, font, s -> s.length() * 10D);
+      assertEquals("", empty.text());
+      assertSame(empty, cache.resolve("abc", 3, 1F, font, s -> {
+         throw new AssertionError("Valid narrow window should be cached");
+      }));
+      assertEquals("c", cache.resolve("abc", 3, 1F, null, String::length).text());
+      assertEquals("abc", cache.resolve("abc", 3, 1F, font, s -> 0D).text());
+      cache.clear();
+      assertEquals("", cache.resolve("abc", 3, 1F, font, s -> s.length() * 10D).text());
    }
 
    @Test

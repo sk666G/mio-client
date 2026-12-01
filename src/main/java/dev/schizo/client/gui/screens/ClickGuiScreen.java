@@ -58,24 +58,12 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    private final DiscreteKeyLatch discreteKeys = new DiscreteKeyLatch();
    private static final Color BAR_SURFACE = new Color(24, 24, 27, 245);
    private final dev.schizo.client.utils.FloatAnimation searchFocus = new dev.schizo.client.utils.FloatAnimation();
-   private String cachedSearchText;
-   private Object cachedSearchFont;
-   private int cachedSearchCaret;
-   private float cachedSearchWidth;
-   private ClickGuiSearchText.Window cachedSearchWindow;
+   private final ClickGuiSearchText.WindowCache searchWindowCache = new ClickGuiSearchText.WindowCache();
    private static final java.util.function.Function<Float, Float> BAR_EASING = t -> t * t * (3 - 2 * t);
 
    private ClickGuiSearchText.Window searchWindow(String query, int caret, float width, FontRenderer font) {
       Object identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
-      if (identity == null || this.cachedSearchWindow == null || !query.equals(this.cachedSearchText) || caret != this.cachedSearchCaret
-         || width != this.cachedSearchWidth || identity != this.cachedSearchFont) {
-         this.cachedSearchWindow = ClickGuiSearchText.window(query, caret, width, font::getWidth);
-         this.cachedSearchText = query;
-         this.cachedSearchCaret = caret;
-         this.cachedSearchWidth = width;
-         this.cachedSearchFont = identity;
-      }
-      return this.cachedSearchWindow;
+      return this.searchWindowCache.resolve(query, caret, width, identity, font::getWidth);
    }
    private boolean positionsInitialized;
    private boolean searchViewportActive;
@@ -685,8 +673,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       this.searchBox = null;
       this.normalizedSearchQuery = "";
       this.restoreFloatingPositions();
-      this.cachedSearchWindow = null;
-      this.cachedSearchFont = null;
+      this.searchWindowCache.clear();
       this.searchFocus.setValue(0);
       this.searchCompletion = "";
       this.normalizedSearchQuery = "";
