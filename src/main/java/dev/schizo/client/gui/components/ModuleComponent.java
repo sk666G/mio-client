@@ -43,7 +43,6 @@ import dev.schizo.client.settings.Setting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 import java.util.ArrayList;
-import java.util.Locale;
 import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
@@ -56,6 +55,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
    );
    private final FloatAnimation enabledAnimation = new FloatAnimation();
    private boolean enabledAnimationInitialized;
+   private final KeybindLabelCache keybindStatus = new KeybindLabelCache();
    private final FloatAnimation searchHighlightAnimation = new FloatAnimation();
    protected final Module module;
    private int searchHighlightCycle = 0;
@@ -508,9 +508,16 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       String label = StudioControlStyle.fitText(name, labelWidth);
       if (!label.isEmpty()) font.drawWithShadow(poseStack, label, textX, textY, textColor);
 
-      String status = this.module.isWip() ? "beta" : "";
-      if (this.getUiModule().bindsSetting.getValue() && this.module.getKeybind().code() != -1) {
-         status += (status.isEmpty() ? "" : " ") + "[" + this.module.getKeybind().getDisplayName().toUpperCase(Locale.ROOT) + "]";
+      String status = "";
+      if (label.equals(name)) {
+         boolean beta = this.module.isWip();
+         status = beta ? "beta" : "";
+         if (this.getUiModule().bindsSetting.getValue()) {
+            var binding = this.module.getKeybind();
+            if (binding.code() != -1) {
+               status = this.keybindStatus.format(binding, beta ? "beta " : "", true);
+            }
+         }
       }
       if (!status.isEmpty() && label.equals(name)) {
          float statusScale = font.isCustomRendererAvailable() ? 0.65F : 0.5F;
