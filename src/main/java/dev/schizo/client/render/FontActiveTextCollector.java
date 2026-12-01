@@ -15,6 +15,7 @@ import dev.schizo.client.modules.client.FontsModule;
 import dev.schizo.mixin.GuiGraphicsAccessor;
 import java.util.function.Consumer;
 import java.util.function.IntToDoubleFunction;
+import java.util.function.ToDoubleFunction;
 import net.minecraft.client.gui.ActiveTextCollector;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.GuiGraphics.HoveredTextEffects;
@@ -53,11 +54,15 @@ public class FontActiveTextCollector implements Consumer<Style>, ActiveTextColle
       boolean checkHoveredStyle = this.hoveredTextEffects.allowCursorChanges
          || this.hoveredTextEffects.allowTooltip
          || this.styleConsumer != null;
-      float width = FontRenderer.INSTANCE.getWidth(text);
+      int alpha = ARGB.as8BitChannel(parameters.opacity());
+      // Preserve hover behavior for transparent interactive text, but there is
+      // nothing to measure or queue when neither drawing nor interaction needs it.
+      if (alpha == 0 && !checkHoveredStyle) return;
+      FontRenderer font = FontRenderer.INSTANCE;
+      float width = layoutWidth(alignment, checkHoveredStyle, text, font::getWidth);
       float left = alignedX(alignment, x, width);
-      float height = FontRenderer.INSTANCE
-         .getHeight();
       if (checkHoveredStyle) {
+         float height = font.getHeight();
          float mouseX = this.graphicsAccessor.schizo$mouseX();
          float mouseY = this.graphicsAccessor.schizo$mouseY();
          visitHoveredStyle(
@@ -65,7 +70,7 @@ public class FontActiveTextCollector implements Consumer<Style>, ActiveTextColle
          );
       }
 
-      if (ARGB.as8BitChannel(parameters.opacity()) != 0) {
+      if (alpha != 0) {
          int color = ARGB.color(parameters.opacity(), -1);
          fontsModule().enqueueText(
             parameters.pose(), text, left, y, color, true
@@ -137,6 +142,13 @@ public class FontActiveTextCollector implements Consumer<Style>, ActiveTextColle
          advance[0] = next;
          return true;
       });
+   }
+
+   /** Left alignment needs no glyph measurement unless hover bounds are also requested. */
+   static float layoutWidth(TextAlignment alignment, boolean checkHoveredStyle,
+      FormattedCharSequence text, ToDoubleFunction<FormattedCharSequence> measure) {
+      return alignment == TextAlignment.LEFT && !checkHoveredStyle
+         ? 0F : (float)measure.applyAsDouble(text);
    }
 
    private static float alignedX(
