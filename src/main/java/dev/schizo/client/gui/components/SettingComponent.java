@@ -127,22 +127,22 @@ public abstract class SettingComponent<T> extends AbstractComponent {
       float textWidth = FontRenderer.INSTANCE.getWidth(text);
       float overflow = MeasuredControlText.scrollOverflow(textWidth, width);
       float scroll = this.updateTextScroll(overflow);
-      boolean clip = overflow > 0F;
+      // Most labels fit. Avoid a pose copy, identity translation and pop in that case.
+      if (overflow <= 0F) {
+         renderer.run();
+         return;
+      }
       poseStack.pushPose();
       try {
-         if (clip) {
-            GuiDrawUtils.flush();
-            ScissorStack.pushIntersection(this.panel.getX() + 4, this.panel.getY() + this.yOffset,
-               width, this.getBaseHeight());
-         }
+         GuiDrawUtils.flush();
+         ScissorStack.pushIntersection(this.panel.getX() + 4, this.panel.getY() + this.yOffset,
+            width, this.getBaseHeight());
          try {
-            poseStack.translate(-scroll, 0.0F, 0.0F);
+            if (scroll != 0F) poseStack.translate(-scroll, 0.0F, 0.0F);
             renderer.run();
          } finally {
-            if (clip) {
-               try { GuiDrawUtils.flush(); }
-               finally { ScissorStack.pop(); }
-            }
+            try { GuiDrawUtils.flush(); }
+            finally { ScissorStack.pop(); }
          }
       } finally {
          poseStack.popPose();
