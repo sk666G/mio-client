@@ -10,6 +10,8 @@
 package dev.schizo.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.schizo.client.modules.misc.BetterChatModule;
@@ -236,24 +238,18 @@ public abstract class ChatComponentMixin implements ClientAccess, VisibleChatLin
          );
    }
 
-   @Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/gui/Font;IIIZZ)V", at = @At("HEAD"))
-   private void enableCustomChatText(
-      GuiGraphics graphics, Font font, int ignoredRenderInt1, int ignoredRenderInt2, int ignoredRenderInt3, boolean ignoredRenderFlag1, boolean ignoredRenderFlag2, CallbackInfo callback
+   @WrapMethod(method = "render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/gui/Font;IIIZZ)V")
+   private void scopeCustomChatText(
+      GuiGraphics graphics, Font font, int first, int second, int third, boolean focused, boolean last,
+      Operation<Void> original
    ) {
-      FontActiveTextCollector.customChatTextEnabled = FontRenderer.INSTANCE.isCustomRendererAvailable()
-         && MixinModuleRegistry.clientFonts.chatSetting.getValue();
-   }
-
-   @Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/gui/Font;IIIZZ)V", at = @At("RETURN"))
-   private void disableCustomChatText(
-      GuiGraphics graphics, Font font, int ignoredRenderInt1, int ignoredRenderInt2, int ignoredRenderInt3, boolean focused, boolean ignoredRenderFlag2, CallbackInfo callback
-   ) {
-      boolean customText = FontActiveTextCollector.customChatTextEnabled;
-      FontActiveTextCollector.customChatTextEnabled = false;
+      var fonts = MixinModuleRegistry.clientFonts;
+      boolean customText = FontRenderer.INSTANCE.isCustomRendererAvailable() && fonts.chatSetting.getValue();
+      FontActiveTextCollector.withChatRenderState(customText,
+         () -> original.call(graphics, font, first, second, third, focused, last),
+         fonts::discardQueuedChat);
       // Focused chat queues text after the HUD has already flushed.
-      if (focused && customText) {
-         MixinModuleRegistry.clientFonts.flushFocusedChat();
-      }
+      if (focused && customText) fonts.flushFocusedChat();
    }
 
    @Override

@@ -29,6 +29,20 @@ import org.joml.Vector2f;
 
 public class FontActiveTextCollector implements Consumer<Style>, ActiveTextCollector {
    public static boolean customChatTextEnabled;
+
+   /** Restore the collector selection on every exit, including nested rendering and exceptions. */
+   public static void withChatRenderState(boolean enabled, Runnable render, Runnable discard) {
+      boolean previous = customChatTextEnabled;
+      customChatTextEnabled = enabled;
+      try {
+         render.run();
+      } catch (RuntimeException | Error failure) {
+         RenderFailureCleanup.suppress(failure, discard);
+         throw failure;
+      } finally {
+         customChatTextEnabled = previous;
+      }
+   }
    private Parameters parameters;
    private final GuiGraphicsAccessor graphicsAccessor;
    private final HoveredTextEffects hoveredTextEffects;

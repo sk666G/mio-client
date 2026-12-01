@@ -113,6 +113,11 @@ public class FontsModule extends Module {
       }
    }
 
+   /** A failed chat render must not replay incomplete queued entries next frame. */
+   public void discardQueuedChat() {
+      this.queuedDraws.clear();
+   }
+
    public void flushFocusedChat() {
       if (this.queuedDraws.isEmpty()) {
          return;
