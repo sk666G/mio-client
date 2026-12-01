@@ -23,6 +23,7 @@ public final class FrameTiming implements ClientAccess {
    private static final long STUTTER_THRESHOLD_NANOS = 50_000_000L;
    private static final int WINDOW_BUCKETS = 1001;
    private static final int FRAME_SAMPLE_CAPACITY = 65536;
+   private static final int POINT_ONE_PERCENT_MIN_SAMPLES = 10_000;
 
    private final long[] bucketIds = new long[WINDOW_BUCKETS];
    private final int[] bucketCounts = new int[WINDOW_BUCKETS];
@@ -49,6 +50,7 @@ public final class FrameTiming implements ClientAccess {
    private long lastLowFpsUpdateNanos = Long.MIN_VALUE;
    private float cachedOnePercentLowFramesPerSecond;
    private float cachedOneTenthPercentLowFramesPerSecond;
+   private boolean cachedPointOnePercentEligible;
 
    public int getFramesPerSecond() {
       return this.framesPerSecond;
@@ -139,7 +141,7 @@ public final class FrameTiming implements ClientAccess {
    }
 
    float getOneTenthPercentLowFramesPerSecondAt(long currentTimeNanos) {
-      if (this.frameSampleCount < 10_000) {
+      if (this.frameSampleCount < POINT_ONE_PERCENT_MIN_SAMPLES) {
          return 0.0F;
       }
       this.refreshPercentiles(currentTimeNanos);
@@ -147,16 +149,23 @@ public final class FrameTiming implements ClientAccess {
    }
 
    private void refreshPercentiles(long currentTimeNanos) {
+      boolean pointOnePercentEligible = this.frameSampleCount >= POINT_ONE_PERCENT_MIN_SAMPLES;
       if (this.lastLowFpsUpdateNanos == Long.MIN_VALUE
+         || pointOnePercentEligible != this.cachedPointOnePercentEligible
          || currentTimeNanos < this.lastLowFpsUpdateNanos
          || currentTimeNanos - this.lastLowFpsUpdateNanos >= LOW_FPS_REFRESH_NANOS) {
          if (this.frameSampleCount == 0) {
             this.cachedOnePercentLowFramesPerSecond = 0.0F;
             this.cachedOneTenthPercentLowFramesPerSecond = 0.0F;
          } else {
-            for (int i = 0; i < this.frameSampleCount; i++) {
-               int index = (this.oldestFrameSampleIndex + i) % FRAME_SAMPLE_CAPACITY;
-               this.percentileScratch[i] = this.frameDurationsNanos[index];
+            int firstSpan = Math.min(this.frameSampleCount,
+               FRAME_SAMPLE_CAPACITY - this.oldestFrameSampleIndex);
+            System.arraycopy(this.frameDurationsNanos, this.oldestFrameSampleIndex,
+               this.percentileScratch, 0, firstSpan);
+            int secondSpan = this.frameSampleCount - firstSpan;
+            if (secondSpan > 0) {
+               System.arraycopy(this.frameDurationsNanos, 0,
+                  this.percentileScratch, firstSpan, secondSpan);
             }
 
             Arrays.sort(this.percentileScratch, 0, this.frameSampleCount);
@@ -166,7 +175,7 @@ public final class FrameTiming implements ClientAccess {
             );
             long percentileFrameTime = Math.max(1L, this.percentileScratch[percentileIndex]);
             this.cachedOnePercentLowFramesPerSecond = (float)(NANOS_PER_SECOND / (double)percentileFrameTime);
-            if (this.frameSampleCount < 10_000) {
+            if (this.frameSampleCount < POINT_ONE_PERCENT_MIN_SAMPLES) {
                this.cachedOneTenthPercentLowFramesPerSecond = 0.0F;
             } else {
                int oneTenthPercentIndex = Math.min(
@@ -179,6 +188,7 @@ public final class FrameTiming implements ClientAccess {
             }
          }
 
+         this.cachedPointOnePercentEligible = pointOnePercentEligible;
          this.lastLowFpsUpdateNanos = currentTimeNanos;
       }
 
@@ -302,6 +312,7 @@ public final class FrameTiming implements ClientAccess {
       this.lastLowFpsUpdateNanos = Long.MIN_VALUE;
       this.cachedOnePercentLowFramesPerSecond = 0.0F;
       this.cachedOneTenthPercentLowFramesPerSecond = 0.0F;
+      this.cachedPointOnePercentEligible = false;
    }
 
    public FrameTiming() {

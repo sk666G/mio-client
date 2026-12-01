@@ -114,6 +114,47 @@ class FrameTimingTest {
    }
 
    @Test
+   void percentileEligibilityRefreshesImmediatelyAtThreshold() {
+      FrameTiming timing = new FrameTiming();
+      long now = 0L;
+      timing.recordFrameAt(now);
+      for (int i = 0; i < 9999; i++) {
+         now += 90_000L;
+         timing.recordFrameAt(now);
+      }
+      assertEquals(1_000_000_000.0 / 90_000, timing.getOnePercentLowFramesPerSecondAt(now), 0.01);
+      assertEquals(0F, timing.getOneTenthPercentLowFramesPerSecondAt(now));
+      now += 90_000L;
+      timing.recordFrameAt(now);
+      assertEquals(1_000_000_000.0 / 90_000,
+         timing.getOneTenthPercentLowFramesPerSecondAt(now), 0.01);
+      now += 1_100_000_000L;
+      timing.recordFrameAt(now);
+      assertEquals(0F, timing.getOneTenthPercentLowFramesPerSecondAt(now));
+   }
+
+   @Test
+   void percentileCopyMatchesReferenceAfterRingWrap() {
+      FrameTiming timing = new FrameTiming();
+      long now = 0L;
+      timing.recordFrameAt(now);
+      long[] reference = new long[65536];
+      for (int i = 0; i < 70000; i++) {
+         long duration = 100L + (i % 137);
+         reference[i % reference.length] = duration;
+         now += duration;
+         timing.recordFrameAt(now);
+      }
+      java.util.Arrays.sort(reference);
+      int p99 = (int)Math.ceil(reference.length * 0.99D) - 1;
+      int p999 = (int)Math.ceil(reference.length * 0.999D) - 1;
+      assertEquals((float)(1_000_000_000.0 / reference[p99]),
+         timing.getOnePercentLowFramesPerSecondAt(now));
+      assertEquals((float)(1_000_000_000.0 / reference[p999]),
+         timing.getOneTenthPercentLowFramesPerSecondAt(now));
+   }
+
+   @Test
    void expiresOldFrameDurationsAfterOneSecond() {
       FrameTiming timing = new FrameTiming();
       timing.recordFrameAt(1_000_000_000L);
