@@ -235,11 +235,11 @@ public final class FontAtlas {
       // Native images belong exclusively to the texture after construction.
       // Record the candidate before registration: register can publish before throwing.
       this.uploadedTexture = replacement;
+      // Retire uploaded CPU pixels even if registration publishes the new atlas
+      // and then fails while retiring its predecessor.
       TexturePublication.register(replacement, () -> registeredTexture(manager),
-         texture -> manager.register(ATLAS_TEXTURE, texture), MipmapFontTexture::close);
-      // This atlas is sealed and rebuilt from configuration on reload; its CPU
-      // mip copies are not needed after successful upload and registration.
-      replacement.discardUploadedPixels();
+         texture -> manager.register(ATLAS_TEXTURE, texture), MipmapFontTexture::close,
+         MipmapFontTexture::discardUploadedPixels);
    }
 
    static NativeImage toNativeImage(BufferedImage image) {

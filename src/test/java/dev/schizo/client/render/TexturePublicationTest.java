@@ -39,6 +39,66 @@ class TexturePublicationTest {
       assertSame(replacement, active.get());
    }
 
+   @Test void publishedTextureRetiresStagingDataExactlyOnceEvenWhenRegistrationThrows() {
+      Object replacement = new Object();
+      var active = new AtomicReference<Object>();
+      var retirements = new AtomicInteger();
+      TexturePublication.register(replacement, active::get, active::set,
+         ignored -> fail("live texture"), texture -> {
+            assertSame(replacement, texture);
+            retirements.incrementAndGet();
+         });
+      assertEquals(1, retirements.get());
+      var failure = new IllegalStateException("predecessor retirement");
+      assertSame(failure, assertThrows(IllegalStateException.class, () ->
+         TexturePublication.register(replacement, active::get, texture -> {
+            active.set(texture);
+            throw failure;
+         }, ignored -> fail("live texture"), ignored -> retirements.incrementAndGet())));
+      assertEquals(2, retirements.get());
+      assertSame(replacement, active.get());
+   }
+
+   @Test void stagingCleanupFailurePreservesPublicationAndOriginalException() {
+      Object replacement = new Object();
+      var active = new AtomicReference<Object>();
+      var registration = new IllegalStateException("registration");
+      var cleanup = new IllegalStateException("staging cleanup");
+      var calls = new AtomicInteger();
+      assertSame(registration, assertThrows(IllegalStateException.class, () ->
+         TexturePublication.register(replacement, active::get, texture -> {
+            active.set(texture);
+            throw registration;
+         }, ignored -> fail("live texture"), ignored -> {
+            calls.incrementAndGet();
+            throw cleanup;
+         })));
+      assertArrayEquals(new Throwable[]{cleanup}, registration.getSuppressed());
+      assertSame(cleanup, assertThrows(IllegalStateException.class, () ->
+         TexturePublication.register(replacement, active::get, active::set,
+            ignored -> fail("live texture"), ignored -> {
+               calls.incrementAndGet();
+               throw cleanup;
+            })));
+      assertEquals(2, calls.get());
+      assertSame(replacement, active.get());
+   }
+
+   @Test void unpublishedOrUnknownOwnershipNeverInvokesPublishedCleanup() {
+      Object replacement = new Object();
+      var failure = new IllegalStateException("registration");
+      var closes = new AtomicInteger();
+      assertSame(failure, assertThrows(IllegalStateException.class, () ->
+         TexturePublication.register(replacement, () -> null, ignored -> { throw failure; },
+            ignored -> closes.incrementAndGet(), ignored -> fail("not published"))));
+      assertEquals(1, closes.get());
+      var unknown = new IllegalStateException("unknown ownership");
+      assertSame(unknown, assertThrows(IllegalStateException.class, () ->
+         TexturePublication.register(replacement, () -> { throw failure; }, ignored -> { throw unknown; },
+            ignored -> fail("unknown ownership"), ignored -> fail("unknown ownership"))));
+      assertArrayEquals(new Throwable[]{failure}, unknown.getSuppressed());
+   }
+
    @Test void cleanupFailureIsSuppressedAndLookupFailureDoesNotDispose() {
       Object replacement = new Object();
       var failure = new IllegalStateException("registration");
