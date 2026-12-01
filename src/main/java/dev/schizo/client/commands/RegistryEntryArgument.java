@@ -49,7 +49,7 @@ public class RegistryEntryArgument implements ArgumentType, ClientAccess {
    @Override
    public Object parse(StringReader reader) throws CommandSyntaxException {
 
-      String input = reader.readString();
+      String input = readRegistryInput(reader);
       Registry registrySnapshot = this.registry;
       Identifier id = Identifier.parse(input);
       Optional<?> entry = registrySnapshot.get(id);
@@ -82,12 +82,24 @@ public class RegistryEntryArgument implements ArgumentType, ClientAccess {
       Set<Identifier> ids = registrySnapshot.keySet();
       Stream<String> suggestions = ids.stream()
          .filter(id -> this.suggestionFilter.test(context, this.registry.getValue(id)))
-         .map(Identifier::toShortLanguageKey);
+         .map(Identifier::toShortString);
       return SharedSuggestionProvider.suggest(suggestions, builder);
    }
 
    public static ArgumentType aliased(Registry registry, IntFunction arrayFactory) {
       return new RegistryEntryArgument.GroupedEntries(registry, (ignoredContext, ignoredEntry) -> true, arrayFactory);
+   }
+
+   private static String readRegistryInput(StringReader reader) throws CommandSyntaxException {
+      if (reader.canRead() && (reader.peek() == '"' || reader.peek() == '\'')) {
+         return reader.readString();
+      }
+      int start = reader.getCursor();
+      while (reader.canRead() && (Identifier.isAllowedInIdentifier(reader.peek())
+         || StringReader.isAllowedInUnquotedString(reader.peek()))) {
+         reader.skip();
+      }
+      return reader.getString().substring(start, reader.getCursor());
    }
 
    public static ArgumentType aliased(Registry registry, BiPredicate suggestionFilter, IntFunction arrayFactory) {
@@ -115,7 +127,7 @@ public class RegistryEntryArgument implements ArgumentType, ClientAccess {
       @Override
       public Object[] parse(StringReader reader) throws CommandSyntaxException {
 
-         String input = reader.readString();
+         String input = readRegistryInput(reader);
          Collection<NamedRegistryEntry> groupEntries = this.groupMatcher.getGroupEntries(input);
          if (!groupEntries.isEmpty()) {
             return groupEntries.stream().map(NamedRegistryEntry::value).toArray(this.arrayFactory);
@@ -155,7 +167,7 @@ public class RegistryEntryArgument implements ArgumentType, ClientAccess {
          Set<Identifier> ids = registrySnapshot.keySet();
          Stream<String> entrySuggestions = ids.stream()
             .filter(id -> this.suggestionFilter.test(context, this.registry.getValue(id)))
-            .map(Identifier::toShortLanguageKey);
+            .map(Identifier::toShortString);
          Stream<String> suggestions = Stream.concat(groupSuggestions, entrySuggestions);
          return SharedSuggestionProvider.suggest(suggestions, builder);
       }
