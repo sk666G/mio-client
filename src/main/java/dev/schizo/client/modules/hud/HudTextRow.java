@@ -28,6 +28,7 @@ public class HudTextRow {
    private final Supplier<?> visibilitySupplier;
    private final FloatAnimation visibilityAnimation = new FloatAnimation();
    private final HudTextWidthCache widthCache = new HudTextWidthCache();
+   private boolean visibilityTarget;
    private float visibility;
    private float easedVisibility;
    private Component cachedText;
@@ -38,13 +39,19 @@ public class HudTextRow {
 
    public void updateVisibility() {
       boolean drawn = this.isDrawn();
-      UIModule ui = UIModule.INSTANCE;
-      this.visibilityAnimation.setTarget(drawn, UiMotionPolicy.durationMillis(250L, ui == null ? 1F : ui.getAnimationSpeed()));
+      if (drawn != this.visibilityTarget) {
+         UIModule ui = UIModule.INSTANCE;
+         this.visibilityAnimation.setTarget(drawn, UiMotionPolicy.durationMillis(250L, ui == null ? 1F : ui.getAnimationSpeed()));
+         this.visibilityTarget = drawn;
+      }
+      float previous = this.visibility;
       this.visibility = this.visibilityAnimation.getValue();
-      this.easedVisibility = easeVisibility(this.visibility);
+      if (this.visibility != previous) this.easedVisibility = easeVisibility(this.visibility);
       if (this.visibility > 0.0F) {
          this.cachedText = this.textSupplier.get();
-      } else {
+      } else if (previous > 0F || this.measuredTextWidth != 0F
+         || this.widthAnimation.currentValue != 0F || this.widthAnimation.targetValue != 0F
+         || this.widthAnimation.previousValue != 0F) {
          this.widthAnimation.setValue(0.0F);
          this.measuredTextWidth = 0.0F;
          this.widthCache.clear();
@@ -75,9 +82,12 @@ public class HudTextRow {
 
    /** Set the current width target before alignment samples the animation. */
    float prepareRenderWidth(boolean smoothWidth) {
-      if (this.visibility <= 0F) this.widthAnimation.setValue(0F);
-      else if (smoothWidth) this.widthAnimation.setTarget(this.measuredTextWidth);
-      else this.widthAnimation.setValue(this.measuredTextWidth);
+      if (this.visibility <= 0F || !smoothWidth) {
+         float width = this.visibility <= 0F ? 0F : this.measuredTextWidth;
+         this.widthAnimation.setValue(width);
+         return width;
+      }
+      this.widthAnimation.setTarget(this.measuredTextWidth);
       return this.widthAnimation.updateAndGet();
    }
 

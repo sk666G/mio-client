@@ -18,6 +18,40 @@ class HudTextWidthCacheTest {
       }
    }
 
+   @Test void hiddenRowsResetWidthAndVisibleRowsKeepRefreshingText() {
+      boolean prior = dev.schizo.client.gui.UiMotionPolicy.isReducedMotion();
+      try {
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(true);
+         var drawn = new java.util.concurrent.atomic.AtomicBoolean(false);
+         var calls = new java.util.concurrent.atomic.AtomicInteger();
+         var row = new HudTextRow(() -> net.minecraft.network.chat.Component.literal("row " + calls.incrementAndGet()), drawn::get);
+         row.updateVisibility();
+         row.updateVisibility();
+         assertEquals(0, calls.get());
+         assertEquals(0F, row.getEasedVisibility());
+         drawn.set(true);
+         row.updateVisibility();
+         assertEquals(1F, row.getVisibility());
+         assertEquals(1F, row.getEasedVisibility());
+         row.updateVisibility();
+         assertEquals("row 2", row.getText().getString());
+         row.widthAnimation.setValue(20F);
+         drawn.set(false);
+         row.updateVisibility();
+         assertEquals(0F, row.getVisibility());
+         assertEquals(0F, row.getEasedVisibility());
+         assertEquals(0F, row.widthAnimation.getValue());
+         assertEquals(0F, row.prepareRenderWidth(false));
+         row.updateVisibility();
+         assertEquals(2, calls.get());
+         drawn.set(true);
+         row.updateVisibility();
+         assertEquals("row 3", row.getText().getString());
+      } finally {
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(prior);
+      }
+   }
+
    @Test void reusesOnlyMatchingTextAndFontIdentity() {
       var cache = new HudTextWidthCache();
       var calls = new java.util.concurrent.atomic.AtomicInteger();
