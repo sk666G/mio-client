@@ -30,8 +30,7 @@ public abstract class SettingComponent<T> extends AbstractComponent {
    protected final FloatAnimation textScrollAnimation = new FloatAnimation();
    protected final CloseState parentCloseState;
    protected final Setting<T> setting;
-   private boolean wasHoveredForTextScroll;
-   private long textScrollHoverStartedNanos;
+   private final HoverScrollDelay textScrollDelay = new HoverScrollDelay();
    public boolean editing;
    private boolean previouslyUnavailable;
 
@@ -58,9 +57,7 @@ public abstract class SettingComponent<T> extends AbstractComponent {
 
    @Override public void cancelInput() {
       this.editing=false;
-      this.wasHoveredForTextScroll = false;
-      this.textScrollHoverStartedNanos = 0L;
-      this.textScrollAnimation.setValue(0F);
+      this.resetTextScroll();
       var gui=this.getClickGui();
       if(gui!=null && gui.getEditingSetting()==this) gui.setEditingSetting(null);
    }
@@ -71,9 +68,7 @@ public abstract class SettingComponent<T> extends AbstractComponent {
    protected void resetClippedHover() {
       this.hovered = false;
       this.hoverAnimation.setValue(0F);
-      this.wasHoveredForTextScroll = false;
-      this.textScrollHoverStartedNanos = 0L;
-      this.textScrollAnimation.setValue(0F);
+      this.resetTextScroll();
    }
 
    public Setting<T> getSetting() {
@@ -98,21 +93,22 @@ public abstract class SettingComponent<T> extends AbstractComponent {
       this.setting = setting;
    }
 
+   private void resetTextScroll() {
+      this.textScrollDelay.reset();
+      this.textScrollAnimation.setValue(0F);
+   }
+
    private float updateTextScroll(float overflow) {
       if (overflow <= 0F) {
-         this.wasHoveredForTextScroll = false;
-         this.textScrollAnimation.setValue(0F);
+         this.resetTextScroll();
          return 0F;
       }
-      long now = System.nanoTime();
-      if (this.hovered && !this.wasHoveredForTextScroll) this.textScrollHoverStartedNanos = now;
-      float target = this.hovered && now - this.textScrollHoverStartedNanos >= 750_000_000L ? overflow : 0F;
+      float target = this.textScrollDelay.ready(this.hovered) ? overflow : 0F;
       float sampled = this.textScrollAnimation.getValue();
       float bounded = MeasuredControlText.clampScroll(sampled, overflow);
       if (bounded != sampled) this.textScrollAnimation.setValue(bounded);
       this.textScrollAnimation.setTarget(target, dev.schizo.client.gui.UiMotionPolicy.durationMillis(
          500L, this.getUiModule().getAnimationSpeed()));
-      this.wasHoveredForTextScroll = this.hovered;
       return MeasuredControlText.clampScroll(this.textScrollAnimation.getValue(), overflow);
    }
 
@@ -123,7 +119,10 @@ public abstract class SettingComponent<T> extends AbstractComponent {
    /** The label begins four pixels from the left; reserve space for adjacent controls. */
    protected void renderWithTextScroll(PoseStack poseStack, String text, int rightInset, Runnable renderer) {
       int width = Math.max(0, this.panel.getWidth() - 4 - Math.max(4, rightInset));
-      if (width <= 0) return;
+      if (width <= 0) {
+         this.resetTextScroll();
+         return;
+      }
       float textWidth = StudioControlStyle.measureTextOrNaN(text);
       float overflow = MeasuredControlText.scrollOverflow(textWidth, width);
       float scroll = this.updateTextScroll(overflow);
