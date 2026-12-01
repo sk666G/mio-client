@@ -281,10 +281,13 @@ public final class FontAtlas {
          return 0.0F;
       }
       float z = FontRenderer.getZOffset();
-      consumer.addVertex(poses.last(), x, y + glyph.height, z).setColor(argb).setUv(glyph.minimumUv.u, glyph.maximumUv.v);
-      consumer.addVertex(poses.last(), x + glyph.width, y + glyph.height, z).setColor(argb).setUv(glyph.maximumUv.u, glyph.maximumUv.v);
-      consumer.addVertex(poses.last(), x + glyph.width, y, z).setColor(argb).setUv(glyph.maximumUv.u, glyph.minimumUv.v);
-      consumer.addVertex(poses.last(), x, y, z).setColor(argb).setUv(glyph.minimumUv.u, glyph.minimumUv.v);
+      PoseStack.Pose pose = poses.last();
+      float right = x + glyph.width;
+      float bottom = y + glyph.height;
+      consumer.addVertex(pose, x, bottom, z).setColor(argb).setUv(glyph.minimumUv.u, glyph.maximumUv.v);
+      consumer.addVertex(pose, right, bottom, z).setColor(argb).setUv(glyph.maximumUv.u, glyph.maximumUv.v);
+      consumer.addVertex(pose, right, y, z).setColor(argb).setUv(glyph.maximumUv.u, glyph.minimumUv.v);
+      consumer.addVertex(pose, x, y, z).setColor(argb).setUv(glyph.minimumUv.u, glyph.minimumUv.v);
       return glyph.width - 8.0F;
    }
 

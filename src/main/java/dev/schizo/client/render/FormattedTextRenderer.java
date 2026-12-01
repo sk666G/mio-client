@@ -23,6 +23,8 @@ public final class FormattedTextRenderer implements FormattedCharSink {
    private final PoseStack poses;
    private float cursorX;
    private float cursorY;
+   private Style lastStyle;
+   private int lastColor;
 
    public FormattedTextRenderer(PoseStack poses, int baseColor, float brightness, FontAtlas atlas) {
       this.poses = poses;
@@ -31,8 +33,9 @@ public final class FormattedTextRenderer implements FormattedCharSink {
       this.atlas = atlas;
    }
 
-   @Override
-   public boolean accept(int index, Style style, int codePoint) {
+   /** Styles are immutable; consecutive glyphs commonly share the same instance. */
+   int colorForStyle(Style style) {
+      if (this.lastStyle == style && style != null) return this.lastColor;
       TextColor textColor = style.getColor();
       int color = textColor == null
          ? this.baseColor
@@ -40,6 +43,14 @@ public final class FormattedTextRenderer implements FormattedCharSink {
       if (this.brightness != 255) {
          color = ColorUtils.modulateRgb(color, this.brightness, this.brightness, this.brightness);
       }
+      this.lastStyle = style;
+      this.lastColor = color;
+      return color;
+   }
+
+   @Override
+   public boolean accept(int index, Style style, int codePoint) {
+      int color = this.colorForStyle(style);
       this.cursorX += this.atlas.drawGlyph(
          this.poses, AtlasTextRenderer.glyphMesh, codePoint,
          this.cursorX, this.cursorY, color
