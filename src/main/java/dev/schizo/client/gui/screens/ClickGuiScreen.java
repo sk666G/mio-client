@@ -500,7 +500,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          ColorUtils.withAlpha(accent, Math.round(180 * focus)));
       String query = this.searchBox.getValue();
       dev.schizo.client.render.ClientEmblem.draw(poseStack, l.x() + 5, l.searchY() + 3, 16,
-         dev.schizo.client.render.ClientEmblem.RED);
+         dev.schizo.client.render.ClientEmblem.PRIMARY);
       GuiDrawUtils.flush();
       float x = l.x() + SEARCH_TEXT_INSET;
       float y = l.searchY() + (22 - font.getHeight()) / 2.0F;

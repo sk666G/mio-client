@@ -45,7 +45,7 @@ public class WatermarkModule extends HudWidgetModule {
 
    @Override
    public void renderContent(PoseStack poses) {
-      ClientEmblem.draw(poses, 0, 0, EMBLEM_HEIGHT, ClientEmblem.RED);
+      ClientEmblem.draw(poses, 0, 0, EMBLEM_HEIGHT, ClientEmblem.PRIMARY);
       GuiDrawUtils.flush();
       FontRenderer font = FontRenderer.INSTANCE;
       float x = ClientEmblem.widthForHeight(EMBLEM_HEIGHT) + 4;

@@ -257,7 +257,7 @@ public final class ThemeStudioScreen extends StudioScreen {
       }
       graphics.fill(left - 4, top, left + panelWidth + 4, Math.min(height, bottom + 24), theme.panel());
       graphics.fill(left - 4, top, left + panelWidth + 4, top + 2, theme.accent());
-      dev.schizo.client.render.ClientEmblem.draw(graphics,left,top+4,13,dev.schizo.client.render.ClientEmblem.RED);
+      dev.schizo.client.render.ClientEmblem.draw(graphics,left,top+4,13,dev.schizo.client.render.ClientEmblem.PRIMARY);
       line(graphics, "THEMES", left + 17, top + 8, panelWidth - 17, theme.accent());
       line(graphics, draft.selected().getName() + "  |  Interactive palette sample", left, top + 19, panelWidth, 0xffb8b9c7);
       ThemeSampleColors sample = sampleColors();

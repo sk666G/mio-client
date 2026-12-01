@@ -12,8 +12,8 @@ class ClientEmblemTest {
       assertEquals(1927, ink);
       assertFalse(ClientEmblem.ink(0, 0));
       assertFalse(ClientEmblem.ink(95, 100));
-      assertEquals(0xFFFF0000, ClientEmblem.RED);
-      assertEquals(0xFF260B40, LoadingOverlayRenderer.BACKGROUND);
+      assertEquals(0xFFA855F7, ClientEmblem.PRIMARY);
+      assertEquals(0xFF000000, LoadingOverlayRenderer.BACKGROUND);
    }
 
    @Test void loadingEmblemFitsSmallAndLargeViewports() {
@@ -59,7 +59,7 @@ class ClientEmblemTest {
                int sx = x - left, sy = y - top;
                boolean ink = sx >= 0 && sx < ClientEmblem.WIDTH && sy >= 0
                   && sy < ClientEmblem.HEIGHT && ClientEmblem.ink(sx, sy);
-               int expected = ink ? ClientEmblem.RED : 0;
+               int expected = ink ? ClientEmblem.PRIMARY : 0;
                assertEquals(expected, image.getRGB(x, y));
                if (ink) count++;
             }

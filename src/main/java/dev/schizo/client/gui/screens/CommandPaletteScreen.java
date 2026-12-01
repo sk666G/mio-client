@@ -372,7 +372,7 @@ public final class CommandPaletteScreen extends ClientScreen {
 
       FontRenderer font = FontRenderer.INSTANCE;
       dev.schizo.client.render.ClientEmblem.draw(poseStack, this.panelLeft + 14, this.panelTop + 7, 13,
-         dev.schizo.client.render.ClientEmblem.RED);
+         dev.schizo.client.render.ClientEmblem.PRIMARY);
       GuiDrawUtils.flush();
       font.drawWithShadow(
          poseStack,
