@@ -23,6 +23,21 @@ class MeasuredControlTextTest {
       assertEquals("",MeasuredControlText.fit("word",Float.NaN,String::length));
    }
 
+   @Test void clippingPreservesExtendedGraphemeClusters() {
+      for(String cluster:new String[]{"e\u0301","🇧🇪","👍🏽","👩‍💻","\r\n"}) {
+         String text=cluster.repeat(4);
+         int narrow=cluster.length()+2;
+         assertEquals("...",MeasuredControlText.fit(text,narrow,String::length));
+         assertEquals(cluster+"...",MeasuredControlText.fit(text,cluster.length()+3,String::length));
+      }
+   }
+
+   @Test void prefixCapDoesNotSplitCombiningSequence() {
+      String text="a".repeat(4095)+"e\u0301"+"z".repeat(100);
+      assertEquals("a".repeat(4095)+"...",MeasuredControlText.fit(text,4099,String::length));
+      assertEquals("a".repeat(4095)+"e\u0301...",MeasuredControlText.fit(text,4100,String::length));
+   }
+
    @Test void longLabelsRequireOnlyBoundedMeasurements() {
       var count=new java.util.concurrent.atomic.AtomicInteger();
       String fitted=MeasuredControlText.fit("a".repeat(10000),20,text->{count.incrementAndGet();return text.length();});
