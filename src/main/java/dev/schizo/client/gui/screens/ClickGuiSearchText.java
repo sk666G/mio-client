@@ -28,12 +28,12 @@ final class ClickGuiSearchText {
    /** Visible text, measured in the active font, without splitting surrogate pairs. */
    static Window window(String text, int caret, float available, java.util.function.ToDoubleFunction<String> measure) {
       caret = boundary(text, caret);
-      if (available <= 0) return new Window(caret, caret, "");
+      if (Float.isNaN(available) || available <= 0F) return new Window(caret, caret, "");
       int start = 0;
-      while (start < caret && measure.applyAsDouble(text.substring(start, caret)) > available)
+      while (start < caret && measuredWidth(text, start, caret, measure) > available)
          start = text.offsetByCodePoints(start, 1);
       int end = text.length();
-      while (end > caret && measure.applyAsDouble(text.substring(start, end)) > available)
+      while (end > caret && measuredWidth(text, start, end, measure) > available)
          end = text.offsetByCodePoints(end, -1);
       return new Window(start, end, text.substring(start, end));
    }
@@ -45,6 +45,12 @@ final class ClickGuiSearchText {
       return bounded;
    }
 
+   private static double measuredWidth(String text, int start, int end,
+                                        java.util.function.ToDoubleFunction<String> measure) {
+      double width = measure.applyAsDouble(text.substring(start, end));
+      return Double.isFinite(width) && width >= 0D ? width : Double.POSITIVE_INFINITY;
+   }
+
    /** An empty prefix has no advance, even when the font includes label padding. */
    static float prefixWidth(String text, int start, int end, java.util.function.ToDoubleFunction<String> measure) {
       if (start >= end) return 0F;
@@ -53,12 +59,12 @@ final class ClickGuiSearchText {
    }
 
    static int caretAt(Window window, String text, double pointer, java.util.function.ToDoubleFunction<String> measure) {
-      if (pointer <= 0) return window.start();
+      if (Double.isNaN(pointer) || pointer <= 0) return window.start();
       int previous = window.start();
       double previousWidth = 0;
       for (int next = previous; next < window.end();) {
          next = text.offsetByCodePoints(next, 1);
-         double width = prefixWidth(text, window.start(), next, measure);
+         double width = measuredWidth(text, window.start(), next, measure);
          if (pointer < (previousWidth + width) / 2.0) return previous;
          previous = next;
          previousWidth = width;

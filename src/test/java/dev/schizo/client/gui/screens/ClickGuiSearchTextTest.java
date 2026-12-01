@@ -58,6 +58,27 @@ class ClickGuiSearchTextTest {
    }
 
    @Test
+   void invalidFontMeasurementsCannotOverflowTheSearchViewport() {
+      String text = "ab😀cd";
+      for (double invalid : new double[]{Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, -1D}) {
+         var window = ClickGuiSearchText.window(text, text.length(), 20F, ignored -> invalid);
+         assertEquals(new ClickGuiSearchText.Window(text.length(), text.length(), ""), window);
+      }
+      assertEquals(new ClickGuiSearchText.Window(2, 6, "😀cd"),
+         ClickGuiSearchText.window(text, 6, 30F, s -> s.codePointCount(0, s.length()) * 10D));
+      assertEquals(new ClickGuiSearchText.Window(2, 2, ""),
+         ClickGuiSearchText.window(text, 6, Float.NaN, String::length));
+   }
+
+   @Test
+   void pointerMappingFailsClosedWhenFontMeasurementsBecomeInvalid() {
+      String text = "abc";
+      var window = new ClickGuiSearchText.Window(1, 3, "bc");
+      assertEquals(1, ClickGuiSearchText.caretAt(window, text, 10D, ignored -> Double.NaN));
+      assertEquals(1, ClickGuiSearchText.caretAt(window, text, Double.NaN, String::length));
+   }
+
+   @Test
    void resolvesPointerToNearestVisibleCodePointBoundary() {
       java.util.function.ToDoubleFunction<String> measure = s -> s.codePointCount(0, s.length()) * 10;
       String text = "ab😀cd";
