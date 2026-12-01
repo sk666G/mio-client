@@ -15,7 +15,8 @@ import dev.schizo.client.settings.NumberSetting;
 import dev.schizo.client.settings.Setting;
 import dev.schizo.client.utils.FloatAnimation;
 import java.awt.Color;
-import java.util.Locale;
+import dev.schizo.mixin.KeyMappingAccessor;
+import net.minecraft.locale.Language;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.Font.DisplayMode;
 
@@ -27,6 +28,7 @@ public final class KeystrokesModule extends HudWidgetModule {
    private static final String[] PREVIEW = {"W","A","S","D","SPACE","LMB","RMB"};
    private final FloatAnimation[] animations = new FloatAnimation[7];
    private final HudTextWidthCache[] widths = new HudTextWidthCache[7];
+   private final KeystrokesLabelCache<KeyMapping>[] labels;
    private final KeyMapping[] bindings = new KeyMapping[7];
    private final Setting<Boolean> jump;
    private final Setting<Boolean> mouse;
@@ -36,8 +38,10 @@ public final class KeystrokesModule extends HudWidgetModule {
    private final Setting<Integer> fade;
    private boolean wasInteractive;
 
+   @SuppressWarnings("unchecked")
    public KeystrokesModule() {
       super("Keystrokes", "keys", "wasd");
+      this.labels = (KeystrokesLabelCache<KeyMapping>[]) new KeystrokesLabelCache<?>[7];
       this.jump = this.add(new BooleanSetting("Jump", true));
       this.mouse = this.add(new BooleanSetting("Mouse", true));
       this.theme = this.add(new BooleanSetting("ThemeColor", true));
@@ -48,6 +52,7 @@ public final class KeystrokesModule extends HudWidgetModule {
       for (int i = 0; i < this.animations.length; i++) {
          this.animations[i] = new FloatAnimation();
          this.widths[i] = new HudTextWidthCache();
+         this.labels[i] = new KeystrokesLabelCache<>(binding -> binding.getTranslatedKeyMessage().getString(), PREVIEW[i]);
       }
       var widget = new ResizableHudWidgetRenderer(this);
       widget.enableResizing(this);
@@ -104,14 +109,21 @@ public final class KeystrokesModule extends HudWidgetModule {
 
       var font = FontRenderer.INSTANCE;
       Object identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
+      Object language = Language.getInstance();
+      long now = System.nanoTime();
+      float fontHeight = font.getHeight();
       for (int i = 0; i < 7; i++) {
          if (!KeystrokesGeometry.visible(i, showJump, showMouse)) continue;
-         String text = this.bindings[i].getTranslatedKeyMessage().getString().toUpperCase(Locale.ROOT);
-         if (text.isBlank()) text = PREVIEW[i];
+         KeyMapping binding = this.bindings[i];
+         String text = this.labels[i].resolve(binding, ((KeyMappingAccessor)binding).getKey(), language, now);
          float width = this.widths[i].measure(text, identity, font::getWidth);
          float scale = Math.min(1F, (KeystrokesGeometry.width(i) - 4F) / Math.max(1F, width));
          float x = KeystrokesGeometry.x(i) + (KeystrokesGeometry.width(i) - width * scale) / 2F;
-         float y = KeystrokesGeometry.y(i, showJump) + (KeystrokesGeometry.CELL - font.getHeight() * scale) / 2F;
+         float y = KeystrokesGeometry.y(i, showJump) + (KeystrokesGeometry.CELL - fontHeight * scale) / 2F;
+         if (scale == 1F) {
+            font.drawWithoutShadow(poses, text, x, y, 0xFFF2F3F6, DisplayMode.NORMAL);
+            continue;
+         }
          poses.pushPose();
          try {
             poses.translate(x, y, 0F);
