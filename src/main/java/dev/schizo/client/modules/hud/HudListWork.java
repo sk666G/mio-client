@@ -3,8 +3,11 @@ package dev.schizo.client.modules.hud;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.DoubleFunction;
+import java.util.function.DoubleSupplier;
 import java.util.function.IntFunction;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
@@ -41,6 +44,27 @@ final class HudListWork {
                cached = create.apply(value);
                lastValue = value;
                initialized = true;
+            }
+            return cached;
+         }
+      };
+   }
+
+   /** Preserve formatter semantics, including signed zero and changes to the formatting locale. */
+   static <T> Supplier<T> reuseDecimalLabel(DoubleSupplier source, DoubleFunction<T> create) {
+      return new Supplier<>() {
+         private long lastBits;
+         private Locale lastLocale;
+         private T cached;
+
+         @Override public T get() {
+            double value = source.getAsDouble();
+            long bits = Double.doubleToLongBits(value);
+            Locale locale = Locale.getDefault(Locale.Category.FORMAT);
+            if (lastLocale == null || lastBits != bits || !locale.equals(lastLocale)) {
+               cached = create.apply(value);
+               lastBits = bits;
+               lastLocale = locale;
             }
             return cached;
          }

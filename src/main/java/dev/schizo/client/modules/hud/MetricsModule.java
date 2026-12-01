@@ -14,10 +14,8 @@ import dev.schizo.client.ClientContext;
 import dev.schizo.client.events.EventHandler;
 import dev.schizo.client.events.LocalPlayerTickEvent;
 import dev.schizo.client.events.MinecraftDisconnectEvent;
-import dev.schizo.client.managers.ServerStateManager;
 import dev.schizo.client.render.ColorUtils;
 import dev.schizo.client.render.FontRenderer;
-import dev.schizo.client.utils.FrameTiming;
 import dev.schizo.client.managers.WorldStateManager;
 import dev.schizo.client.modules.HudWidgetModule;
 import dev.schizo.client.settings.BooleanSetting;
@@ -29,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.IntSupplier;
+import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -109,65 +108,28 @@ public class MetricsModule extends HudWidgetModule {
          Boolean useBpsSuffix = bpsOptionForSuffix.getValue();
          return formatSpeedMetric(this, useBpsSuffix);
       }, this.speedSetting::getValue);
-      HudTextRow tpsRow = new HudTextRow(() -> {
-
-         Object[] formatArguments = new Object[2];
-         formatArguments[0] = ChatFormatting.WHITE;
-         ServerStateManager networkTracker = ClientContext.serverStateManager;
-
-         float ticksPerSecond = networkTracker.getTickRate();
-         formatArguments[1] = ticksPerSecond;
-         String format = "TPS %s%.2f";
-         String formattedText = format.formatted(formatArguments);
-         String text = formattedText.replace(",", ".");
-         return Component.literal(text);
-      }, this.tpsSetting::getValue);
+      HudTextRow tpsRow = decimalMetric("TPS %s%.2f", () -> ClientContext.serverStateManager.getTickRate(),
+         true, this.tpsSetting::getValue);
       HudTextRow pingRow = integerMetric("Ping ", () -> ClientContext.serverStateManager.getLatencyMillis(),
          "ms", this.pingSetting::getValue);
       HudTextRow fpsRow = integerMetric("FPS ", () -> ClientContext.frameTiming.getFramesPerSecond(),
          "", this.fpsSetting::getValue);
-      HudTextRow averageFpsRow = new HudTextRow(() -> {
-         FrameTiming frameTiming = ClientContext.frameTiming;
-         return Component.literal("AvgFPS %s%.1f".formatted(
-            ChatFormatting.WHITE, frameTiming.getAverageFramesPerSecond()
-         ));
-      }, this.averageFpsSetting::getValue);
-      HudTextRow frameTimeRow = new HudTextRow(() -> {
-         FrameTiming frameTiming = ClientContext.frameTiming;
-         return Component.literal("Frame %s%.2fms".formatted(
-            ChatFormatting.WHITE, frameTiming.getFrameTimeMillis()
-         ));
-      }, this.frameTimeSetting::getValue);
-      HudTextRow averageFrameTimeRow = new HudTextRow(() -> {
-         FrameTiming frameTiming = ClientContext.frameTiming;
-         return Component.literal("AvgFrame %s%.2fms".formatted(
-            ChatFormatting.WHITE, frameTiming.getAverageFrameTimeMillis()
-         ));
-      }, this.averageFrameTimeSetting::getValue);
-      HudTextRow onePercentLowRow = new HudTextRow(() -> {
-         FrameTiming frameTiming = ClientContext.frameTiming;
-         return Component.literal("1%% Low %s%.0f".formatted(
-            ChatFormatting.WHITE, frameTiming.getOnePercentLowFramesPerSecond()
-         ));
-      }, this.onePercentLowSetting::getValue);
-      HudTextRow oneTenthPercentLowRow = new HudTextRow(() -> {
-         FrameTiming frameTiming = ClientContext.frameTiming;
-         return Component.literal("0.1%% Low %s%.0f".formatted(
-            ChatFormatting.WHITE, frameTiming.getOneTenthPercentLowFramesPerSecond()
-         ));
-      }, this.oneTenthPercentLowSetting::getValue);
-      HudTextRow frameVarianceRow = new HudTextRow(() -> {
-         FrameTiming frameTiming = ClientContext.frameTiming;
-         return Component.literal("FrameVariance %s%.2fms²".formatted(
-            ChatFormatting.WHITE, frameTiming.getFrameTimeVarianceMillisSquared()
-         ));
-      }, this.frameVarianceSetting::getValue);
-      HudTextRow hitchesRow = new HudTextRow(() -> {
-         FrameTiming frameTiming = ClientContext.frameTiming;
-         return Component.literal("Hitches %s%d/s".formatted(
-            ChatFormatting.WHITE, frameTiming.getStuttersPerSecond()
-         ));
-      }, this.hitchesSetting::getValue);
+      HudTextRow averageFpsRow = decimalMetric("AvgFPS %s%.1f", () -> ClientContext.frameTiming.getAverageFramesPerSecond(),
+         false, this.averageFpsSetting::getValue);
+      HudTextRow frameTimeRow = decimalMetric("Frame %s%.2fms", () -> ClientContext.frameTiming.getFrameTimeMillis(),
+         false, this.frameTimeSetting::getValue);
+      HudTextRow averageFrameTimeRow = decimalMetric("AvgFrame %s%.2fms", () -> ClientContext.frameTiming.getAverageFrameTimeMillis(),
+         false, this.averageFrameTimeSetting::getValue);
+      HudTextRow onePercentLowRow = decimalMetric("1%% Low %s%.0f", () -> ClientContext.frameTiming.getOnePercentLowFramesPerSecond(),
+         false, this.onePercentLowSetting::getValue);
+      HudTextRow oneTenthPercentLowRow = decimalMetric("0.1%% Low %s%.0f", () -> ClientContext.frameTiming.getOneTenthPercentLowFramesPerSecond(),
+         false, this.oneTenthPercentLowSetting::getValue);
+      HudTextRow frameVarianceRow = decimalMetric("FrameVariance %s%.2fms²", () -> ClientContext.frameTiming.getFrameTimeVarianceMillisSquared(),
+         false, this.frameVarianceSetting::getValue);
+      HudTextRow hitchesRow = new HudTextRow(HudListWork.reuseDecimalLabel(
+         () -> ClientContext.frameTiming.getStuttersPerSecond(),
+         value -> Component.literal("Hitches %s%d/s".formatted(ChatFormatting.WHITE, (int)value))),
+         this.hitchesSetting::getValue);
       HudTextRow serverBrandRow = new HudTextRow(() -> {
          ClientPacketListener connection = ClientAccess.schizoMinecraft.getConnection();
          String serverBrand = connection == null || connection.serverBrand() == null
@@ -228,6 +190,14 @@ public class MetricsModule extends HudWidgetModule {
          WorldStateManager worldTracker = ClientContext.worldStateManager;
          countContainers(this, worldTracker, countChests, countShulkers);
       }
+   }
+
+   private static HudTextRow decimalMetric(String format, DoubleSupplier source, boolean normalizeComma, Supplier<?> visible) {
+      return new HudTextRow(HudListWork.reuseDecimalLabel(source, value -> {
+         // The original sources are floats; preserve Float formatter rounding.
+         String text = format.formatted(ChatFormatting.WHITE, (float)value);
+         return Component.literal(normalizeComma ? text.replace(",", ".") : text);
+      }), visible);
    }
 
    private static HudTextRow integerMetric(String prefix, IntSupplier source, String suffix, Supplier<?> visible) {

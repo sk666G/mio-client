@@ -56,6 +56,44 @@ class HudListWorkTest {
       assertEquals(4, creates.get());
    }
 
+   @Test void decimalLabelsRetainExactValueAndLocaleSemantics() {
+      var old = java.util.Locale.getDefault(java.util.Locale.Category.FORMAT);
+      var value = new AtomicReference<>(0.0);
+      var reads = new AtomicInteger();
+      var creates = new AtomicInteger();
+      try {
+         java.util.Locale.setDefault(java.util.Locale.Category.FORMAT, java.util.Locale.US);
+         var supplier = HudListWork.reuseDecimalLabel(() -> {
+            reads.incrementAndGet();
+            return value.get();
+         }, number -> {
+            creates.incrementAndGet();
+            return new StringBuilder("%.2f".formatted((float)number));
+         });
+         var first = supplier.get();
+         assertEquals("0.00", first.toString());
+         for (int i = 0; i < 120; i++) assertSame(first, supplier.get());
+         assertEquals(121, reads.get());
+         assertEquals(1, creates.get());
+         value.set(-0.0);
+         assertEquals("-0.00", supplier.get().toString());
+         value.set(1.235);
+         assertEquals("%.2f".formatted((float)1.235), supplier.get().toString());
+         java.util.Locale.setDefault(java.util.Locale.Category.FORMAT, java.util.Locale.GERMANY);
+         assertEquals("%.2f".formatted((float)1.235), supplier.get().toString());
+         assertEquals(4, creates.get());
+         value.set(Double.NaN);
+         var nan = supplier.get();
+         assertEquals("NaN", nan.toString());
+         assertSame(nan, supplier.get());
+         value.set(Double.POSITIVE_INFINITY);
+         assertEquals("Infinity", supplier.get().toString());
+         assertEquals(6, creates.get());
+      } finally {
+         java.util.Locale.setDefault(java.util.Locale.Category.FORMAT, old);
+      }
+   }
+
    @Test void readsLiveLabelButReusesDisplayObjectUntilTextChanges() {
       var label = new AtomicReference<>("FPS 60");
       var reads = new AtomicInteger();
