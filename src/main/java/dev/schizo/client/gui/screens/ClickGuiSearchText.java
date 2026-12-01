@@ -59,12 +59,19 @@ final class ClickGuiSearchText {
    }
 
    static int caretAt(Window window, String text, double pointer, java.util.function.ToDoubleFunction<String> measure) {
-      if (Double.isNaN(pointer) || pointer <= 0) return window.start();
+      return caretAt(window, text, pointer, measure, window.start());
+   }
+
+   /** The caller may use a sentinel to leave the existing selection untouched. */
+   static int caretAt(Window window, String text, double pointer, java.util.function.ToDoubleFunction<String> measure, int fallback) {
+      if (!Double.isFinite(pointer)) return fallback;
+      if (pointer <= 0) return window.start();
       int previous = window.start();
       double previousWidth = 0;
       for (int next = previous; next < window.end();) {
          next = text.offsetByCodePoints(next, 1);
          double width = measuredWidth(text, window.start(), next, measure);
+         if (!Double.isFinite(width) || width < previousWidth) return fallback;
          if (pointer < (previousWidth + width) / 2.0) return previous;
          previous = next;
          previousWidth = width;
@@ -122,8 +129,12 @@ final class ClickGuiSearchText {
 
    /** Ghost text is useful only at the end of an unselected, visible query. */
    static boolean canPreviewCompletion(int textLength, Window window, Selection selection) {
-      return window.end() == textLength && selection.caret() == textLength
-         && selection.start() == selection.end();
+      return window.end() == textLength && canAcceptCompletion(textLength, selection);
+   }
+
+   /** Explicit Tab completion must not overwrite an active selection or a middle-of-query edit. */
+   static boolean canAcceptCompletion(int textLength, Selection selection) {
+      return selection.caret() == textLength && selection.start() == selection.end();
    }
 
    record Window(int start, int end, String text) { }

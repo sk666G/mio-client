@@ -170,7 +170,9 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
             this.reset();
          }
          case GLFW.GLFW_KEY_TAB -> {
-            if (!this.searchCompletion.isEmpty()) {
+            var selection = ClickGuiSearchText.selection(searchText.length(), this.searchBox.getCursorPosition(),
+               ((EditBoxSelectionAccessor)this.searchBox).schizo$getSelectionAnchor());
+            if (!this.searchCompletion.isEmpty() && ClickGuiSearchText.canAcceptCompletion(searchText.length(), selection)) {
                this.searchBox.setValue(TextUtils.normalizeKeyboardLayout(searchText + this.searchCompletion));
                this.searchBox.moveCursorToEnd(false);
                this.restartSearchCaret();
@@ -620,8 +622,11 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
                String query = this.searchBox.getValue();
                FontRenderer font = FontRenderer.INSTANCE;
                var visible = this.searchWindow(query, this.searchBox.getCursorPosition(), Math.max(1, l.width() - SEARCH_TEXT_INSET - 24) - 5, font);
-               this.searchBox.moveCursorTo(ClickGuiSearchText.caretAt(visible, query, x - l.x() - SEARCH_TEXT_INSET, font::getWidth), extendSelection);
-               this.restartSearchCaret();
+               int offset = ClickGuiSearchText.caretAt(visible, query, x - l.x() - SEARCH_TEXT_INSET, font::getWidth, -1);
+               if (offset >= 0) {
+                  this.searchBox.moveCursorTo(offset, extendSelection);
+                  this.restartSearchCaret();
+               }
             }
          }
          return true;

@@ -130,6 +130,28 @@ class ClickGuiSearchTextTest {
    }
 
    @Test
+   void selectionHitTestingCanRejectMalformedMeasurementsWithoutMovingCaret() {
+      String text = "a😀b";
+      var window = new ClickGuiSearchText.Window(0, text.length(), text);
+      for (double invalid : new double[]{Double.NaN, Double.POSITIVE_INFINITY, -1D, Double.MAX_VALUE}) {
+         assertEquals(-1, ClickGuiSearchText.caretAt(window, text, 12D, ignored -> invalid, -1));
+      }
+      assertEquals(-1, ClickGuiSearchText.caretAt(window, text, Double.POSITIVE_INFINITY, String::length, -1));
+      assertEquals(-1, ClickGuiSearchText.caretAt(window, text, 12D,
+         s -> s.length() == 1 ? 10D : 5D, -1));
+      assertEquals(3, ClickGuiSearchText.caretAt(window, text, 16D,
+         s -> s.codePointCount(0, s.length()) * 10D, -1));
+   }
+
+   @Test
+   void tabCompletionRequiresAnUnselectedCaretAtTheQueryEnd() {
+      assertTrue(ClickGuiSearchText.canAcceptCompletion(5, ClickGuiSearchText.selection(5, 5, 5)));
+      assertFalse(ClickGuiSearchText.canAcceptCompletion(5, ClickGuiSearchText.selection(5, 5, 2)));
+      assertFalse(ClickGuiSearchText.canAcceptCompletion(5, ClickGuiSearchText.selection(5, 2, 5)));
+      assertFalse(ClickGuiSearchText.canAcceptCompletion(5, ClickGuiSearchText.selection(5, 2, 2)));
+   }
+
+   @Test
    void resolvesPointerToNearestVisibleCodePointBoundary() {
       java.util.function.ToDoubleFunction<String> measure = s -> s.codePointCount(0, s.length()) * 10;
       String text = "ab😀cd";
