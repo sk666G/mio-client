@@ -62,13 +62,12 @@ public class MetricsModule extends HudWidgetModule {
    private final Setting<Boolean> chestSetting;
    private final Setting<Boolean> doubleChestSetting;
    private final List<HudTextRow> metricRows;
-   private Component cachedDurabilityText;
+   private final HudListWork.IntPairCache<Component> durabilityLabel = new HudListWork.IntPairCache<>();
    private int chestAndBarrelCount;
    private int shulkerCount;
 
-   private static Component formatStackDurability(ItemStack stack) {
-      int maximumDamage = stack.getMaxDamage();
-      int remainingDurability = maximumDamage - stack.getDamageValue();
+   private static Component formatStackDurability(int maximumDamage, int damage) {
+      int remainingDurability = maximumDamage - damage;
       float remainingFraction = (float)remainingDurability / maximumDamage;
       Color durabilityColor = ColorUtils.redToGreen(remainingFraction);
       int textColor = durabilityColor.hashCode();
@@ -79,23 +78,19 @@ public class MetricsModule extends HudWidgetModule {
       String text = String.valueOf(remainingDurability);
       MutableComponent component = Component.literal(text);
       int colorArgument = textColor;
-      return component.withColor(colorArgument);
+      return Component.literal("Durability ").append(component.withColor(colorArgument));
    }
 
    private Component getHeldItemDurability() {
       LocalPlayer player = ClientAccess.schizoMinecraft.player;
+      Component previous = this.durabilityLabel.last();
       if (player == null) {
-         return this.cachedDurabilityText != null ? this.cachedDurabilityText : Component.empty();
+         return previous != null ? previous : Component.literal("Durability ");
       }
       ItemStack heldStack = player.getMainHandItem();
-
-      Component durabilityText = formatStackDurability(heldStack);
-      if (heldStack.getMaxDamage() == 0 && this.cachedDurabilityText != null) {
-         return this.cachedDurabilityText;
-      }
-
-      this.cachedDurabilityText = durabilityText;
-      return durabilityText;
+      int maximumDamage = heldStack.getMaxDamage();
+      if (maximumDamage == 0 && previous != null) return previous;
+      return this.durabilityLabel.get(maximumDamage, heldStack.getDamageValue(), MetricsModule::formatStackDurability);
    }
 
 
@@ -103,11 +98,10 @@ public class MetricsModule extends HudWidgetModule {
    public void onEnable() {
       this.metricRows.clear();
       List<HudTextRow> rowsForRegistration = this.metricRows;
-      HudTextRow speedRow = new HudTextRow(() -> {
-         Setting<Boolean> bpsOptionForSuffix = this.bpsSetting;
-         Boolean useBpsSuffix = bpsOptionForSuffix.getValue();
-         return formatSpeedMetric(this, useBpsSuffix);
-      }, this.speedSetting::getValue);
+      Supplier<Component> speedBps = speedMetric(true);
+      Supplier<Component> speedKmh = speedMetric(false);
+      HudTextRow speedRow = new HudTextRow(() -> this.bpsSetting.getValue() ? speedBps.get() : speedKmh.get(),
+         this.speedSetting::getValue);
       HudTextRow tpsRow = decimalMetric("TPS %s%.2f", () -> ClientContext.serverStateManager.getTickRate(),
          true, this.tpsSetting::getValue);
       HudTextRow pingRow = integerMetric("Ping ", () -> ClientContext.serverStateManager.getLatencyMillis(),
@@ -130,15 +124,14 @@ public class MetricsModule extends HudWidgetModule {
          () -> ClientContext.frameTiming.getStuttersPerSecond(),
          value -> Component.literal("Hitches %s%d/s".formatted(ChatFormatting.WHITE, (int)value))),
          this.hitchesSetting::getValue);
-      HudTextRow serverBrandRow = new HudTextRow(() -> {
+      HudTextRow serverBrandRow = new HudTextRow(HudListWork.reuseLabel(() -> {
          ClientPacketListener connection = ClientAccess.schizoMinecraft.getConnection();
-         String serverBrand = connection == null || connection.serverBrand() == null
-            ? "N/A"
-            : connection.serverBrand();
-         return Component.literal("ServerBrand " + ChatFormatting.WHITE + serverBrand);
-      }, this.serverBrandSetting::getValue);
+         String brand = connection == null ? null : connection.serverBrand();
+         return brand == null ? "N/A" : brand;
+      }, brand -> Component.literal("ServerBrand " + ChatFormatting.WHITE + brand)),
+         this.serverBrandSetting::getValue);
       HudTextRow durabilityRow = new HudTextRow(
-         () -> formatDurabilityMetric(this),
+         this::getHeldItemDurability,
          () -> {
             Setting<Boolean> durabilityOption = this.durabilitySetting;
             Boolean showDurability = durabilityOption.getValue();
@@ -172,7 +165,7 @@ public class MetricsModule extends HudWidgetModule {
    }
 
    private void clearSessionState() {
-      this.cachedDurabilityText = null;
+      this.durabilityLabel.clear();
       this.chestAndBarrelCount = 0;
       this.shulkerCount = 0;
    }
@@ -209,36 +202,12 @@ public class MetricsModule extends HudWidgetModule {
       return prefix + ChatFormatting.WHITE + value + suffix;
    }
 
-   private static Component formatSpeedMetric(MetricsModule owner, boolean useBpsSuffix) {
-      String speedTemplate = "Speed %s%.2f" + (useBpsSuffix ? "b/s" : "km/h");
-
-      Object[] formatArguments = new Object[2];
-      formatArguments[0] = ChatFormatting.WHITE;
-      double displaySpeed = ClientContext.movementSpeedTracker.getDisplaySpeed();
-      Setting<Boolean> bpsOptionForValue = owner.bpsSetting;
-      Boolean useBpsValue = bpsOptionForValue.getValue();
-      double unitDivisor;
-      if (useBpsValue) {
-
-         unitDivisor = 3.6D;
-      } else {
-
-         unitDivisor = 1.0D;
-      }
-
-      double speedValue = displaySpeed / unitDivisor;
-      formatArguments[1] = speedValue;
-      String formattedText = speedTemplate.formatted(formatArguments);
-      String text = formattedText.replace(",", ".");
-      return Component.literal(text);
-   }
-
-   private static Component formatDurabilityMetric(MetricsModule owner) {
-      String label = "Durability ";
-      MutableComponent labelComponent = Component.literal(label);
-
-      Component durabilityText = owner.getHeldItemDurability();
-      return labelComponent.append(durabilityText);
+   private static Supplier<Component> speedMetric(boolean bps) {
+      String format = "Speed %s%.2f" + (bps ? "b/s" : "km/h");
+      double divisor = bps ? 3.6D : 1.0D;
+      return HudListWork.reuseDecimalLabel(
+         () -> ClientContext.movementSpeedTracker.getDisplaySpeed() / divisor,
+         value -> Component.literal(format.formatted(ChatFormatting.WHITE, value).replace(",", ".")));
    }
 
    private static void countContainers(

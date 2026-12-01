@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.BiFunction;
 import java.util.function.DoubleFunction;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntFunction;
@@ -48,6 +49,30 @@ final class HudListWork {
             return cached;
          }
       };
+   }
+
+   /** A single cached label keyed by both integer inputs, with explicit session invalidation. */
+   static final class IntPairCache<T> {
+      private int first, second;
+      private T cached;
+      private boolean initialized;
+
+      T get(int first, int second, BiFunction<Integer, Integer, T> create) {
+         if (!initialized || this.first != first || this.second != second) {
+            cached = create.apply(first, second);
+            this.first = first;
+            this.second = second;
+            initialized = true;
+         }
+         return cached;
+      }
+
+      T last() { return cached; }
+
+      void clear() {
+         cached = null;
+         initialized = false;
+      }
    }
 
    /** Preserve formatter semantics, including signed zero and changes to the formatting locale. */

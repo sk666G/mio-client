@@ -94,6 +94,29 @@ class HudListWorkTest {
       }
    }
 
+   @Test void pairedIntegerCacheInvalidatesOnEitherInputOrSessionReset() {
+      var cache = new HudListWork.IntPairCache<StringBuilder>();
+      var calls = new AtomicInteger();
+      java.util.function.BiFunction<Integer, Integer, StringBuilder> create = (max, damage) -> {
+         calls.incrementAndGet();
+         return new StringBuilder().append(max - damage).append('/').append(max);
+      };
+      assertNull(cache.last());
+      var first = cache.get(100, 25, create);
+      assertEquals("75/100", first.toString());
+      assertSame(first, cache.last());
+      assertSame(first, cache.get(100, 25, create));
+      var differentMax = cache.get(200, 125, create);
+      assertEquals("75/200", differentMax.toString());
+      assertNotSame(first, differentMax);
+      assertEquals("74/200", cache.get(200, 126, create).toString());
+      assertEquals(3, calls.get());
+      cache.clear();
+      assertNull(cache.last());
+      assertEquals("74/200", cache.get(200, 126, create).toString());
+      assertEquals(4, calls.get());
+   }
+
    @Test void readsLiveLabelButReusesDisplayObjectUntilTextChanges() {
       var label = new AtomicReference<>("FPS 60");
       var reads = new AtomicInteger();
