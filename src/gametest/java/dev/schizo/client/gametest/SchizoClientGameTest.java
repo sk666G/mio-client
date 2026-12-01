@@ -393,6 +393,32 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             if (search.getCursorPosition() != 0 || selection.schizo$getSelectionAnchor() != 0) {
                throw new IllegalStateException("Plain search click did not collapse selection");
             }
+            search.setValue("Crosshai");
+            search.moveCursorToEnd(false);
+            int prefixEnd = search.getCursorPosition();
+            search.moveCursorTo(2, true);
+            var tab = new net.minecraft.client.input.KeyEvent(GLFW.GLFW_KEY_TAB, 0, 0);
+            studio.keyPressed(tab);
+            studio.keyReleased(tab);
+            if (!search.getValue().equals("Crosshai") || search.getCursorPosition() != 2
+               || selection.schizo$getSelectionAnchor() != prefixEnd) {
+               throw new IllegalStateException("Tab completion replaced an active search selection");
+            }
+            search.moveCursorTo(2, false);
+            studio.keyPressed(tab);
+            studio.keyReleased(tab);
+            if (!search.getValue().equals("Crosshai") || search.getCursorPosition() != 2
+               || selection.schizo$getSelectionAnchor() != 2) {
+               throw new IllegalStateException("Tab completion interrupted a middle-of-query edit");
+            }
+            search.moveCursorToEnd(false);
+            studio.keyPressed(tab);
+            studio.keyReleased(tab);
+            if (!search.getValue().equalsIgnoreCase("Crosshair")
+               || search.getCursorPosition() != search.getValue().length()
+               || selection.schizo$getSelectionAnchor() != search.getCursorPosition()) {
+               throw new IllegalStateException("Tab failed to complete the query at an unselected end caret");
+            }
             studio.getSearchBox().setValue("crossahir");
             if (!"Render".equalsIgnoreCase(studio.getSelectedPanelName())) {
                throw new IllegalStateException("Fuzzy search did not preserve the matching category");
