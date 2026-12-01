@@ -22,6 +22,11 @@ public final class FittedLabelCache {
       if (fontIdentity == null || text.length() > MAX_TEXT_LENGTH) {
          return MeasuredControlText.fit(text, width, measure);
       }
+      // Most row labels fit in full. An exact cached width is sufficient proof,
+      // regardless of the current available width, without constructing a fit key.
+      Double knownWidth = this.widths.get(text);
+      if (knownWidth != null && knownWidth <= width) return text;
+
       var key = new Key(text, width);
       String cached = this.labels.get(key);
       if (cached != null) return cached;
@@ -37,7 +42,8 @@ public final class FittedLabelCache {
       }
       var measurement = new FitMeasurement();
       String result = MeasuredControlText.fit(text, width, measurement);
-      if (measurement.valid) {
+      // Full labels are already represented by their measured width.
+      if (measurement.valid && !result.equals(text)) {
          this.labels.put(key, result);
          if (this.labels.size() > this.capacity) this.labels.pollFirstEntry();
       }

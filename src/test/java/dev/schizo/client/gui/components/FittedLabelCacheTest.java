@@ -160,6 +160,34 @@ class FittedLabelCacheTest {
       assertEquals(10F, cache.widthOrNaN("label", font, s -> s.length() * 2D));
    }
 
+   @Test void fullLabelsReuseExactWidthsAcrossResizesWithoutOccupyingTruncationCache() {
+      var cache = new FittedLabelCache(2);
+      Object font = new Object();
+      var calls = new AtomicInteger();
+      ToDoubleFunction<String> measure = s -> { calls.incrementAndGet(); return s.length(); };
+      String truncated = cache.fit("abcdefgh", 4F, font, measure);
+      assertEquals("a...", truncated);
+      assertEquals("ok", cache.fit("ok", 4F, font, measure));
+      int before = calls.get();
+      for (int width = 2; width <= 100; width++) {
+         assertEquals("ok", cache.fit("ok", width, font, measure));
+      }
+      assertEquals(before, calls.get());
+      assertEquals("yes", cache.fit("yes", 10F, font, measure));
+      assertSame(truncated, cache.fit("abcdefgh", 4F, font, measure));
+      assertEquals("abcdefgh", cache.fit("abcdefgh", 20F, font, measure));
+      assertEquals("...", cache.fit("abcdefgh", 3F, font, measure));
+   }
+
+   @Test void fullLabelFastPathUsesExactPrecisionAndNeverSurvivesIdentityChanges() {
+      var cache = new FittedLabelCache(8);
+      Object font = new Object();
+      assertEquals(3F, cache.width("abc", font, s -> 3.00000001D));
+      assertEquals("...", cache.fit("abc", 3F, font, s -> s.length()));
+      assertEquals("abc", cache.fit("abc", 4F, font, s -> { throw new AssertionError(); }));
+      assertEquals("", cache.fit("abc", 3F, new Object(), s -> s.length() * 2));
+   }
+
    @Test void invalidWidthsDoNotMeasure() {
       var cache = new FittedLabelCache(2);
       assertEquals("", cache.fit("label", Float.NaN, new Object(), s -> { throw new AssertionError(); }));
