@@ -8,6 +8,41 @@ import dev.schizo.client.utils.inventory.Kit;
 import org.junit.jupiter.api.Test;
 
 class KitRegistryTest {
+   @org.junit.jupiter.api.BeforeAll
+   static void bootstrapMinecraftRegistries() {
+      net.minecraft.SharedConstants.tryDetectVersion();
+      net.minecraft.server.Bootstrap.bootStrap();
+   }
+
+   @Test
+   void diskValidationProtectsDuplicateNamesAndSlots() {
+      KitRegistry registry = new KitRegistry();
+      Kit keep = new Kit("keep");
+      assertTrue(registry.registerEntry(keep));
+      JsonObject duplicateNames = new JsonObject();
+      duplicateNames.add("Alpha", new JsonArray());
+      duplicateNames.add("alpha", new JsonArray());
+      var gate = new dev.schizo.client.config.ConfigurationSaveGate();
+      assertThrows(IllegalArgumentException.class,
+         () -> gate.loadAndProtectOnFailure("kits.json", () -> registry.validateForLoad(duplicateNames)));
+      assertTrue(gate.isSaveSuspended("kits.json"));
+      assertSame(keep, registry.findByName("keep").orElseThrow());
+
+      JsonObject duplicateSlots = new JsonObject();
+      JsonArray items = new JsonArray();
+      for (String id : new String[]{"minecraft:stone", "minecraft:dirt"}) {
+         JsonObject item = new JsonObject();
+         item.addProperty("id", id);
+         JsonObject slot = new JsonObject();
+         slot.addProperty("slot", 2);
+         slot.add("item", item);
+         items.add(slot);
+      }
+      duplicateSlots.add("kit", items);
+      assertThrows(IllegalArgumentException.class, () -> registry.validateForLoad(duplicateSlots));
+      assertSame(keep, registry.findByName("keep").orElseThrow());
+   }
+
    @Test
    void registrationUsesCaseInsensitiveNamesAndRejectsReservedCurrentKey() {
       KitRegistry registry = new KitRegistry();
@@ -51,6 +86,21 @@ class KitRegistryTest {
 
       assertNull(KitRegistry.getCurrentKit(registry));
       assertFalse(registry.toJson().getAsJsonObject().has("current"));
+   }
+
+   @Test
+   void unresolvedCurrentSelectionSurvivesRoundTripUntilKitIsAvailable() {
+      KitRegistry registry = new KitRegistry();
+      JsonObject input = new JsonObject();
+      input.addProperty("current", "OptionalKit");
+      registry.validateForLoad(input);
+      registry.fromJson(input);
+      assertNull(KitRegistry.getCurrentKit(registry));
+      assertEquals("OptionalKit", registry.toJson().getAsJsonObject().get("current").getAsString());
+
+      Kit available = new Kit("optionalkit");
+      assertTrue(registry.registerEntry(available));
+      assertSame(available, KitRegistry.getCurrentKit(registry));
    }
 
    @Test

@@ -29,6 +29,7 @@ import net.minecraft.world.level.block.Block;
 public final class BlockColorRegistry implements JsonConfigurable {
    private static final ColorJsonConverter COLOR_CODEC;
    private final Map<Block, Color> colors = new HashMap<>();
+   private final Map<Identifier, JsonElement> unavailableColors = new HashMap<>();
 
    public Map<Block, Color> getColors() {
       return this.colors;
@@ -50,8 +51,7 @@ public final class BlockColorRegistry implements JsonConfigurable {
       }
 
       for (Map.Entry<String, JsonElement> entry : blocksJson.entrySet()) {
-         // Unknown but syntactically valid block identifiers remain compatible with the
-         // existing loader, which ignores blocks supplied by absent optional content packs.
+         // Unknown but syntactically valid identifiers may belong to optional content packs.
          Identifier.parse(entry.getKey());
          COLOR_CODEC.fromJson(entry.getValue());
       }
@@ -69,6 +69,7 @@ public final class BlockColorRegistry implements JsonConfigurable {
       }
 
       Map<Block, Color> loaded = new HashMap<>();
+      Map<Identifier, JsonElement> unavailable = new HashMap<>();
       blocksJson.asMap().forEach((blockId, colorJson) -> {
          try {
             Color color = COLOR_CODEC.fromJson(colorJson);
@@ -77,7 +78,8 @@ public final class BlockColorRegistry implements JsonConfigurable {
             Block block = blockRegistry.getValue(identifier);
             Optional<ResourceKey<Block>> resolvedKey = blockRegistry.getResourceKey(block);
             if (resolvedKey.isEmpty() || !resolvedKey.get().identifier().equals(identifier)) {
-               ClientAccess.logger.warn("Ignoring block color for unknown block {}", blockId);
+               ClientAccess.logger.warn("Preserving block color for unavailable block {}", blockId);
+               unavailable.put(identifier, colorJson.deepCopy());
                return;
             }
             loaded.put(block, color);
@@ -88,12 +90,15 @@ public final class BlockColorRegistry implements JsonConfigurable {
 
       this.colors.clear();
       this.colors.putAll(loaded);
+      this.unavailableColors.clear();
+      this.unavailableColors.putAll(unavailable);
    }
 
    @Override
    public JsonElement toJson() {
       JsonObject root = new JsonObject();
       JsonObject blocksJson = new JsonObject();
+      this.unavailableColors.forEach((identifier, color) -> blocksJson.add(identifier.toString(), color.deepCopy()));
       this.colors.forEach((block, color) -> {
          Registry<Block> blockRegistry = BuiltInRegistries.BLOCK;
          Optional<ResourceKey<Block>> resourceKeyOption = blockRegistry.getResourceKey(block);
@@ -114,6 +119,10 @@ public final class BlockColorRegistry implements JsonConfigurable {
    }
 
    public void putColor(Block block, Color color) {
+      if (block != null) {
+         Identifier identifier = BuiltInRegistries.BLOCK.getKey(block);
+         if (identifier != null) this.unavailableColors.remove(identifier);
+      }
       if (color == null) {
          this.colors.remove(block);
       } else {

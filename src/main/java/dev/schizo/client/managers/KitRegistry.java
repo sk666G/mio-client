@@ -217,6 +217,7 @@ public final class KitRegistry extends Registry<Kit> implements ClientAccess, Js
          throw new IllegalArgumentException("Current kit selection must be a string");
       }
 
+      java.util.Set<String> names = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
       for (Entry<String, JsonElement> kitEntry : root.entrySet()) {
          String kitName = kitEntry.getKey();
          if (CURRENT_KEY.equals(kitName)) {
@@ -228,7 +229,11 @@ public final class KitRegistry extends Registry<Kit> implements ClientAccess, Js
          if (!isValidName(kitName) || !(kitEntry.getValue() instanceof JsonArray itemArray)) {
             throw new IllegalArgumentException("Invalid kit entry: " + kitName);
          }
+         if (!names.add(kitName)) {
+            throw new IllegalArgumentException("Duplicate kit name: " + kitName);
+         }
 
+         boolean[] occupiedSlots = new boolean[PLAYER_INVENTORY_SLOTS];
          for (int index = 0; index < itemArray.size(); index++) {
             JsonElement itemJson = itemArray.get(index);
             if (!(itemJson instanceof JsonObject slotObject)
@@ -241,6 +246,10 @@ public final class KitRegistry extends Registry<Kit> implements ClientAccess, Js
                if (slot < 0 || slot >= PLAYER_INVENTORY_SLOTS) {
                   throw new IllegalArgumentException("Item slot is outside the player inventory");
                }
+               if (occupiedSlots[slot]) {
+                  throw new IllegalArgumentException("Duplicate item slot " + slot);
+               }
+               occupiedSlots[slot] = true;
                if (parseDescriptor(slotObject.get("item")) == null) {
                   throw new IllegalArgumentException("Kit item could not be resolved");
                }
@@ -308,7 +317,7 @@ public final class KitRegistry extends Registry<Kit> implements ClientAccess, Js
       String selectedName = requestedCurrent;
       this.currentKitName = selectedName == null
          ? null
-         : this.findByName(selectedName).map(Kit::getName).orElse(null);
+         : this.findByName(selectedName).map(Kit::getName).orElse(selectedName);
    }
 
    private static Kit.ItemDescriptor parseDescriptor(JsonElement itemElement) {

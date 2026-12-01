@@ -23,6 +23,7 @@ import dev.schizo.client.modules.ModuleCategory;
 import dev.schizo.client.settings.BooleanSetting;
 import dev.schizo.client.settings.Setting;
 import dev.schizo.client.settings.StringSetting;
+import java.util.concurrent.atomic.AtomicLong;
 
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.player.LocalPlayer;
@@ -33,7 +34,8 @@ public class AutoRespawnModule extends Module {
    private final ElapsedTimer respawnTimer = new ElapsedTimer();
    private final Setting<Boolean> saySetting;
    private final Setting<String> messageSetting;
-   private long lifecycleGeneration;
+   // Packet receive callbacks can run on Netty's thread while lifecycle transitions occur elsewhere.
+   private final AtomicLong lifecycleGeneration = new AtomicLong();
 
    @EventHandler
    private void onLocalPlayerTickEvent(LocalPlayerTickEvent event) {
@@ -50,12 +52,12 @@ public class AutoRespawnModule extends Module {
    @EventHandler
    private void onPacketReceive(PacketEvent.Receive event) {
       if (event.getPacket() instanceof ClientboundRespawnPacket) {
-         long expectedGeneration = this.lifecycleGeneration;
+         long expectedGeneration = this.lifecycleGeneration();
          ClientAccess.schizoMinecraft.executeIfPossible(() -> {
             if (!ownsQueuedPacketAction(
                this.isToggled(),
                expectedGeneration,
-               this.lifecycleGeneration
+               this.lifecycleGeneration()
             ) || !this.saySetting.getValue()) {
                return;
             }
@@ -66,7 +68,7 @@ public class AutoRespawnModule extends Module {
                if (ownsQueuedPacketAction(
                      this.isToggled(),
                      expectedGeneration,
-                     this.lifecycleGeneration
+                     this.lifecycleGeneration()
                   )
                   && this.saySetting.getValue()) {
                   ChatUtils.sendChatOrCommand(message);
@@ -76,12 +78,12 @@ public class AutoRespawnModule extends Module {
       }
 
       if (event.getPacket() instanceof ClientboundPlayerCombatKillPacket) {
-         long expectedGeneration = this.lifecycleGeneration;
+         long expectedGeneration = this.lifecycleGeneration();
          ClientAccess.schizoMinecraft.executeIfPossible(() -> {
             if (ownsQueuedPacketAction(
                this.isToggled(),
                expectedGeneration,
-               this.lifecycleGeneration
+               this.lifecycleGeneration()
             )) {
                this.respawnTimer.reset();
             }
@@ -91,17 +93,17 @@ public class AutoRespawnModule extends Module {
 
    @Override
    public void onEnable() {
-      this.lifecycleGeneration++;
+      this.lifecycleGeneration.incrementAndGet();
    }
 
    @Override
    public void onDisable() {
-      this.lifecycleGeneration++;
+      this.lifecycleGeneration.incrementAndGet();
    }
 
    @EventHandler
    private void onMinecraftDisconnect(MinecraftDisconnectEvent event) {
-      this.lifecycleGeneration++;
+      this.lifecycleGeneration.incrementAndGet();
       this.respawnTimer.clear();
    }
 
@@ -112,6 +114,8 @@ public class AutoRespawnModule extends Module {
    ) {
       return enabled && expectedGeneration == currentGeneration;
    }
+
+   long lifecycleGeneration() { return this.lifecycleGeneration.get(); }
 
    public AutoRespawnModule() {
       super("AutoRespawn", "Respawns automatically.", ModuleCategory.MISC, new String[0]);

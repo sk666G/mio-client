@@ -13,6 +13,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import java.util.Collection;
+import java.util.AbstractSet;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -23,6 +26,8 @@ import net.minecraft.resources.Identifier;
 
 public final class RegistrySetSetting<E> extends SetSetting<E> {
    private final Registry<E> registry;
+   // Entries from temporarily unavailable content packs remain part of the persisted selection.
+   private final Set<Identifier> unresolved = new LinkedHashSet<>();
 
    @SafeVarargs
    public RegistrySetSetting(String name, Registry<E> entryRegistry, E... defaultEntries) {
@@ -79,6 +84,7 @@ public final class RegistrySetSetting<E> extends SetSetting<E> {
       }
 
       Set<E> loaded = new ObjectOpenHashSet<>();
+      Set<Identifier> unavailable = new LinkedHashSet<>();
       JsonArray array = json.getAsJsonArray();
       for (JsonElement element : array) {
          if (element == null
@@ -90,7 +96,11 @@ public final class RegistrySetSetting<E> extends SetSetting<E> {
          try {
             Identifier identifier = Identifier.parse(element.getAsString());
             Optional<Reference<E>> holder = this.registry.get(identifier);
-            holder.map(Reference::value).ifPresent(loaded::add);
+            if (holder.isPresent()) {
+               loaded.add(holder.get().value());
+            } else {
+               unavailable.add(identifier);
+            }
          } catch (RuntimeException invalidIdentifier) {
             // Skip only the malformed entry; publish the remaining valid set atomically.
          }
@@ -99,10 +109,40 @@ public final class RegistrySetSetting<E> extends SetSetting<E> {
       Set<E> values = this.getValue();
       values.clear();
       values.addAll(loaded);
+      this.unresolved.clear();
+      this.unresolved.addAll(unavailable);
+   }
+
+   @Override
+   public JsonElement toJson() {
+      JsonArray result = super.toJson().getAsJsonArray();
+      for (Identifier identifier : this.unresolved) {
+         Optional<Reference<E>> resolved = this.registry.get(identifier);
+         if (resolved.isEmpty() || !this.getValue().contains(resolved.get().value())) {
+            result.add(identifier.toString());
+         }
+      }
+      return result;
+   }
+
+   @Override
+   public void reset() {
+      super.reset();
+      this.unresolved.clear();
    }
 
    public void modifyEntries(Consumer<Set<E>> editor) {
-      editor.accept(this.getValue());
+      Set<E> values = this.getValue();
+      editor.accept(new AbstractSet<>() {
+         @Override public Iterator<E> iterator() { return values.iterator(); }
+         @Override public int size() { return values.size(); }
+         @Override public boolean add(E value) { return values.add(value); }
+         @Override public boolean remove(Object value) { return values.remove(value); }
+         @Override public void clear() {
+            values.clear();
+            unresolved.clear();
+         }
+      });
       this.runChangeCallback();
    }
 
@@ -114,7 +154,7 @@ public final class RegistrySetSetting<E> extends SetSetting<E> {
          return null;
       }
 
-      return identifier.toShortLanguageKey();
+      return identifier.toShortString();
    }
 
    public Registry<E> getRegistry() {

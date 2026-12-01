@@ -78,4 +78,30 @@ class AliasRegistryTest {
       assertEquals("Keep", registry.getPlayerAlias("Player"));
    }
 
+   @Test
+   void rejectedNullAliasesPreserveExistingStateAndRemainReadable() {
+      AliasRegistry registry = new AliasRegistry();
+      registry.setPlayerAlias("Player", "Keep");
+
+      assertThrows(NullPointerException.class, () -> registry.setPlayerAlias("PLAYER", null));
+      assertThrows(NullPointerException.class, () -> registry.setModuleAlias(null, "Alias"));
+      assertEquals("Keep", registry.getPlayerAlias("player"));
+
+      var saved = registry.toJson();
+      registry.validateForLoad(saved);
+      AliasRegistry restored = new AliasRegistry();
+      restored.fromJson(saved);
+      assertEquals("Keep", restored.getPlayerAlias("Player"));
+   }
+
+   @Test
+   void nullModuleAliasStillRemovesAnExistingAlias() {
+      AliasRegistry registry = new AliasRegistry();
+      var module = new dev.schizo.client.modules.Module("Example", dev.schizo.client.modules.ModuleCategory.MISC);
+      registry.setModuleAlias(module, "Renamed");
+      registry.setModuleAlias(module, null);
+      assertEquals("Example", AliasRegistry.getModuleAlias(registry, module));
+      registry.validateForLoad(registry.toJson());
+   }
+
 }

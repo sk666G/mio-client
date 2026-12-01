@@ -231,6 +231,13 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             firstLevel.set(minecraft.level);
             firstPlayer.set(minecraft.player);
             if ("2".equals(restartPass)) {
+               var kits = ClientContext.kitRegistry;
+               var savedCurrent = kits.toJson().getAsJsonObject().get("current");
+               if (savedCurrent == null || !"omega-restart-missing-kit".equals(savedCurrent.getAsString())
+                  || dev.schizo.client.managers.KitRegistry.getCurrentKit(kits) != null) {
+                  throw new IllegalStateException("Unresolved kit selection did not survive restart safely");
+               }
+               kits.setCurrentKitName(null);
                var preferences = ClientContext.modulePreferencesRegistry;
                var module = ClientContext.getModule(UIModule.class);
                if (!preferences.removeFavorite(module)) {
@@ -286,6 +293,8 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             }
          });
          context.waitTicks(1);
+
+         verifyScreenshotVanillaFallback(context);
 
          context.runOnClient(minecraft -> {
             verifyScissorOwnership();
@@ -714,6 +723,10 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
 
       if ("1".equals(restartPass)) {
          context.runOnClient(minecraft -> {
+            if (ClientContext.kitRegistry.findByName("omega-restart-missing-kit").isPresent()) {
+               throw new IllegalStateException("Restart smoke kit fixture unexpectedly exists");
+            }
+            ClientContext.kitRegistry.setCurrentKitName("omega-restart-missing-kit");
             var module = ClientContext.getModule(UIModule.class);
             if (!ClientContext.modulePreferencesRegistry.addFavorite(module)) {
                throw new IllegalStateException("Restart smoke already has the UI favorite");
@@ -735,6 +748,82 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             "Schizo event callback failures increased during GUI/world lifecycle gametest: "
                + failuresBefore + " -> " + failuresAfter
          );
+      }
+   }
+
+   private static void verifyScreenshotVanillaFallback(ClientGameTestContext context) {
+      var module = ClientContext.getModule(dev.schizo.client.modules.misc.ExtraScreenshotModule.class);
+      var originalMode = new AtomicReference<dev.schizo.client.modules.misc.ExtraScreenshotModule.ModeChoice>();
+      var originallyEnabled = new java.util.concurrent.atomic.AtomicBoolean();
+      var originalDelete = new java.util.concurrent.atomic.AtomicBoolean();
+      context.runOnClient(minecraft -> {
+         originalMode.set(module.modeSetting.getValue());
+         originallyEnabled.set(module.isToggled());
+         originalDelete.set(module.deleteFileSetting.getValue());
+         module.modeSetting.setValue(dev.schizo.client.modules.misc.ExtraScreenshotModule.ModeChoice.NONE);
+         module.setToggled(true);
+      });
+      java.nio.file.Path file = null;
+      try {
+         file = java.nio.file.Files.createTempFile("schizo-screenshot-test-", ".png");
+         var image = new com.mojang.blaze3d.platform.NativeImage(2, 2, false);
+         image.setPixel(0, 0, 0xFFFF0000);
+         var message = new AtomicReference<net.minecraft.network.chat.Component>();
+         var save = net.minecraft.client.Screenshot.class.getDeclaredMethod("method_22691",
+            com.mojang.blaze3d.platform.NativeImage.class, java.io.File.class, java.util.function.Consumer.class);
+         save.setAccessible(true);
+         // Vanilla takes ownership of the image and closes it in this call.
+         save.invoke(null, image, file.toFile(), (java.util.function.Consumer<net.minecraft.network.chat.Component>) message::set);
+         var decoded = javax.imageio.ImageIO.read(file.toFile());
+         if (decoded == null || decoded.getWidth() != 2 || decoded.getHeight() != 2
+            || (decoded.getRGB(0, 0) & 0xFFFFFF) != 0xFF0000 || message.get() == null) {
+            throw new IllegalStateException("Vanilla screenshot fallback did not save the expected image and notification");
+         }
+         // Drain the extra-screenshot callback before restoring its settings.
+         context.runOnClient(minecraft -> {});
+
+         // Force the existing upload cooldown into the future so this failure path
+         // cannot initiate an external request, even on a heavily loaded runner.
+         var timerField = module.getClass().getDeclaredField("uploadTimer");
+         timerField.setAccessible(true);
+         var timer = (dev.schizo.client.utils.ElapsedTimer) timerField.get(module);
+         var resetField = dev.schizo.client.utils.ElapsedTimer.class.getDeclaredField("lastResetMillis");
+         resetField.setAccessible(true);
+         long originalReset = resetField.getLong(timer);
+         try {
+            context.runOnClient(minecraft -> {
+               module.modeSetting.setValue(dev.schizo.client.modules.misc.ExtraScreenshotModule.ModeChoice.IMGUR);
+               module.deleteFileSetting.setValue(true);
+               timer.setTime(Long.MAX_VALUE);
+            });
+            var rejectedImage = new com.mojang.blaze3d.platform.NativeImage(2, 2, false);
+            rejectedImage.setPixel(0, 0, 0xFF0000FF);
+            message.set(null);
+            save.invoke(null, rejectedImage, file.toFile(), (java.util.function.Consumer<net.minecraft.network.chat.Component>) message::set);
+            decoded = javax.imageio.ImageIO.read(file.toFile());
+            if (decoded == null || (decoded.getRGB(0, 0) & 0xFFFFFF) != 0x0000FF || message.get() == null) {
+               throw new IllegalStateException("Rejected screenshot processing did not preserve the vanilla file");
+            }
+         } finally {
+            // A timed-out save can leave its client callback queued; run this
+            // restoration behind that callback while the cooldown is still forced.
+            context.runOnClient(minecraft -> timer.setTime(originalReset));
+         }
+      } catch (ReflectiveOperationException | java.io.IOException failure) {
+         throw new IllegalStateException("Could not verify vanilla screenshot fallback", failure);
+      } finally {
+         context.runOnClient(minecraft -> {
+            module.modeSetting.setValue(originalMode.get());
+            module.deleteFileSetting.setValue(originalDelete.get());
+            module.setToggled(originallyEnabled.get());
+         });
+         if (file != null) {
+            try {
+               java.nio.file.Files.deleteIfExists(file);
+            } catch (java.io.IOException failure) {
+               throw new IllegalStateException("Could not remove screenshot test file", failure);
+            }
+         }
       }
    }
 

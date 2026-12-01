@@ -50,6 +50,8 @@ import java.nio.channels.WritableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.ClickEvent.OpenUrl;
@@ -93,15 +95,34 @@ public class ExtraScreenshotModule extends Module {
    }
 
    public void processScreenshotBytes(byte[] imageBytes) {
-      byte[] capturedBytes = imageBytes.clone();
-      if (!ClientAccess.schizoMinecraft.isSameThread()) {
-         ClientAccess.schizoMinecraft.executeIfPossible(() -> this.beginScreenshotProcessing(capturedBytes));
-         return;
-      }
-      this.beginScreenshotProcessing(capturedBytes);
+      this.submitScreenshotBytes(imageBytes);
    }
 
-   private void beginScreenshotProcessing(byte[] imageBytes) {
+   private CompletableFuture<Boolean> submitScreenshotBytes(byte[] imageBytes) {
+      byte[] capturedBytes = imageBytes.clone();
+      CompletableFuture<Boolean> result = new CompletableFuture<>();
+      Runnable start = () -> {
+         try {
+            this.beginScreenshotProcessing(capturedBytes, result);
+         } catch (RuntimeException failure) {
+            LOGGER.warn("Could not begin screenshot processing", failure);
+            result.complete(false);
+         }
+      };
+      try {
+         if (!ClientAccess.schizoMinecraft.isSameThread()) {
+            ClientAccess.schizoMinecraft.executeIfPossible(start);
+         } else {
+            start.run();
+         }
+      } catch (RuntimeException dispatchFailure) {
+         LOGGER.warn("Could not schedule screenshot processing", dispatchFailure);
+         result.complete(false);
+      }
+      return result;
+   }
+
+   private void beginScreenshotProcessing(byte[] imageBytes, CompletableFuture<Boolean> result) {
       ModeChoice mode = this.getActiveMode();
       if (mode == ModeChoice.IMGUR) {
          synchronized (this) {
@@ -110,6 +131,7 @@ public class ExtraScreenshotModule extends Module {
                long remaining = uploadCooldownMillis - this.uploadTimer.elapsedMillis();
                var message = Component.literal("Wait " + remaining + "ms before uploading a screenshot").withStyle(ChatFormatting.YELLOW);
                ChatUtils.printChat(message, ChatUtils.createSignature(-34596741 + this.cooldownMessageIndex), ChatUtils.MessagePriority.LOW);
+               result.complete(false);
                return;
             }
             this.uploadTimer.reset();
@@ -126,6 +148,7 @@ public class ExtraScreenshotModule extends Module {
          this.uploadTimer.reset();
       }
       if (mode == ModeChoice.NONE) {
+         result.complete(false);
          return;
       }
       if (mode == ModeChoice.IMGUR) {
@@ -133,13 +156,21 @@ public class ExtraScreenshotModule extends Module {
       }
 
       try {
-         ClientAccess.executorService.submit(() -> this.processScreenshotBytesBackground(imageBytes, mode));
+         ClientAccess.executorService.submit(() -> {
+            try {
+               result.complete(this.processScreenshotBytesBackground(imageBytes, mode));
+            } catch (RuntimeException | Error failure) {
+               result.completeExceptionally(failure);
+               throw failure;
+            }
+         });
       } catch (java.util.concurrent.RejectedExecutionException rejected) {
+         result.complete(false);
          this.reportProcessingFailure(mode, rejected);
       }
    }
 
-   private void processScreenshotBytesBackground(byte[] imageBytes, ModeChoice mode) {
+   private boolean processScreenshotBytesBackground(byte[] imageBytes, ModeChoice mode) {
       try {
          if (mode == ModeChoice.COPY) {
             BufferedImage source = ImageIO.read(new ByteArrayInputStream(imageBytes));
@@ -155,7 +186,7 @@ public class ExtraScreenshotModule extends Module {
             ClientAccess.schizoMinecraft.executeIfPossible(() ->
                ChatUtils.printChat(Component.literal("Copied screenshot to clipboard."), ChatUtils.moduleSignature(this))
             );
-            return;
+            return true;
          }
 
          String encoded = URLEncoder.encode(Base64.getEncoder().encodeToString(imageBytes), StandardCharsets.UTF_8);
@@ -173,13 +204,23 @@ public class ExtraScreenshotModule extends Module {
          if (!"https".equalsIgnoreCase(uri.getScheme()) && !"http".equalsIgnoreCase(uri.getScheme())) {
             throw new IOException("Invalid image link");
          }
+         CompletableFuture<Void> delivered = new CompletableFuture<>();
          ClientAccess.schizoMinecraft.executeIfPossible(() -> {
-            ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(link);
-            var notification = Component.literal("Copied screenshot link.").withStyle(style -> style.withClickEvent(new OpenUrl(uri)));
-            ChatUtils.printChat(notification, -43296436);
+            try {
+               ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(link);
+               var notification = Component.literal("Copied screenshot link.").withStyle(style -> style.withClickEvent(new OpenUrl(uri)));
+               ChatUtils.printChat(notification, -43296436);
+               delivered.complete(null);
+            } catch (RuntimeException failure) {
+               delivered.completeExceptionally(failure);
+            }
          });
+         delivered.get(3, TimeUnit.SECONDS);
+         return true;
       } catch (Exception failure) {
+         if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
          this.reportProcessingFailure(mode, failure);
+         return false;
       }
    }
 
@@ -213,26 +254,16 @@ public class ExtraScreenshotModule extends Module {
       clipboard.setContents(image, null);
    }
 
-   public void processScreenshot(NativeImage image) {
-      byte[] imageBytes;
+   /** Called on Minecraft's screenshot worker before vanilla owns the image for saving. */
+   public boolean processScreenshotBeforeVanilla(NativeImage image, boolean deleteRequested) {
       try {
-         try {
-            imageBytes = this.encodeScreenshot(image);
-            if (imageBytes == null) {
-               throw new RuntimeException();
-            }
-         } catch (Exception encodingFailure) {
-            Component message = Component.nullToEmpty("Failed to save the screenshot");
-            ChatUtils.printChat(message, ChatUtils.moduleSignature(this), ChatUtils.MessagePriority.MID);
-            return;
-         }
-      } finally {
-         if (this.shouldDeleteFile()) {
-            image.close();
-         }
+         byte[] imageBytes = this.encodeScreenshot(image);
+         CompletableFuture<Boolean> result = this.submitScreenshotBytes(imageBytes);
+         return ScreenshotSaveDecision.suppressVanilla(deleteRequested, result, 15_000L);
+      } catch (Exception encodingFailure) {
+         LOGGER.warn("Could not prepare extra screenshot processing; preserving vanilla save", encodingFailure);
+         return false;
       }
-
-      this.processScreenshotBytes(imageBytes);
    }
 
    private byte[] encodeScreenshot(NativeImage image) throws IOException {

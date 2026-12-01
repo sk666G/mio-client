@@ -41,4 +41,41 @@ class MapCacheReaderTest {
          assertThrows(IOException.class, () -> MapCacheReader.read(path, (scale, colors) -> fail("Unexpected decode")));
       }
    }
+
+   @Test
+   void rejectsDuplicateNamesWithoutAlteringTheCacheFile() throws IOException {
+      Path path = directory.resolve("duplicate.data");
+      try (var output = new DataOutputStream(new DeflaterOutputStream(Files.newOutputStream(path)))) {
+         output.writeInt(2);
+         for (int i = 0; i < 2; i++) {
+            output.writeUTF("map");
+            output.writeByte(i);
+            output.write(new byte[16384]);
+         }
+      }
+      byte[] original = Files.readAllBytes(path);
+      IOException failure = assertThrows(IOException.class, () -> MapCacheReader.read(path, (scale, colors) -> null));
+      assertTrue(failure.getMessage().contains("Duplicate map name"));
+      assertArrayEquals(original, Files.readAllBytes(path));
+   }
+
+   @Test
+   void validatesMapScaleBeforeDecodingAndPreservesTheInput() throws IOException {
+      Path path = directory.resolve("scale.data");
+      for (int scale : new int[]{-1, 0, 4, 5}) {
+         try (var output = new DataOutputStream(new DeflaterOutputStream(Files.newOutputStream(path)))) {
+            output.writeInt(1);
+            output.writeUTF("map");
+            output.writeByte(scale);
+            output.write(new byte[16384]);
+         }
+         byte[] original = Files.readAllBytes(path);
+         if (scale < 0 || scale > 4) {
+            assertThrows(IOException.class, () -> MapCacheReader.read(path, (value, colors) -> fail("Unexpected decode")));
+         } else {
+            assertEquals(scale, MapCacheReader.read(path, (value, colors) -> value).get("map").intValue());
+         }
+         assertArrayEquals(original, Files.readAllBytes(path));
+      }
+   }
 }

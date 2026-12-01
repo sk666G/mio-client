@@ -82,4 +82,21 @@ class GlintRegistryTest {
          java.util.Set.copyOf(registry.getItems(GlintRegistry.GlintMode.ALWAYS).getValue()));
    }
 
+   @Test
+   void unavailableGlintItemsSurviveRoundTripUntilExplicitlyCleared() {
+      GlintRegistry registry = new GlintRegistry();
+      JsonObject input = new JsonObject();
+      JsonArray never = new JsonArray();
+      never.add("optional_pack:missing_item");
+      input.add("never", never);
+      input.add("always", new JsonArray());
+      registry.validateForLoad(input);
+      registry.fromJson(input);
+      assertTrue(registry.getItems(GlintRegistry.GlintMode.NEVER).getValue().isEmpty());
+      assertTrue(registry.toJson().toString().contains("optional_pack:missing_item"));
+
+      registry.getItems(GlintRegistry.GlintMode.NEVER).modifyEntries(java.util.Set::clear);
+      assertFalse(registry.toJson().toString().contains("optional_pack:missing_item"));
+   }
+
 }

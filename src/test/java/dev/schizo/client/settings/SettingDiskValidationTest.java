@@ -12,6 +12,18 @@ import org.junit.jupiter.api.Test;
 
 class SettingDiskValidationTest {
    @Test
+   void stringSettingsRejectNonStringDiskValuesWithoutChangingLiveState() {
+      StringSetting setting = new StringSetting("Text", "original");
+      assertDoesNotThrow(() -> setting.validateForLoad(setting.toJson()));
+      for (String invalid : new String[]{"true", "42", "null", "{}", "[]"}) {
+         assertThrows(IllegalArgumentException.class,
+            () -> setting.validateForLoad(JsonParser.parseString(invalid)));
+      }
+      assertThrows(IllegalArgumentException.class, () -> setting.validateForLoad(null));
+      assertEquals("original", setting.getValue());
+   }
+
+   @Test
    void booleanSettingsRejectStringCoercion() {
       BooleanSetting setting = new BooleanSetting("Enabled", true);
 
