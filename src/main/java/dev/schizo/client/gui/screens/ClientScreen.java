@@ -91,12 +91,7 @@ public class ClientScreen extends Screen implements ClientAccess {
    protected float guiScale;
    protected boolean closing;
    protected String tooltipText = "";
-   private ScreenTooltipLayout.Wrapped cachedTooltip;
-   private String cachedTooltipText;
-   private Object cachedTooltipFont;
-   private float cachedTooltipMaxWidth;
-   private int cachedTooltipMaxLines;
-   private long cachedTooltipNanos;
+   private final TooltipLayoutCache tooltipLayoutCache = new TooltipLayoutCache();
    protected long lastHoverNanos = 0L;
    protected long transitionStartedNanos;
    private Screen parentScreen;
@@ -209,9 +204,7 @@ public class ClientScreen extends Screen implements ClientAccess {
 
    private void clearTooltipCache() {
       this.tooltipPresentation.reset();
-      this.cachedTooltip=null;
-      this.cachedTooltipText=null;
-      this.cachedTooltipFont=null;
+      this.tooltipLayoutCache.clear();
    }
 
    private ScreenTooltipLayout.Wrapped resolveTooltip(float lineHeight) {
@@ -220,17 +213,8 @@ public class ClientScreen extends Screen implements ClientAccess {
       int maxLines=(int)((GuiScaleUtils.getScaledHeight()-2*TOOLTIP_PAD)/lineHeight);
       Object fontToken=FontRenderer.INSTANCE.measurementIdentity();
       long now=System.nanoTime();
-      if(fontToken==null || this.cachedTooltip==null || this.cachedTooltipFont!=fontToken
-         || !this.tooltipText.equals(this.cachedTooltipText) || maxWidth!=this.cachedTooltipMaxWidth
-         || maxLines!=this.cachedTooltipMaxLines || now-this.cachedTooltipNanos>=500_000_000L) {
-         this.cachedTooltip=ScreenTooltipLayout.wrap(this.tooltipText,maxWidth,maxLines,FontRenderer.INSTANCE::getWidth);
-         this.cachedTooltipText=this.tooltipText;
-         this.cachedTooltipFont=fontToken;
-         this.cachedTooltipMaxWidth=maxWidth;
-         this.cachedTooltipMaxLines=maxLines;
-         this.cachedTooltipNanos=now;
-      }
-      return this.cachedTooltip;
+      return this.tooltipLayoutCache.resolve(this.tooltipText, maxWidth, maxLines, fontToken, now,
+         FontRenderer.INSTANCE::getWidth);
    }
 
    /** Custom dashboard content can contribute help before the shared tooltip pass. */
