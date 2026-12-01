@@ -247,9 +247,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                   || !layout.order().equals(java.util.List.of("RENDER", "CLIENT"))) {
                   throw new IllegalStateException("Floating category layout was not restored after restart");
                }
-               // Restore default layout before the existing GUI interaction checks.
-               layout.clear();
-               ClientContext.configurationManager.save();
+               // Keep the loaded layout until the actual ClickGUI has initialized.
             }
          });
 
@@ -299,6 +297,34 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.waitForScreen(ClickGuiScreen.class);
          context.waitTicks(3);
          awaitClientScreenEntry(context);
+         if ("2".equals(restartPass)) {
+            context.runOnClient(minecraft -> {
+               var gui = (ClickGuiScreen)minecraft.screen;
+               var layout = dev.schizo.client.config.FloatingPanelPreferences.GLOBAL;
+               var categories = gui.getPanels().stream()
+                  .filter(p -> p instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel)
+                  .map(p -> (dev.schizo.client.gui.panels.ModuleCategoryPanel)p).toList();
+               var client = categories.stream().filter(p -> p.category.name().equals("CLIENT")).findFirst().orElseThrow();
+               var render = categories.stream().filter(p -> p.category.name().equals("RENDER")).findFirst().orElseThrow();
+               double scale = dev.schizo.client.render.GuiScaleUtils.calculateScaleMultiplier(gui.getGuiScale());
+               double spanX = Math.max(0, minecraft.getWindow().getGuiScaledWidth() / scale - client.getWidth());
+               double spanY = Math.max(0, gui.panelPositionBottom(client) - client.getHeaderHeight());
+               var expected = new dev.schizo.client.config.FloatingPanelPreferences.Position(0.25, 0.75);
+               if (client.getX() != expected.restoreX(spanX) || client.getY() != expected.restoreY(spanY)
+                  || client.isExpanded() || categories.indexOf(render) >= categories.indexOf(client)) {
+                  throw new IllegalStateException("Restarted ClickGUI did not apply saved position, collapse or stacking order");
+               }
+               if (!expected.equals(layout.get("CLIENT")) || !layout.isCollapsed("CLIENT")
+                  || !layout.order().equals(java.util.List.of("RENDER", "CLIENT"))) {
+                  throw new IllegalStateException("Opening the restored ClickGUI rewrote the saved layout");
+               }
+               dev.schizo.client.ClientAccess.logger.info("Restarted ClickGUI applied persisted position, collapse and stacking order.");
+               layout.clear();
+               gui.reflowPanelPositions();
+               ClientContext.configurationManager.save();
+            });
+            context.waitTicks(2);
+         }
          context.takeScreenshot("schizo-clickgui");
          verifyFloatingScaleGeometry(context);
          verifyFloatingWindowResize(context);
