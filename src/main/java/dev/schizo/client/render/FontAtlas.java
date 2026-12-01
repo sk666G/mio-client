@@ -37,6 +37,7 @@ public final class FontAtlas {
    public static final int SECONDARY_LAYOUT_VALUE = 1;
    public static final float LAYOUT_SCALE = 0.25F;
    private Char2ObjectOpenHashMap<Glyph> glyphs = new Char2ObjectOpenHashMap<>();
+   private final AtlasTextWidthCache textWidths = new AtlasTextWidthCache(512, this::getGlyphWidth);
    private final Font font;
    private int fontHeight = -1;
    private int atlasSize = -1;
@@ -67,6 +68,7 @@ public final class FontAtlas {
       }
       this.uploadedTexture = null;
       this.glyphs.clear();
+      this.textWidths.clear();
    }
 
    public void buildAtlas(Collection<Character> characters) {
@@ -82,6 +84,7 @@ public final class FontAtlas {
       }
       if (characters.isEmpty()) {
          this.glyphs = new Char2ObjectOpenHashMap<>();
+         this.textWidths.clear();
          this.fontHeight = 0;
          this.atlasSize = 2;
          return;
@@ -140,6 +143,7 @@ public final class FontAtlas {
       }
       // Publish only complete geometry; failed preparation retains the previous snapshot.
       this.glyphs = candidateGlyphs;
+      this.textWidths.clear();
       this.fontHeight = candidateHeight;
       this.atlasSize = candidateSize;
    }
@@ -289,6 +293,10 @@ public final class FontAtlas {
       consumer.addVertex(pose, right, y, z).setColor(argb).setUv(glyph.maximumUv.u, glyph.minimumUv.v);
       consumer.addVertex(pose, x, y, z).setColor(argb).setUv(glyph.minimumUv.u, glyph.minimumUv.v);
       return glyph.width - 8.0F;
+   }
+
+   int getTextWidth(String text) {
+      return this.textWidths.width(text);
    }
 
    public float getGlyphWidth(char character) {

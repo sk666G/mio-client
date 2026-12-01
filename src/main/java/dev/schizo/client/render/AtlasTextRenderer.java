@@ -311,23 +311,7 @@ public final class AtlasTextRenderer {
    }
 
    public int getWidth(String text) {
-      if (text == null) {
-         return 0;
-      }
-      float width = 0.0F;
-      boolean formattingCode = false;
-      for (int offset = 0; offset < text.length();) {
-         int character = text.codePointAt(offset);
-         offset += Character.charCount(character);
-         if (formattingCode) {
-            formattingCode = false;
-         } else if (character == '\u00a7') {
-            formattingCode = true;
-         } else {
-            width += this.atlas.getGlyphWidth(character);
-         }
-      }
-      return (int)(width * ATLAS_SCALE + 1.0F);
+      return this.atlas.getTextWidth(text);
    }
 
    public int drawCenteredWithoutShadow(PoseStack poses, String text, double x, double y, int argb) {
