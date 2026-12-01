@@ -41,6 +41,18 @@ class FontFormattingColorTest {
    }
 
    @Test
+   void emptyFormattedSequenceRequiresNoPoseOrGlyphBatch() {
+      var renderer = new FormattedTextRenderer(null, 0xFFFFFFFF, 1F, null);
+      assertEquals(12, renderer.draw(sink -> true, 12.5F, 3F));
+      assertEquals(-2, renderer.draw(sink -> true, -2.5F, 4F));
+      assertEquals(0, renderer.draw(null, 12.5F, 3F));
+      var failure = new IllegalStateException("before first glyph");
+      org.junit.jupiter.api.Assertions.assertSame(failure,
+         org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+            () -> renderer.draw(sink -> { throw failure; }, 0F, 0F)));
+   }
+
+   @Test
    void formattingCannotOverrideAlphaEvenWithAnArgbInput() {
       assertEquals(0x80445566, ColorUtils.fontFormattingColor(0x80112233, 0xFF445566, false));
       assertEquals(0x80000000, ColorUtils.fontFormattingColor(0x80112233, 0, true));
