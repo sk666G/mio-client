@@ -34,9 +34,7 @@ public class StringSettingComponent extends SettingComponent<String> implements 
    private long blinkStarted;
    private boolean selecting;
    private double lastSelectionX = Double.NaN;
-   private String measuredText;
-   private Object measuredFont;
-   private int measuredCaret = -1, measuredStart = -1, measuredEnd = -1;
+   private final TextEditorGeometry.PrefixWidths prefixWidths = new TextEditorGeometry.PrefixWidths();
    private float totalWidth, caretWidth, startWidth, endWidth;
 
    public StringSettingComponent(Panel panel, CloseState closeState, Setting<String> setting) {
@@ -124,20 +122,13 @@ public class StringSettingComponent extends SettingComponent<String> implements 
    private void measureDraft() {
       FontRenderer font = FontRenderer.INSTANCE;
       String text = this.draft.text();
-      Object identity = font.measurementIdentity();
-      boolean stale = identity == null || identity != this.measuredFont || !text.equals(this.measuredText);
-      if (stale) {
-         this.totalWidth = TextEditorGeometry.width(text, text.length(), font::getWidth);
-         this.measuredText = text;
-         this.measuredFont = identity;
-      }
-      int caret = this.draft.caret(), start = this.draft.selectionStart(), end = this.draft.selectionEnd();
-      if (stale || caret != this.measuredCaret) this.caretWidth = TextEditorGeometry.width(text, caret, font::getWidth);
-      if (stale || start != this.measuredStart) this.startWidth = TextEditorGeometry.width(text, start, font::getWidth);
-      if (stale || end != this.measuredEnd) this.endWidth = TextEditorGeometry.width(text, end, font::getWidth);
-      this.measuredCaret = caret;
-      this.measuredStart = start;
-      this.measuredEnd = end;
+      // Vanilla font identity can survive resource reloads; reuse only a stable atlas token.
+      Object identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
+      this.prefixWidths.begin(text, identity);
+      this.totalWidth = this.prefixWidths.width(text.length(), font::getWidth);
+      this.caretWidth = this.prefixWidths.width(this.draft.caret(), font::getWidth);
+      this.startWidth = this.prefixWidths.width(this.draft.selectionStart(), font::getWidth);
+      this.endWidth = this.prefixWidths.width(this.draft.selectionEnd(), font::getWidth);
       this.scroll = TextEditorGeometry.scroll(this.scroll, this.caretWidth, this.totalWidth, this.availableWidth());
    }
 
@@ -234,8 +225,7 @@ public class StringSettingComponent extends SettingComponent<String> implements 
       this.editError = "";
       this.selecting = false;
       this.lastSelectionX = Double.NaN;
-      this.measuredText = null;
-      this.measuredFont = null;
+      this.prefixWidths.clear();
       this.scroll = 0;
    }
 

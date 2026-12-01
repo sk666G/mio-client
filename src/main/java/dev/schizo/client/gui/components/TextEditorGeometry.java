@@ -11,6 +11,48 @@ final class TextEditorGeometry {
       return Double.isFinite(value) && value >= 0 && value <= Float.MAX_VALUE ? (float)value : 0F;
    }
 
+   /**
+    * Four bounded prefix measurements shared by total width, caret and selection.
+    * Unstable fonts reuse only within a single sample; invalid widths are retried.
+    */
+   static final class PrefixWidths {
+      private final int[] offsets = new int[4];
+      private final float[] widths = new float[4];
+      private String text;
+      private Object identity;
+      private int size;
+      private int next;
+
+      void begin(String text, Object identity) {
+         if (identity == null || identity != this.identity || !text.equals(this.text)) {
+            this.clear();
+            this.text = text;
+            this.identity = identity;
+         }
+      }
+
+      float width(int offset, ToDoubleFunction<String> measure) {
+         for (int i = 0; i < this.size; i++) {
+            if (this.offsets[i] == offset) return this.widths[i];
+         }
+         double value = measure.applyAsDouble(this.text.substring(0, offset));
+         if (!Double.isFinite(value) || value < 0D || value > Float.MAX_VALUE) return 0F;
+         float width = (float)value;
+         this.offsets[this.next] = offset;
+         this.widths[this.next] = width;
+         this.next = (this.next + 1) % this.offsets.length;
+         this.size = Math.min(this.size + 1, this.offsets.length);
+         return width;
+      }
+
+      void clear() {
+         this.text = null;
+         this.identity = null;
+         this.size = 0;
+         this.next = 0;
+      }
+   }
+
    static float scroll(float previous, float caret, float total, float available) {
       if (!Float.isFinite(available) || available <= 0) return 0;
       float max = Math.max(0, total - available);
