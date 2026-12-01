@@ -114,6 +114,10 @@ class HudTextWidthCacheTest {
       Object font = new Object();
       assertEquals(0F, cache.measure("text", font, s -> Double.NaN));
       assertEquals(0F, cache.measure("text", font, s -> -1));
+      // Narrowing first could hide a negative value as signed zero, or round
+      // an out-of-range double down to a finite Float.MAX_VALUE.
+      assertEquals(0F, cache.measure("text", font, s -> -Double.MIN_VALUE));
+      assertEquals(0F, cache.measure("text", font, s -> Math.nextUp((double)Float.MAX_VALUE)));
       assertEquals(12F, cache.measure("text", font, s -> 12));
    }
 }

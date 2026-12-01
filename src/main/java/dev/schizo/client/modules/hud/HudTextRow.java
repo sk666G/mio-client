@@ -121,7 +121,12 @@ public class HudTextRow {
    void refreshSortWidth(FontRenderer font, Object identity) {
       // Both consumers measure the same live display string. Keep their sampled
       // results separate, but share the stable-font measurement itself.
-      this.sortWidth = this.widthCache.measure(this.cachedText.getString(), identity, font::getWidth);
+      this.refreshSortWidth(this.cachedText.getString(), font, identity);
+   }
+
+   /** Module-list sorting supplies its live label even before the next render sample. */
+   void refreshSortWidth(String label, FontRenderer font, Object identity) {
+      this.sortWidth = this.widthCache.measure(label, identity, font::getWidth);
    }
 
    float sortWidth() { return this.sortWidth; }
