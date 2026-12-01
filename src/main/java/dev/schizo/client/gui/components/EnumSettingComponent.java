@@ -199,8 +199,7 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
          this.getUiModule().colorSetting.getValue()
       );
       if (this.expanded) {
-         this.optionRows
-            .forEach(row -> row.render(poseStack, mouseX, mouseY));
+         this.renderOptions(poseStack, mouseX, mouseY);
          if (UIModule.INSTANCE.lineSetting.getValue()) {
             GuiDrawUtils.drawRectOutline(
                poseStack,
@@ -308,9 +307,29 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
                dev.schizo.client.render.ColorUtils.withAlpha(accent, 60));
             GuiDrawUtils.fillRect(pose, x + 7, y + h + offset + 3, x + 9, y + 2 * h + offset - 3, accent);
          }
-         for (EnumOptionRow<E> row : this.optionRows) row.render(pose, mouseX, mouseY);
+         this.renderOptions(pose, mouseX, mouseY);
       } else {
          this.selectionIndexAnimation.setValue(this.selectedIndex);
+      }
+   }
+
+   /** The category panel already clips the animated module body; avoid submitting invisible option text. */
+   private void renderOptions(PoseStack pose, double mouseX, double mouseY) {
+      if (this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel
+         && this.parentCloseState instanceof ModuleComponent module) {
+         int clipTop = Math.max(this.panel.getHeaderHeight(), module.getYOffset() + module.getBaseHeight());
+         int clipBottom = Math.min(this.panel.getVisibleHeight(), module.getYOffset() + module.getHeight());
+         int rowHeight = this.getBaseHeight();
+         for (EnumOptionRow<E> row : this.optionRows) {
+            if (EnumDropdownGeometry.optionOutsideClip(this.componentYOffset, row.getYOffset(),
+               rowHeight, clipTop, clipBottom)) {
+               row.resetClippedHover();
+               continue;
+            }
+            row.render(pose, mouseX, mouseY);
+         }
+      } else {
+         for (EnumOptionRow<E> row : this.optionRows) row.render(pose, mouseX, mouseY);
       }
    }
 

@@ -37,6 +37,11 @@ public class EnumOptionRow<E extends Enum<E> & NamedEntry> extends AbstractCompo
       this.enumComponent = enumComponent;
    }
 
+   void resetClippedHover() {
+      this.hovered = false;
+      this.hoverAnimation.setValue(0F);
+   }
+
    @Override
    public void render(PoseStack poseStack, double mouseX, double mouseY) {
       if(dev.schizo.client.utils.ExperimentalFeatures.isEnumConstantHidden(this.value)) return;

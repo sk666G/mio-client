@@ -31,6 +31,21 @@ class EnumDropdownGeometryTest {
       assertFalse(EnumDropdownGeometry.hit(Double.NaN, 50, 10, 100, 46, 16, 40, 60));
    }
 
+   @Test void optionCullingUsesDropdownOriginAndRetainsPartialRowsAndHoverBleed() {
+      int top = -20;
+      int height = 16;
+      int clipTop = 16;
+      int clipBottom = 65;
+      assertTrue(EnumDropdownGeometry.optionOutsideClip(top, 16, height, clipTop, clipBottom));
+      assertFalse(EnumDropdownGeometry.optionOutsideClip(top, 32, height, clipTop, clipBottom));
+      assertFalse(EnumDropdownGeometry.optionOutsideClip(top, 80, height, clipTop, clipBottom));
+      assertTrue(EnumDropdownGeometry.optionOutsideClip(top, 96, height, clipTop, clipBottom));
+      assertFalse(EnumDropdownGeometry.optionOutsideClip(50, 16, height, clipTop, clipBottom));
+      assertTrue(EnumDropdownGeometry.optionOutsideClip(51, 16, height, clipTop, clipBottom));
+      assertTrue(EnumDropdownGeometry.optionOutsideClip(0, 16, height, 30, 30));
+      assertTrue(EnumDropdownGeometry.optionOutsideClip(0, 16, 0, clipTop, clipBottom));
+   }
+
    @Test void visibleIndicesAndCyclingDoNotDependOnEnumOrdinals() {
       List<String> visible = List.of("first", "third");
       assertEquals(1, EnumDropdownGeometry.selectedIndex(visible, "third"));

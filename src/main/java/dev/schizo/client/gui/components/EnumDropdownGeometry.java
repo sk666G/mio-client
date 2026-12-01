@@ -14,6 +14,12 @@ final class EnumDropdownGeometry {
       return Math.max(0F, Math.min(count - 1F, index)) * rowHeight;
    }
 
+   /** Relative option offsets are measured from the dropdown, not the panel header. */
+   static boolean optionOutsideClip(int dropdownTop, int optionOffset, int rowHeight, int clipTop, int clipBottom) {
+      return dev.schizo.client.gui.AnimatedRowClip.outsideWithBleed(
+         dropdownTop + optionOffset, rowHeight, clipTop, clipBottom, 2);
+   }
+
    static boolean hit(double x, double y, float left, float width, float top, float height,
                       float clipTop, float clipBottom) {
       return Double.isFinite(x) && Double.isFinite(y) && width > 0 && height > 0
