@@ -18,12 +18,17 @@ public final class HudGroupDrag {
       }
       if (!HudWidgetDrag.hasMoved(0D, 0D, dx, dy)) return new HudGroupMove.Delta(0, 0);
       if (gridStep > 0) {
-         dx = Math.floor(dx / gridStep + 0.5) * gridStep;
-         dy = Math.floor(dy / gridStep + 0.5) * gridStep;
+         dx = snapDisplacement(dx, gridStep);
+         dy = snapDisplacement(dy, gridStep);
       }
       float x = (float)Math.max(-width, Math.min(width, dx));
       float y = (float)Math.max(-height, Math.min(height, dy));
       return HudGroupMove.clamp(bounds, width, height, x, y);
+   }
+
+   /** Round relative half-steps away from zero in either drag direction. */
+   private static double snapDisplacement(double displacement, int gridStep) {
+      return Math.copySign(Math.floor(Math.abs(displacement) / gridStep + 0.5D) * gridStep, displacement);
    }
 
    /** Accept a candidate snap independently on each axis, without distorting group spacing. */

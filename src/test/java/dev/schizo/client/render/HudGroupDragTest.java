@@ -15,6 +15,14 @@ class HudGroupDragTest {
       assertEquals(new HudGroupMove.Delta(3,-3), HudGroupDrag.plan(group,100,100,3,-3,0));
    }
 
+   @Test void halfGridStepsSnapSymmetricallyInOppositeDirections() {
+      assertEquals(new HudGroupMove.Delta(8, -8), HudGroupDrag.plan(group,100,100,4,-4,8));
+      assertEquals(new HudGroupMove.Delta(-8, 8), HudGroupDrag.plan(group,100,100,-4,4,8));
+      assertEquals(new HudGroupMove.Delta(0, 0), HudGroupDrag.plan(group,100,100,3.99,-3.99,8));
+      assertEquals(new HudGroupMove.Delta(16, -16), HudGroupDrag.plan(group,100,100,12,-12,8));
+      assertEquals(new HudGroupMove.Delta(-10, 16), HudGroupDrag.plan(group,100,100,-12,12,8));
+   }
+
    @Test void ignoresSubpixelJitterAndRestoresOrigin() {
       assertEquals(new HudGroupMove.Delta(0,0), HudGroupDrag.plan(group,100,100,0.9,-0.9,0));
       assertEquals(new HudGroupMove.Delta(0,0), HudGroupDrag.plan(group,100,100,0.9,-0.9,1));
