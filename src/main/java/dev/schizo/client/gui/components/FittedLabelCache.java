@@ -25,9 +25,22 @@ public final class FittedLabelCache {
       var key = new Key(text, width);
       String cached = this.labels.get(key);
       if (cached != null) return cached;
-      String result = MeasuredControlText.fit(text, width, candidate -> this.measureWidth(candidate, measure));
-      this.labels.put(key, result);
-      if (this.labels.size() > this.capacity) this.labels.pollFirstEntry();
+      // A transient bad measurement must not freeze a fallback label until reload.
+      class FitMeasurement implements ToDoubleFunction<String> {
+         boolean valid = true;
+
+         @Override public double applyAsDouble(String candidate) {
+            double measured = FittedLabelCache.this.measureWidth(candidate, measure);
+            if (!validMeasurement(measured)) this.valid = false;
+            return measured;
+         }
+      }
+      var measurement = new FitMeasurement();
+      String result = MeasuredControlText.fit(text, width, measurement);
+      if (measurement.valid) {
+         this.labels.put(key, result);
+         if (this.labels.size() > this.capacity) this.labels.pollFirstEntry();
+      }
       return result;
    }
 
@@ -35,7 +48,7 @@ public final class FittedLabelCache {
    public synchronized float width(String text, Object fontIdentity, ToDoubleFunction<String> measure) {
       this.selectIdentity(fontIdentity);
       double measured = this.measureWidth(text, measure);
-      return Double.isFinite(measured) && measured >= 0D && measured <= Float.MAX_VALUE ? (float)measured : 0F;
+      return validMeasurement(measured) ? (float)measured : 0F;
    }
 
    /** Share exact measurements across fitting and alignment without treating an invalid width as zero. */
@@ -46,11 +59,15 @@ public final class FittedLabelCache {
          if (cached != null) return cached;
       }
       double measured = measure.applyAsDouble(text);
-      if (cacheable && Double.isFinite(measured) && measured >= 0D && measured <= Float.MAX_VALUE) {
+      if (cacheable && validMeasurement(measured)) {
          this.widths.put(text, measured);
          if (this.widths.size() > this.capacity) this.widths.pollFirstEntry();
       }
       return measured;
+   }
+
+   private static boolean validMeasurement(double measured) {
+      return Double.isFinite(measured) && measured >= 0D && measured <= Float.MAX_VALUE;
    }
 
    private void selectIdentity(Object fontIdentity) {

@@ -124,6 +124,27 @@ class FittedLabelCacheTest {
          s -> s.equals("invalid") ? Double.NaN : s.length()));
    }
 
+   @Test void transientInvalidMeasurementsDoNotFreezeFittedLabels() {
+      var cache = new FittedLabelCache(16);
+      Object font = new Object();
+      var invalid = new java.util.concurrent.atomic.AtomicBoolean(true);
+      ToDoubleFunction<String> measure = s -> invalid.get() && s.equals("label") ? Double.NaN : s.length();
+      assertEquals("la...", cache.fit("label", 5F, font, measure));
+      invalid.set(false);
+      assertEquals("label", cache.fit("label", 5F, font, measure));
+      assertEquals("label", cache.fit("label", 5F, font, s -> { throw new AssertionError(); }));
+   }
+
+   @Test void invalidEllipsisMeasurementDoesNotFreezeEmptyLabel() {
+      var cache = new FittedLabelCache(16);
+      Object font = new Object();
+      var invalid = new java.util.concurrent.atomic.AtomicBoolean(true);
+      ToDoubleFunction<String> measure = s -> invalid.get() && s.equals("...") ? -1D : s.length();
+      assertEquals("", cache.fit("abcdefgh", 5F, font, measure));
+      invalid.set(false);
+      assertEquals("ab...", cache.fit("abcdefgh", 5F, font, measure));
+   }
+
    @Test void invalidWidthsDoNotMeasure() {
       var cache = new FittedLabelCache(2);
       assertEquals("", cache.fit("label", Float.NaN, new Object(), s -> { throw new AssertionError(); }));
