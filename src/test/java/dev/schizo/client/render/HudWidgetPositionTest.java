@@ -34,6 +34,21 @@ class HudWidgetPositionTest {
    }
 
    @Test
+   void sampledContentAlignmentRetainsExistingGeometry() {
+      for (float x : new float[]{0F, 13.25F, 500.5F}) {
+         for (float width : new float[]{0F, 40F, 153.75F}) {
+            for (float content : new float[]{0F, 11.5F, 200F}) {
+               assertEquals(x, HudWidgetPosition.contentX(x, width, content, false, 1));
+               assertEquals(x + width - content, HudWidgetPosition.contentX(x, width, content, false, -1));
+               float center = x + width / 2F - content / 2F;
+               assertEquals(center, HudWidgetPosition.contentX(x, width, content, true, 1));
+               assertEquals(center, HudWidgetPosition.contentX(x, width, content, true, -1));
+            }
+         }
+      }
+   }
+
+   @Test
    void treatsInvalidWidgetDimensionsAsViewportSized() {
       assertEquals(0.0F, HudWidgetPosition.clampToViewport(100.0F, 800.0F, Float.NaN));
    }

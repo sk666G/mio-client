@@ -309,19 +309,14 @@ public abstract class HudWidgetRenderer implements ClientAccess, GuiElement {
    }
 
    public float getContentX(float contentWidth) {
-      if (this.anchor == HudAnchor.TOP_CENTER) {
-         return this.getX()
-            + this.dimensions[0]
-               / 2.0F
-            - contentWidth
-               / 2.0F;
-      } else {
-         return this.getHorizontalDirection() == -1
-            ? this.getX()
-               + this.dimensions[0]
-               - contentWidth
-            : this.getX();
-      }
+      return this.getContentX(contentWidth, this.getX());
+   }
+
+   /** Reuse one viewport position across rows in the same rendering pass. */
+   protected float getContentX(float contentWidth, float widgetX) {
+      boolean centered = this.anchor == HudAnchor.TOP_CENTER;
+      return HudWidgetPosition.contentX(widgetX, this.dimensions[0], contentWidth,
+         centered, centered ? 1 : this.getHorizontalDirection());
    }
 
    public void setY(float y, boolean screenCoordinates) {

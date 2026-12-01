@@ -32,6 +32,13 @@ public final class HudWidgetPosition {
       return Math.max(0.0F, Math.min(position, maximumPosition));
    }
 
+   /** Align content against an already sampled widget position, retaining arithmetic order. */
+   static float contentX(float widgetX, float widgetWidth, float contentWidth,
+                         boolean centered, int horizontalDirection) {
+      if (centered) return widgetX + widgetWidth / 2.0F - contentWidth / 2.0F;
+      return horizontalDirection == -1 ? widgetX + widgetWidth - contentWidth : widgetX;
+   }
+
    /** Converts a viewport-clamped absolute coordinate to the renderer's normalized format. */
    public static float toNormalizedPosition(float position, float viewportSize, float widgetSize) {
       if (!Float.isFinite(viewportSize) || viewportSize <= 0.0F) {

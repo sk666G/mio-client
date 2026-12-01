@@ -83,6 +83,7 @@ public class HudTextListRenderer extends HudWidgetRenderer {
       var horizontalDirection = this.getHorizontalDirection();
       var verticalDirection = this.getVerticalDirection();
       float rowY = this.getContentY(rowHeight * scale);
+      float widgetX = this.getX();
       for (HudTextRow row : this.rows) {
          float easedVisibility = row.getEasedVisibility();
          if (row.getVisibility() != 0.0F) {
@@ -92,12 +93,12 @@ public class HudTextListRenderer extends HudWidgetRenderer {
                float animatedWidth = row.prepareRenderWidth(smoothWidth) * scale;
                float hiddenWidth = animatedWidth * (1.0F - easedVisibility);
                poses.translate(
-                  this.getContentX(animatedWidth)
+                  this.getContentX(animatedWidth, widgetX)
                      - hiddenWidth * horizontalDirection,
                   rowY,
                   0.0F
                );
-               poses.scale(scale, scale, 1.0F);
+               if (scale != 1.0F) poses.scale(scale, scale, 1.0F);
                row.renderRow(poses, 0.0F, 0.0F, rowColor, shadow);
                rowY += HudTextRow.rowAdvance(rowHeight, easedVisibility) * verticalDirection * scale;
             } finally {
