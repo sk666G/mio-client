@@ -5,6 +5,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ColorPickerInputTest {
+   @Test void configuredRainbowModeIsIndependentOfSyncAndPersists() {
+      var setting = new dev.schizo.client.settings.ColorSetting("Test", Color.RED);
+      setting.setSynced(true);
+      assertFalse(setting.isStoredRainbow());
+      setting.setRainbow(true);
+      assertTrue(setting.isStoredRainbow());
+      var restored = new dev.schizo.client.settings.ColorSetting("Test", Color.BLACK);
+      restored.fromJson(setting.toJson());
+      assertTrue(restored.isStoredRainbow());
+      assertTrue(restored.isSynced());
+      restored.setRainbow(false);
+      assertFalse(restored.isStoredRainbow());
+      assertTrue(restored.isSynced());
+      assertEquals(Color.RED, restored.getStoredColor());
+   }
+
    @Test void hexRoundTripsExactlyUsingArgbConvention() {
       Color value = new Color(0x12, 0x34, 0x56, 0x78);
       assertEquals("#78123456", ColorPickerInput.format(value, false));

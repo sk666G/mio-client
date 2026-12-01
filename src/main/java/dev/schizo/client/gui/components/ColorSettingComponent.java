@@ -32,6 +32,8 @@ import dev.schizo.client.utils.InterpolatedFloat;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 
@@ -295,6 +297,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          if (!(control instanceof ColorActionButton)) {
             controlY += this.getBaseHeight() + 3;
          }
+         if (control instanceof ModeControl mode) mode.refreshMode();
          control.setYOffset(controlY - this.panel.getY());
          control.update(mouseX, mouseY);
       }
@@ -556,19 +559,35 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       this.storedHex = ColorPickerInput.format(color, this.setting.opaqueColor);
    }
 
-   private static class SyncControl extends BooleanSettingComponent {
-      SyncControl(ColorSettingComponent editor) {
-         super(editor.panel, editor, new BooleanSetting("Sync", ((ColorSetting)editor.setting).isSynced()));
-         this.setting.setChangeCallback(() -> ((ColorSetting)editor.setting).setSynced(this.setting.getValue()));
+   private static class ModeControl extends BooleanSettingComponent {
+      private final BooleanSupplier readMode;
+
+      ModeControl(ColorSettingComponent editor, String label, BooleanSupplier readMode, Consumer<Boolean> writeMode) {
+         super(editor.panel, editor, new BooleanSetting(label, readMode.getAsBoolean()));
+         this.readMode = readMode;
+         this.setting.setChangeCallback(() -> {
+            boolean requested = this.setting.getValue();
+            if (requested != this.readMode.getAsBoolean()) writeMode.accept(requested);
+         });
          this.addFlags(ComponentFlag.PADDING_SHIFT);
+      }
+
+      void refreshMode() {
+         boolean actual = this.readMode.getAsBoolean();
+         if (this.setting.getValue() != actual) this.setting.setValue(actual);
       }
 
       @Override
       public void init() {
-         ColorSettingComponent editor = (ColorSettingComponent)this.parentCloseState;
-         this.setting.setValue(((ColorSetting)editor.getSetting()).isSynced());
+         this.refreshMode();
       }
+   }
 
+   private static class SyncControl extends ModeControl {
+      SyncControl(ColorSettingComponent editor) {
+         super(editor, "Sync", ((ColorSetting)editor.setting)::isSynced,
+            ((ColorSetting)editor.setting)::setSynced);
+      }
    }
 
    private static class PasteControl extends ColorActionButton {
@@ -642,15 +661,12 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       }
    }
 
-   private static class RainbowControl extends BooleanSettingComponent {
+   private static class RainbowControl extends ModeControl {
       RainbowControl(ColorSettingComponent editor) {
-         super(editor.panel, editor, new BooleanSetting("Rainbow", ((ColorSetting)editor.setting).isRainbow()));
-         this.setting.setChangeCallback(() -> ((ColorSetting)editor.setting).setRainbow(this.setting.getValue()));
-         this.addFlags(ComponentFlag.PADDING_SHIFT);
+         super(editor, "Rainbow", ((ColorSetting)editor.setting)::isStoredRainbow,
+            ((ColorSetting)editor.setting)::setRainbow);
       }
-
    }
-
 
    @Override
    public boolean keyboardAction(KeyboardSettingControl.Action action) {

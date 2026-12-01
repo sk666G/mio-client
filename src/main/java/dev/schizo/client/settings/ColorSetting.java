@@ -44,6 +44,11 @@ public final class ColorSetting extends Setting<Color> {
       this.rainbow = rainbow;
    }
 
+   /** Configured local rainbow mode, independent of inherited theme presentation. */
+   public boolean isStoredRainbow() {
+      return this.rainbow;
+   }
+
    public boolean isRainbow() {
       if (this == colorsModule.themeColorSetting) {
          return this.rainbow;
