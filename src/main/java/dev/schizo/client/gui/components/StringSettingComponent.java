@@ -144,8 +144,11 @@ public class StringSettingComponent extends SettingComponent<String> implements 
 
    private void moveCaret(double mouseX, boolean extend) {
       this.measureDraft();
-      this.draft.moveTo(TextEditorGeometry.caretAt(this.draft.text(), mouseX - this.textLeft() + this.scroll,
-         FontRenderer.INSTANCE::getWidth), extend);
+      int caret = TextEditorGeometry.caretAt(this.draft.text(), mouseX - this.textLeft() + this.scroll,
+         FontRenderer.INSTANCE::getWidth, -1);
+      // A failed measurement must preserve both caret and selection anchor.
+      if (caret < 0) return;
+      this.draft.moveTo(caret, extend);
       this.resetBlink();
    }
 

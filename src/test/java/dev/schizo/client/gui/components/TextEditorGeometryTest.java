@@ -16,6 +16,27 @@ class TextEditorGeometryTest {
       assertEquals(4, TextEditorGeometry.caretAt(text, 100, MEASURE));
    }
 
+   @Test void paddedFontStillUsesZeroForTheEmptyPrefix() {
+      java.util.function.ToDoubleFunction<String> padded = s -> s.length() * 10D + 1D;
+      var widths = new TextEditorGeometry.PrefixWidths();
+      widths.begin("ab", new Object());
+      assertEquals(0F, widths.width(0, padded));
+      assertEquals(11F, widths.width(1, padded));
+      assertEquals(0, TextEditorGeometry.caretAt("ab", 5.4D, padded, 2));
+      assertEquals(1, TextEditorGeometry.caretAt("ab", 5.6D, padded, 2));
+   }
+
+   @Test void invalidMeasurementsKeepTheExistingCaret() {
+      String text = "a😀b";
+      for (double invalid : new double[]{Double.NaN, Double.POSITIVE_INFINITY, -1D, Double.MAX_VALUE}) {
+         assertEquals(3, TextEditorGeometry.caretAt(text, 12D, s -> invalid, 3));
+      }
+      assertEquals(3, TextEditorGeometry.caretAt(text, 12D,
+         s -> s.equals(text) ? 30D : Double.NaN, 3));
+      assertEquals(3, TextEditorGeometry.caretAt(text, Double.NaN, MEASURE, 3));
+      assertEquals(3, TextEditorGeometry.caretAt(text, 16D, MEASURE, 0));
+   }
+
    @Test void prefixMeasurementsShareEqualEndpointsAndStableSamples() {
       var widths = new TextEditorGeometry.PrefixWidths();
       var calls = new java.util.concurrent.atomic.AtomicInteger();
@@ -61,10 +82,11 @@ class TextEditorGeometryTest {
    @Test void prefixCacheRemainsBounded() {
       var widths = new TextEditorGeometry.PrefixWidths();
       widths.begin("abcdef", new Object());
-      for (int i = 0; i < 5; i++) assertEquals((float)i, widths.width(i, String::length));
-      assertEquals(4F, widths.width(4, s -> { throw new AssertionError(); }));
+      for (int i = 1; i <= 5; i++) assertEquals((float)i, widths.width(i, String::length));
+      assertEquals(5F, widths.width(5, s -> { throw new AssertionError(); }));
       var calls = new java.util.concurrent.atomic.AtomicInteger();
-      assertEquals(0F, widths.width(0, s -> { calls.incrementAndGet(); return 0; }));
+      assertEquals(0F, widths.width(0, s -> { throw new AssertionError("Empty prefix must not measure"); }));
+      assertEquals(1F, widths.width(1, s -> { calls.incrementAndGet(); return 1; }));
       assertEquals(1, calls.get());
    }
 

@@ -6,9 +6,15 @@ import java.util.function.ToDoubleFunction;
 final class TextEditorGeometry {
    private TextEditorGeometry() {}
 
-   static float width(String text, int offset, ToDoubleFunction<String> measure) {
+   private static double measuredWidth(String text, int offset, ToDoubleFunction<String> measure) {
+      if (offset == 0) return 0D;
       double value = measure.applyAsDouble(text.substring(0, offset));
-      return Double.isFinite(value) && value >= 0 && value <= Float.MAX_VALUE ? (float)value : 0F;
+      return Double.isFinite(value) && value >= 0D && value <= Float.MAX_VALUE ? value : Double.NaN;
+   }
+
+   static float width(String text, int offset, ToDoubleFunction<String> measure) {
+      double value = measuredWidth(text, offset, measure);
+      return Double.isNaN(value) ? 0F : (float)value;
    }
 
    /**
@@ -32,11 +38,12 @@ final class TextEditorGeometry {
       }
 
       float width(int offset, ToDoubleFunction<String> measure) {
+         if (offset == 0) return 0F;
          for (int i = 0; i < this.size; i++) {
             if (this.offsets[i] == offset) return this.widths[i];
          }
-         double value = measure.applyAsDouble(this.text.substring(0, offset));
-         if (!Double.isFinite(value) || value < 0D || value > Float.MAX_VALUE) return 0F;
+         double value = measuredWidth(this.text, offset, measure);
+         if (Double.isNaN(value)) return 0F;
          float width = (float)value;
          this.offsets[this.next] = offset;
          this.widths[this.next] = width;
@@ -73,15 +80,26 @@ final class TextEditorGeometry {
    }
 
    static int caretAt(String text, double pointer, ToDoubleFunction<String> measure) {
-      if (Double.isNaN(pointer) || pointer <= 0) return 0;
-      if (pointer >= width(text, text.length(), measure)) return text.length();
+      return caretAt(text, pointer, measure, 0);
+   }
+
+   /** A failed hit test returns the caller's current caret instead of moving it. */
+   static int caretAt(String text, double pointer, ToDoubleFunction<String> measure, int fallback) {
+      if (!Double.isFinite(pointer)) return fallback;
+      if (pointer <= 0) return 0;
+      double total = measuredWidth(text, text.length(), measure);
+      if (Double.isNaN(total)) return fallback;
+      if (pointer >= total) return text.length();
       // Search code-point indices, never UTF-16 halves. Prefix widths use the active font.
       int lo = 0, hi = text.codePointCount(0, text.length());
       while (lo < hi) {
          int mid = lo + (hi - lo) / 2;
          int start = text.offsetByCodePoints(0, mid);
          int end = text.offsetByCodePoints(start, 1);
-         double threshold = ((double)width(text, start, measure) + width(text, end, measure)) / 2;
+         double left = measuredWidth(text, start, measure);
+         double right = measuredWidth(text, end, measure);
+         if (Double.isNaN(left) || Double.isNaN(right) || right < left) return fallback;
+         double threshold = (left + right) / 2;
          if (pointer < threshold) hi = mid;
          else lo = mid + 1;
       }
