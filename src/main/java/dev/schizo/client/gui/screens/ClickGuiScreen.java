@@ -66,7 +66,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    private static final java.util.function.Function<Float, Float> BAR_EASING = t -> t * t * (3 - 2 * t);
 
    private ClickGuiSearchText.Window searchWindow(String query, int caret, float width, FontRenderer font) {
-      Object identity = font.measurementIdentity();
+      Object identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
       if (identity == null || this.cachedSearchWindow == null || !query.equals(this.cachedSearchText) || caret != this.cachedSearchCaret
          || width != this.cachedSearchWidth || identity != this.cachedSearchFont) {
          this.cachedSearchWindow = ClickGuiSearchText.window(query, caret, width, font::getWidth);
@@ -502,9 +502,11 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          if (this.searchBox.isFocused() && selection.start() != selection.end()) {
             int left = Math.max(start, Math.min(end, ClickGuiSearchText.boundary(query, selection.start())));
             int right = Math.max(start, Math.min(end, ClickGuiSearchText.boundary(query, selection.end())));
-            GuiDrawUtils.fillRect(poseStack, x + font.getWidth(query.substring(start, left)), y - 1,
-               x + font.getWidth(query.substring(start, right)), y + font.getHeight() + 1, ColorUtils.withAlpha(accent, 100));
-            GuiDrawUtils.flush();
+            if (left < right) {
+               GuiDrawUtils.fillRect(poseStack, x + ClickGuiSearchText.prefixWidth(query, start, left, font::getWidth), y - 1,
+                  x + ClickGuiSearchText.prefixWidth(query, start, right, font::getWidth), y + font.getHeight() + 1, ColorUtils.withAlpha(accent, 100));
+               GuiDrawUtils.flush();
+            }
          }
          String visibleQuery = visible.text();
          font.drawWithoutShadow(poseStack, visibleQuery, x, y, Color.WHITE);
@@ -514,7 +516,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
             font.drawWithoutShadow(poseStack, this.searchCompletion, x + font.getWidth(visibleQuery), y, BAR_MUTED);
          }
          if (this.searchBox.isFocused() && !this.getSearchCursor().isEmpty() && selection.start() == selection.end()) {
-            float caretX = x + font.getWidth(query.substring(start, Math.min(end, caret)));
+            float caretX = x + ClickGuiSearchText.prefixWidth(query, start, Math.min(end, caret), font::getWidth);
             GuiDrawUtils.fillRect(poseStack, caretX, y, caretX + 1, y + font.getHeight(), accent);
          }
       }

@@ -45,13 +45,20 @@ final class ClickGuiSearchText {
       return bounded;
    }
 
+   /** An empty prefix has no advance, even when the font includes label padding. */
+   static float prefixWidth(String text, int start, int end, java.util.function.ToDoubleFunction<String> measure) {
+      if (start >= end) return 0F;
+      double width = measure.applyAsDouble(text.substring(start, end));
+      return Double.isFinite(width) && width >= 0D && width <= Float.MAX_VALUE ? (float)width : 0F;
+   }
+
    static int caretAt(Window window, String text, double pointer, java.util.function.ToDoubleFunction<String> measure) {
       if (pointer <= 0) return window.start();
       int previous = window.start();
       double previousWidth = 0;
       for (int next = previous; next < window.end();) {
          next = text.offsetByCodePoints(next, 1);
-         double width = measure.applyAsDouble(text.substring(window.start(), next));
+         double width = prefixWidth(text, window.start(), next, measure);
          if (pointer < (previousWidth + width) / 2.0) return previous;
          previous = next;
          previousWidth = width;

@@ -47,6 +47,17 @@ class ClickGuiSearchTextTest {
    }
 
    @Test
+   void emptyPrefixUsesTheSameOriginAsMouseHitTesting() {
+      java.util.function.ToDoubleFunction<String> padded = s -> s.length() * 10 + 1;
+      assertEquals(0F, ClickGuiSearchText.prefixWidth("abc", 1, 1, padded));
+      assertEquals(11F, ClickGuiSearchText.prefixWidth("abc", 1, 2, padded));
+      var window = new ClickGuiSearchText.Window(1, 3, "bc");
+      assertEquals(1, ClickGuiSearchText.caretAt(window, "abc", 5.4D, padded));
+      assertEquals(2, ClickGuiSearchText.caretAt(window, "abc", 5.6D, padded));
+      assertEquals(0F, ClickGuiSearchText.prefixWidth("abc", 0, 1, s -> Double.NaN));
+   }
+
+   @Test
    void resolvesPointerToNearestVisibleCodePointBoundary() {
       java.util.function.ToDoubleFunction<String> measure = s -> s.codePointCount(0, s.length()) * 10;
       String text = "ab😀cd";
