@@ -39,6 +39,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
    private boolean cursorVisible = false;
    private LegacyTextDraft draft;
    private float editScroll;
+   private final TextEditorGeometry.PrefixWidths prefixWidths = new TextEditorGeometry.PrefixWidths();
    private boolean selecting;
    private double lastSelectionX = Double.NaN;
    private String inputError="";
@@ -90,15 +91,23 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       }
    }
 
+   private void preparePrefixWidths(FontRenderer font) {
+      this.prefixWidths.begin(this.draft.text(),
+         font.isCustomRendererAvailable() ? font.measurementIdentity() : null);
+   }
+
    private void moveCaret(double mouseX, boolean extend) {
       if (this.draft == null || !Double.isFinite(mouseX)) return;
       float left = this.panel.getX() + 5;
       float width = Math.max(0, this.panel.getWidth() - 10);
-      float caret = TextEditorGeometry.width(this.draft.text(), this.draft.caret(), FontRenderer.INSTANCE::getWidth);
-      float total = TextEditorGeometry.width(this.draft.text(), this.draft.text().length(), FontRenderer.INSTANCE::getWidth);
+      FontRenderer font = FontRenderer.INSTANCE;
+      this.preparePrefixWidths(font);
+      float caret = this.prefixWidths.width(this.draft.caret(), font::getWidth);
+      float total = this.prefixWidths.width(this.draft.text().length(), font::getWidth);
       this.editScroll = TextEditorGeometry.scroll(this.editScroll, caret, total, Math.max(0, width - 1));
       int offset = TextEditorGeometry.caretAt(this.draft.text(), mouseX - left + this.editScroll,
-         FontRenderer.INSTANCE::getWidth);
+         font::getWidth, -1);
+      if (offset < 0) return;
       this.draft.moveTo(offset, extend);
       this.resetBlink();
    }
@@ -203,8 +212,9 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       Color accent = this.getUiModule().colorSetting.getValue();
       Color textColor = this.getUiModule().textColorSetting.getValue();
       String value = this.draft.text();
-      float caret = TextEditorGeometry.width(value, this.draft.caret(), font::getWidth);
-      float total = TextEditorGeometry.width(value, value.length(), font::getWidth);
+      this.preparePrefixWidths(font);
+      float caret = this.prefixWidths.width(this.draft.caret(), font::getWidth);
+      float total = this.prefixWidths.width(value.length(), font::getWidth);
       this.editScroll = TextEditorGeometry.scroll(this.editScroll, caret, total, Math.max(0, width - 1));
       GuiDrawUtils.drawRectOutline(pose, left - 2, top + 1, left + width + 1, top + height - 2,
          this.inputError.isEmpty() ? accent : Color.ORANGE);
@@ -214,8 +224,8 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       try {
          float textX = left - this.editScroll;
          if (this.draft.hasSelection()) {
-            float start = TextEditorGeometry.width(value, this.draft.selectionStart(), font::getWidth);
-            float end = TextEditorGeometry.width(value, this.draft.selectionEnd(), font::getWidth);
+            float start = this.prefixWidths.width(this.draft.selectionStart(), font::getWidth);
+            float end = this.prefixWidths.width(this.draft.selectionEnd(), font::getWidth);
             GuiDrawUtils.fillRect(pose, textX + start, top + 2, textX + end, top + height - 2,
                ColorUtils.withAlpha(accent, 115));
             GuiDrawUtils.flush();
@@ -377,8 +387,10 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          this.sliderInitialized = false;
          return;
       }
-      if (this.selecting && this.editing && this.draft != null && Double.isFinite(mouseX)
-         && !(mouseX == -1 && mouseY == -1) && mouseX != this.lastSelectionX) {
+      if (this.selecting && this.editing && this.draft != null
+         && TextEditorGeometry.validPointer(mouseX, mouseY)
+         && (mouseX != this.lastSelectionX || mouseX < this.panel.getX() + 5
+            || mouseX > this.panel.getX() + this.panel.getWidth() - 5)) {
          this.lastSelectionX = mouseX;
          this.moveCaret(mouseX, true);
       }
@@ -400,7 +412,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          this.sliderInitialized = false;
          return;
       }
-      if(this.dragging && !(mouseX == -1 && mouseY == -1)) {
+      if (this.dragging && TextEditorGeometry.validPointer(mouseX, mouseY)) {
          this.applyPointer(mouseX);
       }
 
@@ -421,6 +433,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       this.selecting=false;
       this.lastSelectionX=Double.NaN;
       this.draft = null;
+      this.prefixWidths.clear();
       this.editScroll = 0;
       this.inputError="";
    }
@@ -429,14 +442,18 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
    public void mouseReleased(double mouseX, double mouseY, int button) {
       if (button != 0) return;
       if (this.selecting) {
-         if (Double.isFinite(mouseX) && !(mouseX == -1 && mouseY == -1)) this.moveCaret(mouseX, true);
+         if (this.editing && this.draft != null && !this.isUnavailable()
+            && this.parentCloseState.isOpen()
+            && TextEditorGeometry.shouldSampleRelease(mouseX, mouseY, this.lastSelectionX)) {
+            this.moveCaret(mouseX, true);
+         }
          this.selecting = false;
          this.lastSelectionX = Double.NaN;
          return;
       }
       boolean wasDragging = this.dragging;
       this.dragging = false;
-      if (wasDragging && !(mouseX == -1 && mouseY == -1)
+      if (wasDragging && TextEditorGeometry.validPointer(mouseX, mouseY)
          && !this.isUnavailable() && this.parentCloseState.isOpen()) this.applyPointer(mouseX);
    }
 

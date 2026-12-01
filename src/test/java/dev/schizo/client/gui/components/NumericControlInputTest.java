@@ -91,6 +91,19 @@ class NumericControlInputTest {
       assertEquals(12.7, NumericControlInput.parse(draft.text(), 0, 100, false), 1e-12);
    }
 
+   @Test void numericSelectionRemainsIntactWhenPointerMeasurementFails() {
+      var draft = new LegacyTextDraft("12.34");
+      draft.moveTo(3, false);
+      draft.moveTo(5, true);
+      int offset = TextEditorGeometry.caretAt(draft.text(), 15D, s -> Double.NaN, -1);
+      assertEquals(-1, offset);
+      if (offset >= 0) draft.moveTo(offset, false);
+      assertEquals("34", draft.selectedText());
+      assertFalse(TextEditorGeometry.shouldSampleRelease(120D, 10D, 120D));
+      assertFalse(TextEditorGeometry.shouldSampleRelease(121D, Double.NaN, 120D));
+      assertTrue(TextEditorGeometry.shouldSampleRelease(121D, 10D, 120D));
+   }
+
    @Test void narrowSliderIsMonotonicAndBounded() {
       double previous = -0.025;
       for (int i = 0; i <= 100; i++) {
