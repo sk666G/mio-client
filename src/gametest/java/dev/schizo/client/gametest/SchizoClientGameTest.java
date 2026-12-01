@@ -373,6 +373,26 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             if (!"Render".equalsIgnoreCase(studio.getSelectedPanelName())) {
                throw new IllegalStateException("Studio search failed to select the matching category");
             }
+            // Event modifiers are authoritative even for queued/synthetic mouse input.
+            var search = studio.getSearchBox();
+            search.moveCursorToEnd(false);
+            int end = search.getCursorPosition();
+            var shiftedClick = new MouseButtonEvent((studio.searchBarX() - 3) * scale,
+               studio.searchBarY() * scale, new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, GLFW.GLFW_MOD_SHIFT));
+            studio.mouseClicked(shiftedClick, false);
+            studio.mouseReleased(shiftedClick);
+            var selection = (dev.schizo.mixin.EditBoxSelectionAccessor)search;
+            if (search.getCursorPosition() != 0 || selection.schizo$getSelectionAnchor() != end
+               || !search.getValue().equals("Crosshair")) {
+               throw new IllegalStateException("Shift-click did not extend the search selection");
+            }
+            var plainClick = new MouseButtonEvent(shiftedClick.x(), shiftedClick.y(),
+               new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, 0));
+            studio.mouseClicked(plainClick, false);
+            studio.mouseReleased(plainClick);
+            if (search.getCursorPosition() != 0 || selection.schizo$getSelectionAnchor() != 0) {
+               throw new IllegalStateException("Plain search click did not collapse selection");
+            }
             studio.getSearchBox().setValue("crossahir");
             if (!"Render".equalsIgnoreCase(studio.getSelectedPanelName())) {
                throw new IllegalStateException("Fuzzy search did not preserve the matching category");

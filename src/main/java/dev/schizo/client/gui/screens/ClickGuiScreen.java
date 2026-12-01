@@ -615,7 +615,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             if (x >= l.right() - 28 && !this.searchBox.getValue().isEmpty()) this.clearSearch();
             else {
-               boolean extendSelection = this.searchBox.isFocused() && isShiftDown();
+               boolean extendSelection = this.searchBox.isFocused() && event.hasShiftDown();
                this.openSearch();
                String query = this.searchBox.getValue();
                FontRenderer font = FontRenderer.INSTANCE;
