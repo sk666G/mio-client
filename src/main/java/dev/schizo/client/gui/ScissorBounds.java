@@ -12,9 +12,15 @@ record ScissorBounds(int x, int y, int width, int height) {
       int top = Math.max(this.y, other.y);
       long right = Math.min((long)this.x + this.width, (long)other.x + other.width);
       long bottom = Math.min((long)this.y + this.height, (long)other.y + other.height);
-      return new ScissorBounds(left, top,
-         (int)Math.max(0L, right - left),
-         (int)Math.max(0L, bottom - top));
+      int width = (int)Math.max(0L, right - left);
+      int height = (int)Math.max(0L, bottom - top);
+      if (this.matches(left, top, width, height)) return this;
+      if (other.matches(left, top, width, height)) return other;
+      return new ScissorBounds(left, top, width, height);
+   }
+
+   boolean matches(int x, int y, int width, int height) {
+      return this.x == x && this.y == y && this.width == width && this.height == height;
    }
 
    /** Convert top-left GUI coordinates to clipped, bottom-left framebuffer coordinates. */

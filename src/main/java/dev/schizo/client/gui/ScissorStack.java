@@ -49,7 +49,9 @@ public final class ScissorStack implements ClientAccess {
       ScissorState state = getScissorState();
       ScissorBounds bounds = snapshot.bounds();
       if (snapshot.enabled()) {
-         state.enable(bounds.x(), bounds.y(), bounds.width(), bounds.height());
+         if (!state.enabled() || !bounds.matches(state.x(), state.y(), state.width(), state.height())) {
+            state.enable(bounds.x(), bounds.y(), bounds.width(), bounds.height());
+         }
       } else {
          state.disable();
       }

@@ -31,10 +31,12 @@ final class ScissorScopeStack {
       ScissorBounds framebuffer = convert.apply(requested);
       if (intersect && previous.enabled()) framebuffer = framebuffer.intersect(previous.bounds());
       Entry entry = new Entry(requested, previous);
-      Snapshot next = new Snapshot(true, framebuffer);
       entries.addLast(entry);
+      // Keep logical nesting even if the actual framebuffer clip is unchanged.
+      // Pop still restores the captured predecessor after external state changes.
+      if (previous.enabled() && framebuffer.equals(previous.bounds())) return;
       try {
-         apply.accept(next);
+         apply.accept(new Snapshot(true, framebuffer));
       } catch (RuntimeException | Error failure) {
          entries.removeLast();
          try {

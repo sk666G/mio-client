@@ -30,6 +30,27 @@ class ScissorScopeStackTest {
       assertEquals(original, state.get());
    }
 
+   @Test void unchangedClipSkipsApplyButRestoresAfterExternalChange() {
+      var original = enabled(0,0,20,20);
+      var state = new AtomicReference<>(original);
+      var applies = new java.util.concurrent.atomic.AtomicInteger();
+      var stack = new ScissorScopeStack(state::get, s -> {
+         applies.incrementAndGet();
+         state.set(s);
+      }, b -> b);
+      stack.push(bounds(0,0,20,20), false);
+      stack.push(bounds(-5,-5,30,30), true);
+      assertEquals(0, applies.get());
+      state.set(enabled(1,1,2,2));
+      stack.pop();
+      assertEquals(original, state.get());
+      assertEquals(1, applies.get());
+      stack.pop();
+      assertEquals(original, state.get());
+      assertEquals(2, applies.get());
+      assertThrows(NoSuchElementException.class, stack::pop);
+   }
+
    @Test void disabledPredecessorAndDisjointExternalClipArePreserved() {
       var original = new ScissorScopeStack.Snapshot(false, bounds(0,0,0,0));
       var state = new AtomicReference<>(original);
