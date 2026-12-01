@@ -303,6 +303,45 @@ class FloatAnimationTest {
    }
 
    @Test
+   void reversalBeforeFirstMovementSettlesWithoutFurtherSampling() {
+      AtomicLong clock = new AtomicLong();
+      AtomicLong reads = new AtomicLong();
+      FloatAnimation animation = new FloatAnimation(() -> {
+         reads.incrementAndGet();
+         return clock.get();
+      });
+      animation.setValue(12F);
+      animation.setTarget(80F, 250L);
+      animation.setTarget(12F, 250L);
+      long settledReads = reads.get();
+      for (int i = 0; i < 100; i++) {
+         clock.addAndGet(MILLIS);
+         assertEquals(12F, animation.getValue(p -> {
+            throw new AssertionError("Zero-distance segment evaluated easing");
+         }));
+      }
+      assertEquals(settledReads, reads.get());
+      animation.setTarget(22F, 100L);
+      clock.addAndGet(50L * MILLIS);
+      assertEquals(17F, animation.getValue());
+   }
+
+   @Test
+   void retargetingToCurrentSampleSettlesButDifferentTargetStillInterpolates() {
+      AtomicLong clock = new AtomicLong();
+      FloatAnimation animation = new FloatAnimation(clock::get);
+      animation.setTarget(100F, 100L);
+      clock.set(50L * MILLIS);
+      animation.setTarget(50F, 100L);
+      assertEquals(50F, animation.getValue());
+      clock.addAndGet(50L * MILLIS);
+      assertEquals(50F, animation.getValue());
+      animation.setTarget(0F, 100L);
+      clock.addAndGet(50L * MILLIS);
+      assertEquals(25F, animation.getValue());
+   }
+
+   @Test
    void roundedProgressDoesNotSettleBeforeTheDurationBoundary() {
       AtomicLong clock = new AtomicLong();
       AtomicLong reads = new AtomicLong();

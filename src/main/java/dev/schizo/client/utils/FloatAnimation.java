@@ -71,7 +71,14 @@ public class FloatAnimation {
       }
       if (this.targetValue != newTargetValue) {
          long nowNanos = this.nanoTime.getAsLong();
-         this.startValue = this.valueAt(nowNanos, this.lastEasing);
+         float sampled = this.valueAt(nowNanos, this.lastEasing);
+         // A rapid reversal can return to the still-displayed value. There is
+         // no segment to animate, and a settled control needs no clock reads.
+         if (Float.compare(sampled, newTargetValue) == 0) {
+            this.setValue(newTargetValue);
+            return;
+         }
+         this.startValue = sampled;
          this.targetValue = newTargetValue;
          this.startedAtNanos = nowNanos;
          this.durationNanos = TimeUnit.MILLISECONDS.toNanos(newDurationMillis);
