@@ -410,6 +410,61 @@ class FloatAnimationTest {
    }
 
    @Test
+   void rapidAlternatingTargetsRemainContinuousAcrossIrregularFrameIntervals() {
+      AtomicLong clock = new AtomicLong();
+      var animation = new FloatAnimation(clock::get);
+      java.util.function.Function<Float, Float> cubic = p -> {
+         float inverse = 1F - p;
+         return 1F - inverse * inverse * inverse;
+      };
+      boolean previous = dev.schizo.client.gui.UiMotionPolicy.isReducedMotion();
+      try {
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(false);
+         long[] intervals = {0L, 1L, 4L, 16L, 33L, 120L, 400L};
+         animation.setValue(0F);
+         for (int i = 0; i < 1000; i++) {
+            clock.addAndGet(intervals[i % intervals.length] * MILLIS);
+            float before = animation.getValue(cubic);
+            float target = (i & 1) == 0 ? 1F : 0F;
+            animation.setTarget(target, 140L);
+            assertEquals(before, animation.getValue(cubic), 0.000001F, "retarget " + i);
+            clock.addAndGet(7L * MILLIS);
+            float after = animation.getValue(cubic);
+            org.junit.jupiter.api.Assertions.assertTrue(Float.isFinite(after));
+            org.junit.jupiter.api.Assertions.assertTrue(after >= Math.min(before, target) - 0.000001F
+               && after <= Math.max(before, target) + 0.000001F);
+         }
+         clock.addAndGet(140L * MILLIS);
+         assertEquals(0F, animation.getValue(cubic));
+      } finally {
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(previous);
+      }
+   }
+
+   @Test
+   void repeatedReducedMotionInterruptionsNeverReplayAnOldSegment() {
+      AtomicLong clock = new AtomicLong();
+      var animation = new FloatAnimation(clock::get);
+      boolean previous = dev.schizo.client.gui.UiMotionPolicy.isReducedMotion();
+      try {
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(false);
+         for (int i = 0; i < 100; i++) {
+            float target = (i & 1) == 0 ? 1F : 0F;
+            animation.setTarget(target, 100L);
+            clock.addAndGet(25L * MILLIS);
+            assertEquals(target == 1F ? 0.25F : 0.75F, animation.getValue(), 0.000001F);
+            dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(true);
+            assertEquals(target, animation.getValue());
+            dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(false);
+            clock.addAndGet(16L * MILLIS);
+            assertEquals(target, animation.getValue());
+         }
+      } finally {
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(previous);
+      }
+   }
+
+   @Test
    void roundedProgressDoesNotSettleBeforeTheDurationBoundary() {
       AtomicLong clock = new AtomicLong();
       AtomicLong reads = new AtomicLong();
