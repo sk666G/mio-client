@@ -142,6 +142,16 @@ public class KeybindComponent extends AbstractComponent implements KeyboardSetti
       return this.conflictText;
    }
 
+   boolean canSkipClippedRender() {
+      return this.getClass() == KeybindComponent.class && !this.listening;
+   }
+
+   void resetClippedHover() {
+      this.hovered = false;
+      this.hoverAnimation.setValue(0F);
+      if (!this.captureAvailable()) this.cancelInput();
+   }
+
    @Override
    public void render(PoseStack stack, double mouseX, double mouseY) {
       if (!captureAvailable()) { cancelInput(); return; }

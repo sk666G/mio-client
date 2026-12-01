@@ -41,6 +41,15 @@ class AnimatedRowClipTest {
       assertTrue(AnimatedRowClip.outsideWithBleed(25, 10, 30, 30, 2));
    }
 
+   @Test void cullingRequiresBothAnIdleEligibleEditorAndCompleteClipping() {
+      assertTrue(AnimatedRowClip.shouldCull(true, 60, 12, 20, 50, 2));
+      assertFalse(AnimatedRowClip.shouldCull(false, 60, 12, 20, 50, 2));
+      assertFalse(AnimatedRowClip.shouldCull(true, 49, 12, 20, 50, 2));
+      assertFalse(AnimatedRowClip.shouldCull(true, 51, 12, 20, 50, 2));
+      assertTrue(AnimatedRowClip.shouldCull(true, 52, 12, 20, 50, 2));
+      assertFalse(AnimatedRowClip.shouldCull(false, 25, 0, 30, 30, 2));
+   }
+
    @Test void pressesRespectPanelAndAnimatedBodyClip() {
       assertTrue(AnimatedRowClip.contains(5, 20, 0, 100, 10, 30, 20, 35));
       assertFalse(AnimatedRowClip.contains(5, 19.9, 0, 100, 10, 30, 20, 35));

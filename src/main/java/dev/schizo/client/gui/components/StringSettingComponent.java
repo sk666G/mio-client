@@ -153,6 +153,11 @@ public class StringSettingComponent extends SettingComponent<String> implements 
    }
 
    @Override
+   protected boolean canSkipClippedRender() {
+      return this.getClass() == StringSettingComponent.class && !this.editing && !this.selecting;
+   }
+
+   @Override
    public void render(PoseStack pose, double mouseX, double mouseY) {
       if (this.isUnavailable()) return;
       super.render(pose, mouseX, mouseY);

@@ -22,6 +22,11 @@ public final class AnimatedRowClip {
       return (long)top + height + margin <= clipTop || (long)top - margin >= clipBottom;
    }
 
+   /** Captured or side-effectful editors must keep their render lifecycle even outside the clip. */
+   public static boolean shouldCull(boolean eligible, int top, int height, int clipTop, int clipBottom, int bleed) {
+      return eligible && outsideWithBleed(top, height, clipTop, clipBottom, bleed);
+   }
+
    public static boolean contains(double x, double y, int left, int width,
                                   int top, int height, int clipTop, int clipBottom) {
       return Double.isFinite(x) && Double.isFinite(y) && width > 0

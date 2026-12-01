@@ -567,13 +567,19 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
                int clipTop = Math.max(this.panel.getHeaderHeight(), this.yOffset + baseHeight);
                int clipBottom = Math.min(this.panel.getVisibleHeight(), this.yOffset + baseHeight + bodyHeight);
                for (GuiElement child : this.children) {
-                  if (this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel
-                     && child instanceof SettingComponent<?> settingRow
-                     && settingRow.canSkipClippedRender()
-                     && dev.schizo.client.gui.AnimatedRowClip.outsideWithBleed(
-                        child.getYOffset(), child.getHeight(), clipTop, clipBottom, 2)) {
-                     settingRow.resetClippedHover();
-                     continue;
+                  if (this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel) {
+                     if (child instanceof SettingComponent<?> settingRow
+                        && dev.schizo.client.gui.AnimatedRowClip.shouldCull(settingRow.canSkipClippedRender(),
+                           child.getYOffset(), child.getHeight(), clipTop, clipBottom, 2)) {
+                        settingRow.resetClippedHover();
+                        continue;
+                     }
+                     if (child instanceof KeybindComponent keybindRow
+                        && dev.schizo.client.gui.AnimatedRowClip.shouldCull(keybindRow.canSkipClippedRender(),
+                           child.getYOffset(), child.getHeight(), clipTop, clipBottom, 2)) {
+                        keybindRow.resetClippedHover();
+                        continue;
+                     }
                   }
                   child.render(poseStack, childMouseX, childMouseY);
                   if (ClientContext.getClickGui().isKeyboardSettingFocused(this, child) && child instanceof AbstractComponent row) {
