@@ -21,6 +21,13 @@ final class EnumDropdownGeometry {
          && y >= Math.max(top, clipTop) && y < Math.min(top + height, clipBottom);
    }
 
+   /** Leave a gap between the fitted setting name and the current value. */
+   static float labelWidth(float available, float valueWidth) {
+      if (!Float.isFinite(available) || !Float.isFinite(valueWidth) || available <= 0F || valueWidth < 0F)
+         return 0F;
+      return Math.max(0F, available - valueWidth - (valueWidth > 0F ? 4F : 0F));
+   }
+
    static boolean expandHeader(int button, boolean refined, double localX, float width) {
       return button == 1 || button == 0 && refined && localX >= width - 18;
    }

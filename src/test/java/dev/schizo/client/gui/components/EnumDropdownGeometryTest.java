@@ -41,6 +41,22 @@ class EnumDropdownGeometryTest {
       assertEquals("current", EnumDropdownGeometry.next(List.of(), "current"));
    }
 
+   @Test void headerReservesCurrentValueBeforeFittingTheName() {
+      assertEquals(36F, EnumDropdownGeometry.labelWidth(60F, 20F));
+      assertEquals(0F, EnumDropdownGeometry.labelWidth(30F, 30F));
+      assertEquals(0F, EnumDropdownGeometry.labelWidth(30F, 40F));
+      assertEquals(60F, EnumDropdownGeometry.labelWidth(60F, 0F));
+      assertEquals(0F, EnumDropdownGeometry.labelWidth(Float.NaN, 20F));
+      assertEquals(0F, EnumDropdownGeometry.labelWidth(60F, Float.POSITIVE_INFINITY));
+      assertEquals(0F, EnumDropdownGeometry.labelWidth(60F, -1F));
+      for (int width = 1; width <= 150; width++) {
+         for (int value = 0; value <= width; value++) {
+            float name = EnumDropdownGeometry.labelWidth(width, value);
+            assertTrue(name >= 0F && name + value <= width);
+         }
+      }
+   }
+
    @Test void chevronAndRightClickOpenWithoutCycling() {
       assertTrue(EnumDropdownGeometry.expandHeader(0, true, 85, 100));
       assertFalse(EnumDropdownGeometry.expandHeader(0, true, 60, 100));

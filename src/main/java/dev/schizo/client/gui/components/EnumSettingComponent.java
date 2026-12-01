@@ -289,9 +289,16 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
       StudioControlStyle.softRect(pose, x + 5, y + 1, w - 10, h - 2,
          dev.schizo.client.render.ColorUtils.withAlpha(Color.WHITE, Math.round(12 + 18 * hover)));
       FontRenderer font = FontRenderer.INSTANCE;
-      String label = this.setting.getName() + ": " + EnumJsonConverter.getName(this.setting.getValue());
-      font.drawWithoutShadow(pose, StudioControlStyle.fitText(label, w - 33), x + 9,
-         y + this.getTextYOffset(), this.getUiModule().textColorSetting.getValue());
+      float textWidth = Math.max(0F, w - 33F);
+      float textY = y + this.getTextYOffset();
+      Color textColor = this.getUiModule().textColorSetting.getValue();
+      String value = StudioControlStyle.fitText(EnumJsonConverter.getName(this.setting.getValue()), textWidth);
+      float valueWidth = value.isEmpty() ? 0F : StudioControlStyle.measureText(value);
+      String label = StudioControlStyle.fitText(this.setting.getName() + ":",
+         EnumDropdownGeometry.labelWidth(textWidth, valueWidth));
+      if (!label.isEmpty()) font.drawWithoutShadow(pose, label, x + 9, textY, textColor);
+      if (!value.isEmpty()) font.drawWithoutShadow(pose, value,
+         x + 9 + Math.max(0F, textWidth - valueWidth), textY, textColor);
       String arrow = this.expanded ? "-" : "+";
       font.drawWithoutShadow(pose, arrow, x + w - 9 - font.getWidth(arrow), y + this.getTextYOffset(), accent);
       if (this.expanded) {
