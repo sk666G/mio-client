@@ -366,11 +366,11 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          int fillAlpha = Math.round(26.0F * hover + 35.0F * progress);
          if (fillAlpha > 0) {
             GuiDrawUtils.fillRect(poseStack, x + 2, y + 1, right - 2, y + baseHeight - 1,
-               ColorUtils.withAlpha(progress > 0.01F ? accent : Color.WHITE, fillAlpha));
+               ColorUtils.withAlphaArgb(progress > 0.01F ? accent : Color.WHITE, fillAlpha));
          }
          if (progress > 0.01F) {
             GuiDrawUtils.fillRect(poseStack, x + 2, y + 3, x + 4, y + baseHeight - 3,
-               ColorUtils.withAlpha(accent, Math.round(220.0F * progress)));
+               ColorUtils.withAlphaArgb(accent, Math.round(220.0F * progress)));
          }
          GuiDrawUtils.fillRect(poseStack, x + 8, y + baseHeight - 0.5F, right - 8, y + baseHeight,
             0x302E3038);
@@ -385,22 +385,22 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          if (progress > 0.001F && alpha > 0) {
             if (gradientEnabled) {
                GuiDrawUtils.fillHorizontalGradient(poseStack, x + 2, y + 1, width, baseHeight - 2,
-                  ColorUtils.withAlpha(enabled, alpha).getRGB(), ColorUtils.withAlpha(enabled, alpha / 4).getRGB());
+                  ColorUtils.withAlphaArgb(enabled, alpha), ColorUtils.withAlphaArgb(enabled, alpha / 4));
             } else {
                GuiDrawUtils.fillRect(poseStack, x + 2, y + 1, x + 2 + width,
-                  y + baseHeight - 1, ColorUtils.withAlpha(enabled, alpha));
+                  y + baseHeight - 1, ColorUtils.withAlphaArgb(enabled, alpha));
             }
          }
          // Composite hover over the activation surface so enabled rows remain responsive.
          int hoverAlpha = Math.round(accent.getAlpha() * 0.28F * hover);
          if (hover > 0.001F && hoverAlpha > 0) {
             GuiDrawUtils.fillRect(poseStack, x + 2, y + 1, x + 2 + width, y + baseHeight - 1,
-               ColorUtils.withAlpha(accent, hoverAlpha));
+               ColorUtils.withAlphaArgb(accent, hoverAlpha));
          }
          int railAlpha = Math.round(accent.getAlpha() * progress);
          if (progress > 0.001F && railAlpha > 0) {
             GuiDrawUtils.fillRect(poseStack, x + 2, y + 2, x + 3.5F, y + baseHeight - 2,
-               ColorUtils.withAlpha(accent, railAlpha));
+               ColorUtils.withAlphaArgb(accent, railAlpha));
          }
       } else {
          if (this.module.isToggled()
@@ -462,7 +462,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
                   + this.yOffset
                   + baseHeight
                - 0.5F,
-            ColorUtils.withAlpha(this.getUiModule().colorSetting.getValue(),
+            ColorUtils.withAlphaArgb(this.getUiModule().colorSetting.getValue(),
                Math.round(90.0F * Math.max(0.0F, Math.min(1.0F, highlightProgress))))
          );
          if (highlightProgress

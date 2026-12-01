@@ -5,6 +5,22 @@ import org.junit.jupiter.api.Test;
 
 class FontFormattingColorTest {
    @Test
+   void packedAlphaMatchesAllocatedColorIncludingClamping() {
+      for (int rgb : new int[]{0, 0xFFFFFF, 0xA01234, 0x0102FE}) {
+         for (int originalAlpha : new int[]{0, 1, 128, 255}) {
+            var color = new java.awt.Color((originalAlpha << 24) | rgb, true);
+            for (int alpha = -1; alpha <= 256; alpha++) {
+               assertEquals(ColorUtils.withAlpha(color, alpha).getRGB(), ColorUtils.withAlphaArgb(color, alpha));
+            }
+            assertEquals(ColorUtils.withAlpha(color, Integer.MIN_VALUE).getRGB(),
+               ColorUtils.withAlphaArgb(color, Integer.MIN_VALUE));
+            assertEquals(ColorUtils.withAlpha(color, Integer.MAX_VALUE).getRGB(),
+               ColorUtils.withAlphaArgb(color, Integer.MAX_VALUE));
+         }
+      }
+   }
+
+   @Test
    void formattingPreservesEveryOpacityValue() {
       for (int alpha = 0; alpha <= 255; alpha++) {
          int base = (alpha << 24) | 0x00112233;

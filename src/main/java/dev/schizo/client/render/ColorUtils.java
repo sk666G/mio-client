@@ -240,6 +240,11 @@ public final class ColorUtils {
       return (includeHash ? "#" : "") + hex;
    }
 
+   /** Packed equivalent of withAlpha(color, alpha).getRGB(), without allocating a Color. */
+   public static int withAlphaArgb(Color color, int alpha) {
+      return (color.getRGB() & 0x00FFFFFF) | (Mth.clamp(alpha, 0, 255) << 24);
+   }
+
    public static Color withAlpha(Color color, int alpha) {
       return new Color(
          color.getRed(),
