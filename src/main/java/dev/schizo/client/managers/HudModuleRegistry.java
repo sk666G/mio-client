@@ -27,6 +27,7 @@ import dev.schizo.client.modules.hud.GraphModule;
 import dev.schizo.client.modules.hud.FrameTimeGraphModule;
 import dev.schizo.client.modules.hud.IndicatorModule;
 import dev.schizo.client.modules.hud.InventoryModule;
+import dev.schizo.client.modules.hud.KeystrokesModule;
 import dev.schizo.client.modules.hud.LagOMeterModule;
 import dev.schizo.client.modules.hud.MapModule;
 import dev.schizo.client.modules.hud.MetricsModule;
@@ -60,6 +61,7 @@ public final class HudModuleRegistry implements ClientAccess, JsonConfigurable {
       watermarkRegistry.registerModule(watermark);
       ClientContext.moduleRegistry.registerModule(new ModuleListModule());
       ClientContext.moduleRegistry.registerModule(new ArmorModule());
+      if (!ClientContext.moduleRegistry.registerModule(new KeystrokesModule())) throw new IllegalStateException("Registration rejected KeystrokesModule");
       ClientContext.moduleRegistry.registerModule(new GraphModule());
       ClientContext.moduleRegistry.registerModule(new FrameTimeGraphModule());
       ClientContext.moduleRegistry.registerModule(new EffectsModule());
