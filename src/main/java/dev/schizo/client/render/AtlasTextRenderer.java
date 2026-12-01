@@ -111,6 +111,14 @@ public final class AtlasTextRenderer {
          super(new ByteBufferBuilder(2048), new LinkedHashMap<>());
       }
 
+      private void finishPending() {
+         // Inspect actual engine state, not the last requested render type.
+         // Keep endBatch for any remaining shared or fixed builder.
+         if (this.lastSharedType != null || !this.startedBuilders.isEmpty()) {
+            this.endBatch();
+         }
+      }
+
       private void discardPending() {
          this.startedBuilders.clear();
          this.lastSharedType = null;
@@ -143,7 +151,7 @@ public final class AtlasTextRenderer {
 
    public static void finishBuffers() {
       try {
-         immediateBuffers.endBatch();
+         immediateBuffers.finishPending();
       } finally {
          lastRenderType = null;
       }
@@ -222,8 +230,6 @@ public final class AtlasTextRenderer {
       try {
          poses.translate(FontRenderer.getTranslate(), FontRenderer.getShift(), 0.0F);
          poses.scale(ATLAS_SCALE, ATLAS_SCALE, 1.0F);
-         beginGlyphBatch(this.atlas);
-         batchStarted = true;
          boolean formattingCode = false;
          for (int offset = 0; offset < text.length();) {
             int character = text.codePointAt(offset);
@@ -239,6 +245,11 @@ public final class AtlasTextRenderer {
             } else if (character == '\u00a7') {
                formattingCode = true;
             } else {
+               // Empty and formatting-only strings do not own glyph geometry.
+               if (!batchStarted) {
+                  beginGlyphBatch(this.atlas);
+                  batchStarted = true;
+               }
                this.cursorX += this.atlas.drawGlyph(poses, glyphMesh, character, this.cursorX, this.cursorY, color);
             }
          }
@@ -263,6 +274,9 @@ public final class AtlasTextRenderer {
    private int drawPass(PoseStack poses, String text, float x, float y, int argb, boolean shadowPass) {
       if (text == null) {
          return 0;
+      }
+      if (text.isEmpty()) {
+         return (int)((x / ATLAS_SCALE) * ATLAS_SCALE);
       }
       if ((argb >>> 24) == 0) {
          argb |= 0xFF000000;
