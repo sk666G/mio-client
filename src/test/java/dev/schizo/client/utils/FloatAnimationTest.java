@@ -465,6 +465,52 @@ class FloatAnimationTest {
    }
 
    @Test
+   void primitiveCurvesMatchLegacyCurvesAcrossIrregularRetargets() {
+      AtomicLong clock = new AtomicLong();
+      var primitive = new FloatAnimation(clock::get);
+      var legacy = new FloatAnimation(clock::get);
+      FloatAnimation.Curve curve = p -> p * p * (3 - 2 * p);
+      java.util.function.Function<Float, Float> boxed = p -> p * p * (3 - 2 * p);
+      boolean previous = dev.schizo.client.gui.UiMotionPolicy.isReducedMotion();
+      try {
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(false);
+         for (int i = 0; i < 1000; i++) {
+            clock.addAndGet((i % 41) * MILLIS);
+            assertEquals(legacy.getValue(boxed), primitive.getValue(curve));
+            float target = (i & 1) == 0 ? 1F : 0F;
+            primitive.setTarget(target, 140L);
+            legacy.setTarget(target, 140L);
+            assertEquals(legacy.getValue(boxed), primitive.getValue(curve));
+         }
+         clock.addAndGet(140L * MILLIS);
+         assertEquals(legacy.getValue(boxed), primitive.getValue(curve));
+      } finally {
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(previous);
+      }
+   }
+
+   @Test
+   void primitiveCurveNeverCallsBoxedBridgeAndInvalidResultFallsBack() {
+      AtomicLong clock = new AtomicLong();
+      FloatAnimation animation = new FloatAnimation(clock::get);
+      FloatAnimation.Curve primitive = new FloatAnimation.Curve() {
+         @Override public float sample(float p) { return p * p; }
+         @Override public Float apply(Float p) { throw new AssertionError("boxed bridge invoked"); }
+      };
+      animation.setTarget(1F, 1000L);
+      clock.set(500L * MILLIS);
+      assertEquals(0.25F, animation.getValue(primitive));
+      animation.setTarget(0F, 500L);
+      assertEquals(0.25F, animation.getValue(primitive));
+      clock.addAndGet(250L * MILLIS);
+      assertEquals(0.1875F, animation.getValue(primitive));
+      FloatAnimation.Curve invalid = p -> Float.NaN;
+      assertEquals(0.125F, animation.getValue(invalid));
+      animation.setTarget(1F, 500L);
+      assertEquals(0.125F, animation.getValue());
+   }
+
+   @Test
    void roundedProgressDoesNotSettleBeforeTheDurationBoundary() {
       AtomicLong clock = new AtomicLong();
       AtomicLong reads = new AtomicLong();

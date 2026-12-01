@@ -18,6 +18,17 @@ import java.util.Objects;
 import net.minecraft.util.Mth;
 
 public class FloatAnimation {
+   /** Built-in curves use primitive floats; legacy Function callbacks remain supported. */
+   @FunctionalInterface
+   public interface Curve extends Function<Float, Float> {
+      float sample(float progress);
+
+      @Override
+      default Float apply(Float progress) {
+         return this.sample(progress);
+      }
+   }
+
    private final LongSupplier nanoTime;
    private float startValue;
    private float targetValue;
@@ -116,8 +127,14 @@ public class FloatAnimation {
          return this.startValue;
       }
       if (easing != null) {
-         Object result = easing.apply(progress);
-         if (result instanceof Float fraction && Float.isFinite(fraction)) {
+         float fraction;
+         if (easing instanceof Curve curve) {
+            fraction = curve.sample(progress);
+         } else {
+            Object result = easing.apply(progress);
+            fraction = result instanceof Float number ? number : Float.NaN;
+         }
+         if (Float.isFinite(fraction)) {
             float eased = (float)this.interpolate(fraction);
             if (Float.isFinite(eased)) {
                this.lastEasing = easing;

@@ -59,7 +59,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    private static final Color BAR_SURFACE = new Color(24, 24, 27, 245);
    private final dev.schizo.client.utils.FloatAnimation searchFocus = new dev.schizo.client.utils.FloatAnimation();
    private final ClickGuiSearchText.WindowCache searchWindowCache = new ClickGuiSearchText.WindowCache();
-   private static final java.util.function.Function<Float, Float> BAR_EASING = t -> t * t * (3 - 2 * t);
+   private static final dev.schizo.client.utils.FloatAnimation.Curve BAR_EASING = t -> t * t * (3 - 2 * t);
 
    private ClickGuiSearchText.Window searchWindow(String query, int caret, float width, FontRenderer font) {
       Object identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;

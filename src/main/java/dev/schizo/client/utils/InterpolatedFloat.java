@@ -24,7 +24,7 @@ public class InterpolatedFloat {
    protected Supplier speedSupplier;
    private FloatAnimation timedAnimation;
    private long baseDurationMillis;
-   private static final java.util.function.Function<Float, Float> EASE_OUT = p -> {
+   private static final FloatAnimation.Curve EASE_OUT = p -> {
       float inverse = 1.0F - p;
       return 1.0F - inverse * inverse * inverse;
    };
