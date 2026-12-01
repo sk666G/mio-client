@@ -56,8 +56,8 @@ import org.lwjgl.glfw.GLFW;
 
 public final class UIModule extends Module {
    public static UIModule INSTANCE;
-   static final Color MIO_TEXT = new Color(159, 0, 0, 255);
-   static final Color MIO_ENABLED_TEXT = new Color(126, 0, 0, 255);
+   static final Color MIO_TEXT = new Color(230, 230, 230, 255);
+   static final Color MIO_ENABLED_TEXT = new Color(192, 132, 252, 255);
    private final AtomicBoolean panelResetPending = new AtomicBoolean(false);
    private final Setting<Boolean> resetSetting;
    public final Setting<StyleChoice> styleSetting;
@@ -232,7 +232,7 @@ public final class UIModule extends Module {
       try {
          var steps = new ArrayList<PaletteTransaction.Step>(10);
          this.appendPaletteSteps(steps, palette);
-         if (this.paletteSetting.getValue() == PaletteChoice.MIO) {
+         if ((this.paletteSetting.getValue() == PaletteChoice.MIO || this.paletteSetting.getValue() == PaletteChoice.SCHIZO)) {
             steps.add(colorStep(this.textColorSetting, MIO_TEXT));
             steps.add(colorStep(this.enabledColorSetting, MIO_ENABLED_TEXT));
          }
@@ -395,17 +395,17 @@ public final class UIModule extends Module {
       colorsOption.markVisibilityDependency();
       this.colorsSetting = this.add(colorsOption);
       Predicate<Object> colorVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.colorSetting = this.add(new ColorSetting("Color", new Color(138, 0, 0, 130), colorVisibility));
+      this.colorSetting = this.add(new ColorSetting("Color", new Color(168, 85, 247, 255), colorVisibility));
       Predicate<Object> backgroundVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.backgroundSetting = this.add(new ColorSetting("Background", new Color(12, 12, 12, 180), backgroundVisibility));
+      this.backgroundSetting = this.add(new ColorSetting("Background", new Color(0, 0, 0, 235), backgroundVisibility));
       Predicate<Object> buttonVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.buttonSetting = this.add(new ColorSetting("Button", new Color(255, 0, 0, 255), buttonVisibility));
+      this.buttonSetting = this.add(new ColorSetting("Button", new Color(12, 12, 12, 255), buttonVisibility));
       Predicate<Object> enabledVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.enabledSetting = this.add(new ColorSetting("Enabled", new Color(93, 0, 0, 90), enabledVisibility));
+      this.enabledSetting = this.add(new ColorSetting("Enabled", new Color(24, 24, 24, 245), enabledVisibility));
       Predicate<Object> tintVisibility = ignored -> this.colorsSetting.isExpanded();
       this.tintSetting = this.add(new ColorSetting("Tint", new Color(0, 0, 0, 122), tintVisibility));
       Predicate<Object> gradientColorVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.gradientColorSetting = this.add(new ColorSetting("Gradient", new Color(128, 0, 0, 87), gradientColorVisibility));
+      this.gradientColorSetting = this.add(new ColorSetting("Gradient", new Color(0, 0, 0, 87), gradientColorVisibility));
 
       this.paletteSetting.setChangeCallback(this::applySelectedPalette);
       Runnable customPaletteCallback = this::markPaletteCustom;
@@ -518,20 +518,20 @@ public final class UIModule extends Module {
 
    public enum PaletteChoice implements NamedEntry {
       MIO("Mio", new UiPalette(
-         new Color(138, 0, 0, 130),
-         new Color(12, 12, 12, 180),
-         new Color(255, 0, 0, 255),
-         new Color(93, 0, 0, 90),
+         new Color(168, 85, 247, 255),
+         new Color(0, 0, 0, 235),
+         new Color(12, 12, 12, 255),
+         new Color(24, 24, 24, 245),
          new Color(0, 0, 0, 122),
-         new Color(128, 0, 0, 87)
+         new Color(0, 0, 0, 87)
       )),
       SCHIZO("Schizo", new UiPalette(
-         new Color(255, 0, 0, 255),
-         new Color(18, 18, 20, 240),
-         new Color(29, 29, 32, 235),
-         new Color(175, 0, 0, 150),
-         new Color(8, 8, 10, 125),
-         new Color(130, 0, 0, 24)
+         new Color(147, 51, 234, 255),
+         new Color(0, 0, 0, 250),
+         new Color(15, 15, 15, 235),
+         new Color(28, 28, 28, 245),
+         new Color(0, 0, 0, 125),
+         new Color(0, 0, 0, 24)
       )),
       MIDNIGHT("Midnight", new UiPalette(
          new Color(93, 168, 255, 220),

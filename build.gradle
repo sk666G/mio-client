@@ -144,7 +144,7 @@ def generateEmblemIcon = tasks.register('generateEmblemIcon') {
             for (int y = 0; y < height; y++) {
                 for (int x = 0; x < width; x++) {
                     if ((mask[y * width.intdiv(8) + x.intdiv(8)] & (128 >>> (x % 8))) != 0) {
-                        image.setRGB(left + x, top + y, 0xFFFF0000 as int)
+                        image.setRGB(left + x, top + y, 0xFFA855F7 as int)
                     }
                 }
             }

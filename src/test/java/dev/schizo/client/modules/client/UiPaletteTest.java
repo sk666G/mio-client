@@ -30,23 +30,23 @@ class UiPaletteTest {
    }
 
    @Test
-   void schizoPaletteUsesPureRedAndCharcoal() {
+   void schizoPaletteUsesBlackAndViolet() {
       UiPalette palette = UIModule.PaletteChoice.SCHIZO.getPalette();
 
-      assertEquals(new Color(255, 0, 0, 255), palette.accent());
-      assertEquals(new Color(18, 18, 20, 240), palette.background());
-      assertEquals(new Color(29, 29, 32, 235), palette.button());
+      assertEquals(new Color(147, 51, 234, 255), palette.accent());
+      assertEquals(new Color(0, 0, 0, 250), palette.background());
+      assertEquals(new Color(15, 15, 15, 235), palette.button());
    }
    @Test
-   void mioPalettePreservesAllEightSuppliedRgbaValues() {
+   void mioPaletteUsesBlackSurfacesAndReadableVioletAccents() {
       UiPalette palette = UIModule.PaletteChoice.MIO.getPalette();
-      assertEquals(new Color(138, 0, 0, 130), palette.accent());
-      assertEquals(new Color(12, 12, 12, 180), palette.background());
-      assertEquals(new Color(255, 0, 0, 255), palette.button());
-      assertEquals(new Color(93, 0, 0, 90), palette.enabled());
+      assertEquals(new Color(168, 85, 247, 255), palette.accent());
+      assertEquals(new Color(0, 0, 0, 235), palette.background());
+      assertEquals(new Color(12, 12, 12, 255), palette.button());
+      assertEquals(new Color(24, 24, 24, 245), palette.enabled());
       assertEquals(new Color(0, 0, 0, 122), palette.tint());
-      assertEquals(new Color(128, 0, 0, 87), palette.gradient());
-      assertEquals(new Color(159, 0, 0, 255), UIModule.MIO_TEXT);
-      assertEquals(new Color(126, 0, 0, 255), UIModule.MIO_ENABLED_TEXT);
+      assertEquals(new Color(0, 0, 0, 87), palette.gradient());
+      assertEquals(new Color(230, 230, 230, 255), UIModule.MIO_TEXT);
+      assertEquals(new Color(192, 132, 252, 255), UIModule.MIO_ENABLED_TEXT);
    }
 }
