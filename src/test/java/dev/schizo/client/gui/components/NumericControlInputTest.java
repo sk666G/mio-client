@@ -112,6 +112,19 @@ class NumericControlInputTest {
       assertTrue(Double.isNaN(NumericControlInput.slider(0,0,20,1,1,false)));
    }
 
+   @Test void floatEditorAcceptsDisplayedBoundsAtStoragePrecision() {
+      assertEquals((double)0.1F, NumericControlInput.parseForStorage("0.1", 0.1F, 0.7F, 0.3F), 0D);
+      assertEquals((double)0.7F, NumericControlInput.parseForStorage("0.7", 0.1F, 0.7F, 0.3F), 0D);
+      assertEquals((double)0.35F, NumericControlInput.parseForStorage("0.35", 0.1F, 0.7F, 0.3F), 0D);
+      assertNull(NumericControlInput.parseForStorage("0.09", 0.1F, 0.7F, 0.3F));
+      assertNull(NumericControlInput.parseForStorage("0.71", 0.1F, 0.7F, 0.3F));
+      assertNull(NumericControlInput.parseForStorage("1e40", 0F, Float.MAX_VALUE, 1F));
+      assertNull(NumericControlInput.parseForStorage("NaN", 0F, 1F, 0.5F));
+      assertNull(NumericControlInput.parseForStorage(null, 0F, 1F, 0.5F));
+      assertNull(NumericControlInput.parseForStorage("1.5", 0, 10, 2));
+      assertEquals(0.7D, NumericControlInput.parseForStorage("0.7", 0.1D, 0.7D, 0.3D), 0D);
+   }
+
    @Test void sliderPressAndReleaseClampToTrackEndpoints() {
       assertEquals(0.0, NumericControlInput.slider(6, 6, 88, 0, 10, false));
       assertEquals(5.0, NumericControlInput.slider(50, 6, 88, 0, 10, false));

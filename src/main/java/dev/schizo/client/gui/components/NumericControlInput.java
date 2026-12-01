@@ -30,12 +30,25 @@ final class NumericControlInput {
    }
 
    static Double parse(String input,double min,double max,boolean whole) {
-      if(!validRange(min,max)) return null;
+      if(input == null || !validRange(min,max)) return null;
       try {
          double value=Double.parseDouble(input.strip());
          if(!Double.isFinite(value)||value<min||value>max||whole&&value!=Math.rint(value)) return null;
          return value;
       } catch(NumberFormatException invalid) {return null;}
+   }
+
+   /** Validate float input after conversion to its actual storage precision. */
+   static Double parseForStorage(String input, Number min, Number max, Number current) {
+      if (!(current instanceof Float)) return parse(input, min.doubleValue(), max.doubleValue(), current instanceof Integer);
+      if (input == null || !validRange(min.doubleValue(), max.doubleValue())) return null;
+      try {
+         float value = Float.parseFloat(input.strip());
+         if (!Float.isFinite(value) || value < min.doubleValue() || value > max.doubleValue()) return null;
+         return (double)value;
+      } catch (NumberFormatException invalid) {
+         return null;
+      }
    }
 
    static double slider(double pointer,double left,double width,double min,double max,boolean whole) {

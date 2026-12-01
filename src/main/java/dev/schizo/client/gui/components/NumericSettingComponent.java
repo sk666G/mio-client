@@ -181,8 +181,8 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          this.cancelInput();
          return;
       }
-      Double value = NumericControlInput.parse(this.draft.text(), setting.getMinimumValue().doubleValue(),
-         setting.getMaximumValue().doubleValue(), setting.getValue() instanceof Integer);
+      Double value = NumericControlInput.parseForStorage(this.draft.text(), setting.getMinimumValue(),
+         setting.getMaximumValue(), setting.getValue());
       if (value == null) {
          this.inputError = setting.getValue() instanceof Integer ? "Enter a whole number inside the allowed range." : "Enter a finite number inside the allowed range.";
          return;
