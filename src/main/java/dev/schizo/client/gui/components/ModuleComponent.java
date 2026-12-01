@@ -56,9 +56,8 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
    private final FloatAnimation enabledAnimation = new FloatAnimation();
    private boolean enabledAnimationInitialized;
    private final KeybindLabelCache keybindStatus = new KeybindLabelCache();
-   private final FloatAnimation searchHighlightAnimation = new FloatAnimation();
+   private final SearchHighlight searchHighlight = new SearchHighlight();
    protected final Module module;
-   private int searchHighlightCycle = 0;
    private boolean copyShortcutHovered;
    private boolean requestedOpen;
    public float animatedHeight;
@@ -122,16 +121,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
    }
 
    public void startSearchHighlight() {
-      this.searchHighlightAnimation
-         .setValue(
-            0.0F
-         );
-      this.searchHighlightAnimation
-         .setTarget(
-            1.0F,
-            150L
-         );
-      this.searchHighlightCycle = 1;
+      this.searchHighlight.start();
    }
 
    public boolean canFocusSetting(GuiElement child) {
@@ -440,9 +430,8 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
 
       }
 
-      if (this.searchHighlightCycle > 0) {
-         float highlightProgress = this.searchHighlightAnimation
-            .getValue();
+      float highlightProgress = this.searchHighlight.sample(dev.schizo.client.gui.UiMotionPolicy.isReducedMotion());
+      if (highlightProgress > 0F) {
          GuiDrawUtils.fillRect(
             poseStack,
             this.panel
@@ -465,26 +454,6 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
             ColorUtils.withAlphaArgb(this.getUiModule().colorSetting.getValue(),
                Math.round(90.0F * Math.max(0.0F, Math.min(1.0F, highlightProgress))))
          );
-         if (highlightProgress
-               == 1.0F
-            || highlightProgress == 0.0F) {
-            this.searchHighlightAnimation
-               .setTarget(
-                  (
-                        highlightProgress
-                           + 1.0F
-                     )
-                     % 2.0F,
-                  150L
-               );
-         }
-
-         if (highlightProgress == 0.0F) {
-            this.searchHighlightCycle = (
-                  this.searchHighlightCycle + 1
-               )
-               % 4;
-         }
       }
 
       if (ClientContext.getClickGui().isKeyboardFocused(this)) {
