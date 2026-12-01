@@ -77,6 +77,21 @@ class PanelBoundsTest {
       }
    }
 
+   @Test void headerAlphaPreservesEveryConfiguredAlphaAtRestAndDuringAnimation() {
+      for (int alpha = 0; alpha <= 255; alpha++) {
+         assertEquals(alpha, PanelBounds.headerAlpha(alpha, PanelBounds.headerAlphaFactor(1F)));
+         for (int sample = 0; sample <= 100; sample++) {
+            float progress = sample / 100F;
+            float oldFactor = progress * 0.5F + 0.5F;
+            assertEquals(Math.round(alpha / 255F * oldFactor * 255F),
+               PanelBounds.headerAlpha(alpha, PanelBounds.headerAlphaFactor(progress)));
+         }
+      }
+      assertEquals(0.5F, PanelBounds.headerAlphaFactor(Float.NaN));
+      assertEquals(0.5F, PanelBounds.headerAlphaFactor(-1F));
+      assertEquals(1F, PanelBounds.headerAlphaFactor(2F));
+   }
+
    @Test void scrollFadeSkipsTransparentAndCollapsedGeometry() {
       assertEquals(0, PanelBounds.scrollFadeAlpha(0F, 1F, 100));
       assertEquals(0, PanelBounds.scrollFadeAlpha(0.001F, 1F, 100));

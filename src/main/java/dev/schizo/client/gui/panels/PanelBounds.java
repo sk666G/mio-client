@@ -21,6 +21,16 @@ final class PanelBounds {
       return headerHeight + (int)(body * progress);
    }
 
+   /** Sample once per header so its surface, accents and text share one animation phase. */
+   static float headerAlphaFactor(float progress) {
+      return (Float.isFinite(progress) ? Math.clamp(progress, 0F, 1F) : 0F) * 0.5F + 0.5F;
+   }
+
+   /** Preserve the original float arithmetic and 8-bit rounding. */
+   static int headerAlpha(int sourceAlpha, float factor) {
+      return Math.round(sourceAlpha / 255.0F * factor * 255.0F);
+   }
+
    /** Match the existing 8-bit alpha truncation and skip entirely transparent fades. */
    static int scrollFadeAlpha(float amount, float expansion, int visibleContent) {
       if (visibleContent <= 0 || !Float.isFinite(amount) || !Float.isFinite(expansion)) return 0;

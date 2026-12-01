@@ -424,6 +424,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
                || headerHovered,
             dev.schizo.client.gui.UiMotionPolicy.durationMillis(200L, ui.getAnimationSpeed())
          );
+      float headerAlpha = PanelBounds.headerAlphaFactor(this.headerAlphaAnimation.getValue());
       UIModule.StyleChoice style = ui.styleSetting.getValue();
       boolean schizoStyle = docked || style == UIModule.StyleChoice.SCHIZO;
       boolean refined = !docked && this instanceof ModuleCategoryPanel;
@@ -438,25 +439,25 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          this.y,
          this.x + panelWidth,
          this.y + headerHeight + headerVerticalOffset,
-         this.applyHeaderAlpha(headerSurface)
+         applyHeaderAlpha(headerSurface, headerAlpha)
       );
       if (refined) {
          this.headerHoverAnimation.setTarget(headerHovered || this.dragging,
             dev.schizo.client.gui.UiMotionPolicy.durationMillis(120L, ui.getAnimationSpeed()));
-         float hover = this.headerHoverAnimation.getValue();
-         if (hover > 0) GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + panelWidth,
-            this.y + headerHeight, ColorUtils.withAlpha(uiColor, Math.round(24 * hover)));
+         int hoverAlpha = Math.round(24 * this.headerHoverAnimation.getValue());
+         if (hoverAlpha > 0) GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + panelWidth,
+            this.y + headerHeight, ColorUtils.withAlpha(uiColor, hoverAlpha));
          if (!outline) {
             GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + panelWidth, this.y + 1,
-               this.applyHeaderAlpha(uiColor));
+               applyHeaderAlpha(uiColor, headerAlpha));
          }
          float cx = this.x + panelWidth - 9, cy = this.y + headerHeight / 2.0F;
-         GuiDrawUtils.fillRect(poseStack, cx - 3, cy - 0.5F, cx + 3, cy + 0.5F, this.applyHeaderAlpha(Color.WHITE));
+         GuiDrawUtils.fillRect(poseStack, cx - 3, cy - 0.5F, cx + 3, cy + 0.5F, applyHeaderAlpha(Color.WHITE, headerAlpha));
          float vertical = 3.0F * (1.0F - expansionValue);
          if (vertical > 0.01F) GuiDrawUtils.fillRect(poseStack, cx - 0.5F, cy - vertical,
-            cx + 0.5F, cy + vertical, this.applyHeaderAlpha(Color.WHITE));
+            cx + 0.5F, cy + vertical, applyHeaderAlpha(Color.WHITE, headerAlpha));
       } else if (schizoStyle) {
-         Color railColor = this.applyHeaderAlpha(uiColor);
+         Color railColor = applyHeaderAlpha(uiColor, headerAlpha);
          GuiDrawUtils.fillRect(
             poseStack,
             this.x,
@@ -487,7 +488,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
             + headerHeight / 2.0F
             - FontRenderer.INSTANCE.getHeight() / 2.0F
             + headerVerticalOffset,
-         this.applyHeaderAlpha(docked || refined ? Color.WHITE : schizoStyle ? uiColor : Color.white)
+         applyHeaderAlpha(docked || refined ? Color.WHITE : schizoStyle ? uiColor : Color.white, headerAlpha)
       );
       int visibleContent = Math.max(0, PanelBounds.visibleHeight(headerHeight, this.height, expansionValue) - headerHeight);
       int clipBottom = headerHeight + visibleContent;
@@ -694,16 +695,12 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    }
 
    protected Color applyHeaderAlpha(Color color) {
-      float alphaFactor = this.headerAlphaAnimation
-               .getValue()
-            * 0.5F
-         + 0.5F;
-      return ColorUtils.withAlpha(
-         color,
-         color.getAlpha()
-            / 255.0F
-            * alphaFactor
-      );
+      return applyHeaderAlpha(color, PanelBounds.headerAlphaFactor(this.headerAlphaAnimation.getValue()));
+   }
+
+   private static Color applyHeaderAlpha(Color color, float alphaFactor) {
+      int alpha = PanelBounds.headerAlpha(color.getAlpha(), alphaFactor);
+      return alpha == color.getAlpha() ? color : ColorUtils.withAlpha(color, alpha);
    }
 
    public boolean isMouseOverHeader(double mouseX, double mouseY) {
