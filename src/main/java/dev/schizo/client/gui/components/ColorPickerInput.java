@@ -1,11 +1,12 @@
 package dev.schizo.client.gui.components;
 
 import java.awt.Color;
-import java.util.Locale;
+import java.util.HexFormat;
 
 /** Exact stored-color editing; eight-digit strings use the existing ARGB convention. */
 final class ColorPickerInput {
    private ColorPickerInput() {}
+   private static final HexFormat HEX = HexFormat.of().withUpperCase();
 
    static float fraction(double pointer, int start, int size) {
       if (!Double.isFinite(pointer) || size <= 0) return Float.NaN;
@@ -81,7 +82,6 @@ final class ColorPickerInput {
    }
 
    static String format(Color color, boolean opaque) {
-      return String.format(Locale.ROOT, opaque ? "#%06X" : "#%08X",
-         opaque ? color.getRGB() & 0xFFFFFF : color.getRGB());
+      return "#" + HEX.toHexDigits(Integer.toUnsignedLong(color.getRGB()), opaque ? 6 : 8);
    }
 }

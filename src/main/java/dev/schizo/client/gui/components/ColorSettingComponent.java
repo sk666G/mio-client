@@ -54,6 +54,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    private static final Color HEX_SURFACE = new Color(32, 32, 35, 245);
    private Color hexOriginal;
    private LegacyTextDraft hexDraft;
+   private TextEditorGeometry.PrefixWidths hexWidths;
    private float hexScroll;
    private String hexError = "";
    private static final int[] HUE_COLORS = {
@@ -82,6 +83,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       this.hexOriginal = this.storedColor();
       this.hexDraft = new LegacyTextDraft(ColorPickerInput.format(this.hexOriginal, this.setting.opaqueColor));
       this.hexDraft.selectAll();
+      this.hexWidths = new TextEditorGeometry.PrefixWidths();
       this.hexScroll = 0;
       this.hexError = "";
       this.editing = true;
@@ -92,12 +94,19 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       return GLFW.glfwGetKey(window, left) == GLFW.GLFW_PRESS || GLFW.glfwGetKey(window, right) == GLFW.GLFW_PRESS;
    }
 
+   private void prepareHexWidths(FontRenderer font) {
+      this.hexWidths.begin(this.hexDraft.text(),
+         font.isCustomRendererAvailable() ? font.measurementIdentity() : null);
+   }
+
    private void moveHexCaret(double mouseX, boolean extend) {
       if (this.hexDraft == null || !Double.isFinite(mouseX)) return;
       float left = this.panel.getX() + 8;
       float width = Math.max(0, this.panel.getWidth() - 16);
-      float caret = TextEditorGeometry.width(this.hexDraft.text(), this.hexDraft.caret(), FontRenderer.INSTANCE::getWidth);
-      float total = TextEditorGeometry.width(this.hexDraft.text(), this.hexDraft.text().length(), FontRenderer.INSTANCE::getWidth);
+      FontRenderer font = FontRenderer.INSTANCE;
+      this.prepareHexWidths(font);
+      float caret = this.hexWidths.width(this.hexDraft.caret(), font::getWidth);
+      float total = this.hexWidths.width(this.hexDraft.text().length(), font::getWidth);
       this.hexScroll = TextEditorGeometry.scroll(this.hexScroll, caret, total, Math.max(0, width - 1));
       int offset = TextEditorGeometry.caretAt(this.hexDraft.text(), mouseX - left + this.hexScroll,
          FontRenderer.INSTANCE::getWidth, -1);
@@ -401,16 +410,18 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       if (this.editing && this.hexDraft != null) {
          float textLeft = hexLeft + 3, available = Math.max(0, hexWidth - 6);
          String draftText = this.hexDraft.text();
-         float caret = TextEditorGeometry.width(draftText, this.hexDraft.caret(), FontRenderer.INSTANCE::getWidth);
-         float total = TextEditorGeometry.width(draftText, draftText.length(), FontRenderer.INSTANCE::getWidth);
+         FontRenderer font = FontRenderer.INSTANCE;
+         this.prepareHexWidths(font);
+         float caret = this.hexWidths.width(this.hexDraft.caret(), font::getWidth);
+         float total = this.hexWidths.width(draftText.length(), font::getWidth);
          this.hexScroll = TextEditorGeometry.scroll(this.hexScroll, caret, total, Math.max(0, available - 1));
          GuiDrawUtils.flush();
          ScissorStack.pushIntersection((int)textLeft, hexY, (int)available, this.getBaseHeight());
          try {
             float drawX = textLeft - this.hexScroll;
             if (this.hexDraft.hasSelection()) {
-               float start = TextEditorGeometry.width(draftText, this.hexDraft.selectionStart(), FontRenderer.INSTANCE::getWidth);
-               float end = TextEditorGeometry.width(draftText, this.hexDraft.selectionEnd(), FontRenderer.INSTANCE::getWidth);
+               float start = this.hexWidths.width(this.hexDraft.selectionStart(), font::getWidth);
+               float end = this.hexWidths.width(this.hexDraft.selectionEnd(), font::getWidth);
                GuiDrawUtils.fillRect(poses, drawX + start, hexY + 2, drawX + end, hexY + this.getBaseHeight() - 2,
                   ColorUtils.withAlpha(this.getAccentColor(), 115));
                GuiDrawUtils.flush();
@@ -563,6 +574,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       this.markersInitialized = false;
       this.hexOriginal = null;
       this.hexDraft = null;
+      this.hexWidths = null;
       this.hexScroll = 0;
       this.hexError = "";
       this.controls.forEach(GuiElement::cancelInput);

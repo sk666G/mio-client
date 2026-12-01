@@ -21,6 +21,17 @@ class ColorPickerInputTest {
       assertEquals(Color.RED, restored.getStoredColor());
    }
 
+   @Test void hexFormattingPreservesLeadingZerosAndUnsignedAlpha() {
+      for (int alpha : new int[]{0, 1, 127, 128, 254, 255}) {
+         for (int rgb : new int[]{0, 1, 0x0012AB, 0xFF0000, 0xFFFFFF}) {
+            Color value = new Color((alpha << 24) | rgb, true);
+            assertEquals(String.format(java.util.Locale.ROOT, "#%08X", value.getRGB()), ColorPickerInput.format(value, false));
+            assertEquals(String.format(java.util.Locale.ROOT, "#%06X", rgb), ColorPickerInput.format(value, true));
+            assertEquals(value, ColorPickerInput.parse(ColorPickerInput.format(value, false), 0, false));
+         }
+      }
+   }
+
    @Test void hexRoundTripsExactlyUsingArgbConvention() {
       Color value = new Color(0x12, 0x34, 0x56, 0x78);
       assertEquals("#78123456", ColorPickerInput.format(value, false));
