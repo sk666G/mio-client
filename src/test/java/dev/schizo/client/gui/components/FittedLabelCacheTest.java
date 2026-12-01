@@ -41,6 +41,10 @@ class FittedLabelCacheTest {
       int before = calls.get();
       cache.fit("a", 5, font, measure);
       assertEquals(before, calls.get());
+      // Evict the independently bounded raw widths before checking a fitting miss.
+      cache.width("d", font, measure);
+      cache.width("e", font, measure);
+      before = calls.get();
       cache.fit("b", 5, font, measure);
       assertTrue(calls.get() > before);
       String large = "x".repeat(257);
@@ -88,6 +92,36 @@ class FittedLabelCacheTest {
       cache.width("a", null, measure);
       cache.width("a", null, measure);
       assertEquals(9, calls.get());
+   }
+
+   @Test void fittingAndAlignmentShareStableMeasurementsInBothDirections() {
+      var cache = new FittedLabelCache(16);
+      Object font = new Object();
+      var calls = new AtomicInteger();
+      ToDoubleFunction<String> measure = s -> { calls.incrementAndGet(); return s.length(); };
+      assertEquals("abc", cache.fit("abc", 5, font, measure));
+      assertEquals(3F, cache.width("abc", font, measure));
+      assertEquals(1, calls.get());
+      assertEquals(3F, cache.width("def", font, measure));
+      assertEquals("def", cache.fit("def", 5, font, measure));
+      assertEquals("def", cache.fit("def", 4, font, measure));
+      assertEquals(2, calls.get());
+      String fitted = cache.fit("abcdefgh", 6, font, measure);
+      assertEquals("abc...", fitted);
+      int before = calls.get();
+      assertEquals(6F, cache.width(fitted, font, measure));
+      assertEquals(before, calls.get());
+   }
+
+   @Test void sharedMeasurementsPreserveDoublePrecisionAndRejectInvalidWidths() {
+      var cache = new FittedLabelCache(16);
+      Object font = new Object();
+      ToDoubleFunction<String> precise = s -> s.equals("abc") ? 3.00000001D : s.length();
+      assertEquals(3F, cache.width("abc", font, precise));
+      assertEquals("...", cache.fit("abc", 3F, font, precise));
+      assertEquals(0F, cache.width("invalid", font, s -> Double.NaN));
+      assertEquals("...", cache.fit("invalid", 3F, font,
+         s -> s.equals("invalid") ? Double.NaN : s.length()));
    }
 
    @Test void invalidWidthsDoNotMeasure() {
