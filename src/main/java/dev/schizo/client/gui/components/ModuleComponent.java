@@ -66,9 +66,9 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
    @Override
    public void setYOffset(int yOffset) {
       this.yOffset = yOffset;
-      int childY = this.yOffset
-         + this.getBaseHeight();
-      if (this.requestedOpen || this.animatedHeight > this.getBaseHeight()) {
+      int baseHeight = this.getBaseHeight();
+      int childY = this.yOffset + baseHeight;
+      if (this.requestedOpen || this.animatedHeight > baseHeight) {
          for (GuiElement child : this.children) {
             child.setYOffset(childY);
             childY += child.getHeight();
@@ -674,17 +674,11 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
 
    /** Sample height before the category assigns row positions. */
    public void prepareFrameHeight() {
-      if (FontRenderer.INSTANCE
-         .isFontLoading()) {
-         this.heightAnimation
-            .setValue(
-               this.calculateTargetHeight()
-            );
+      int targetHeight = this.calculateTargetHeight();
+      if (FontRenderer.INSTANCE.isFontLoading()) {
+         this.heightAnimation.setValue(targetHeight);
       } else {
-         this.heightAnimation
-            .setTarget(
-               this.calculateTargetHeight()
-            );
+         this.heightAnimation.setTarget(targetHeight);
       }
 
       this.animatedHeight = this.heightAnimation.updateAndGet();

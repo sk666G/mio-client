@@ -30,6 +30,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    public final ArrayList<GuiElement> children = new ArrayList<>();
@@ -114,8 +115,9 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          + 1
          + animatedScrollOffset;
 
+      Predicate<GuiElement> visible = this.sampleChildVisibility();
       for (GuiElement child : this.children) {
-         if (!this.isChildVisible(child)) {
+         if (!visible.test(child)) {
             child.setYOffset(0);
          } else {
             child.setYOffset(nextYOffset);
@@ -137,15 +139,15 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       if (bounded != this.displayedScrollOffset) {
          this.displayedScrollOffset = bounded;
          this.scrollAnimation.setValue(bounded);
-         this.shiftVisibleRows((int)bounded - animatedScrollOffset);
+         this.shiftVisibleRows((int)bounded - animatedScrollOffset, visible);
       }
    }
 
    /** Translate the freshly laid-out rows without measuring panel content a second time. */
-   private void shiftVisibleRows(int shift) {
+   private void shiftVisibleRows(int shift, Predicate<GuiElement> visible) {
       if (shift == 0) return;
       for (GuiElement child : this.children) {
-         if (this.isChildVisible(child)) child.setYOffset(child.getYOffset() + shift);
+         if (visible.test(child)) child.setYOffset(child.getYOffset() + shift);
       }
    }
 
@@ -377,8 +379,9 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       boolean coherentCategory = this instanceof ModuleCategoryPanel;
       if (coherentCategory) {
          if (this.expanded || expansionValue > 0) {
+            Predicate<GuiElement> visible = this.sampleChildVisibility();
             for (GuiElement child : this.children) {
-               if (child instanceof ModuleComponent module && this.isChildVisible(child)) {
+               if (child instanceof ModuleComponent module && visible.test(child)) {
                   module.prepareFrameHeight();
                }
             }
@@ -399,7 +402,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          if (bounded != sampled) this.scrollAnimation.setValue(bounded);
          int shift = PanelBounds.scrollPixelDelta(previous, bounded);
          if (shift != 0) {
-            if (coherentCategory) this.shiftVisibleRows(shift);
+            if (coherentCategory) this.shiftVisibleRows(shift, this.sampleChildVisibility());
             else this.updateLayout();
          }
       }
@@ -518,8 +521,9 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
                   + 0.5F,
                backgroundColor
             );
+            Predicate<GuiElement> childVisible = this.sampleChildVisibility();
             for (GuiElement child : this.children) {
-               if (!this.isChildVisible(child)) {
+               if (!childVisible.test(child)) {
                   if (coherentCategory && child instanceof ModuleComponent module) module.clearFramePointer();
                   continue;
                }
@@ -617,6 +621,11 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       }
       GuiElement owner = setting.getParentCloseState() instanceof ModuleComponent module ? module : setting;
       return this.children.contains(owner) && this.isChildVisible(owner);
+   }
+
+   /** Sample per traversal, never retain a filter across input events or frames. */
+   protected Predicate<GuiElement> sampleChildVisibility() {
+      return this::isChildVisible;
    }
 
    protected boolean isChildVisible(GuiElement child) {
