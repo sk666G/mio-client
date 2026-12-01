@@ -262,6 +262,11 @@ public class FontsModule extends Module {
       @Override
       public void render(PoseStack poseStack) {
          float chatScale = ((Double)ClientAccess.schizoMinecraft.options.chatScale().get()).floatValue();
+         if (!Float.isFinite(chatScale) || chatScale <= 0F) return;
+         if (chatScale == 1F) {
+            FontRenderer.INSTANCE.drawQueuedChat(poseStack, this.text, this.x, this.y, this.color, this.shadow);
+            return;
+         }
          poseStack.pushPose();
 
          try {

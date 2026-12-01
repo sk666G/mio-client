@@ -53,6 +53,17 @@ class FontFormattingColorTest {
    }
 
    @Test
+   void transparentOrMissingQueuedChatNeverTouchesRenderingBackend() {
+      net.minecraft.util.FormattedCharSequence unexpected = sink -> {
+         throw new AssertionError("Invisible chat was traversed");
+      };
+      for (boolean shadow : new boolean[]{false, true}) {
+         FontRenderer.INSTANCE.drawQueuedChat(null, unexpected, 0F, 0F, 0x00112233, shadow);
+         FontRenderer.INSTANCE.drawQueuedChat(null, null, 0F, 0F, 0xFFFFFFFF, shadow);
+      }
+   }
+
+   @Test
    void formattingCannotOverrideAlphaEvenWithAnArgbInput() {
       assertEquals(0x80445566, ColorUtils.fontFormattingColor(0x80112233, 0xFF445566, false));
       assertEquals(0x80000000, ColorUtils.fontFormattingColor(0x80112233, 0, true));
