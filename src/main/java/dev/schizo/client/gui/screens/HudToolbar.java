@@ -60,16 +60,22 @@ final class HudToolbar {
 
    record Layout(boolean visible, int x, int y, int width, int height, int columns, int cellWidth) {
       boolean contains(double px, double py) {
-         return visible && new Cell(x, y, width, height).contains(px, py);
+         return visible && px >= x && py >= y && px < (double)x + width && py < (double)y + height;
       }
       Cell cell(Action action) {
          int i = action.ordinal();
          return new Cell(x + PAD + i % columns * (cellWidth + GAP), y + HEADER + i / columns * (BUTTON_HEIGHT + GAP), cellWidth, BUTTON_HEIGHT);
       }
       Action hit(double px, double py) {
-         if (!contains(px, py)) return null;
-         for (Action action : ACTIONS) if (cell(action).contains(px, py)) return action;
-         return null;
+         if (!contains(px, py) || columns <= 0 || cellWidth <= 0) return null;
+         double localX = px - x - PAD, localY = py - y - HEADER;
+         if (localX < 0 || localY < 0) return null;
+         int strideX = cellWidth + GAP, strideY = BUTTON_HEIGHT + GAP;
+         int column = (int)(localX / strideX), row = (int)(localY / strideY);
+         if (column >= columns || localX - (double)column * strideX >= cellWidth
+            || localY - (double)row * strideY >= BUTTON_HEIGHT) return null;
+         long index = (long)row * columns + column;
+         return index < ACTIONS.length ? ACTIONS[(int)index] : null;
       }
    }
 

@@ -1555,17 +1555,23 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       for (HudToolbar.Action action : HudToolbar.ACTIONS) {
          HudToolbar.Cell cell = layout.cell(action);
          boolean enabled = this.toolbarEnabled(action);
-         boolean hovered = enabled && cell.contains(mouseX, mouseY);
+         boolean hovered = enabled && hoveredAction == action;
          boolean keyboardFocused = enabled && action==this.keyboardToolbarAction;
-         int surface = !enabled ? theme.panel() : hovered ? theme.hover() : theme.row();
-         if (enabled && this.pressedToolbarAction == action && hovered) surface = theme.selected();
-         graphics.fill(cell.x(), cell.y(), cell.x() + cell.width(), cell.y() + cell.height(), enabled && (hovered || keyboardFocused) ? theme.accent() : 0xff444651);
-         graphics.fill(cell.x() + 1, cell.y() + 1, cell.x() + cell.width() - 1, cell.y() + cell.height() - 1, surface);
+         boolean active = action == HudToolbar.Action.GRID && this.gridStep > 0;
+         boolean pressed = enabled && this.pressedToolbarAction == action && hovered;
+         int surface = !enabled ? theme.panel() : pressed || active ? theme.selected() : hovered ? theme.hover() : theme.row();
+         // Quiet inactive controls; reserve the accent stroke for actual focus.
+         if (enabled && (hovered || keyboardFocused)) {
+            graphics.fill(cell.x(), cell.y(), cell.x() + cell.width(), cell.y() + cell.height(), theme.accent());
+            graphics.fill(cell.x() + 1, cell.y() + 1, cell.x() + cell.width() - 1, cell.y() + cell.height() - 1, surface);
+         } else if (enabled) {
+            graphics.fill(cell.x(), cell.y(), cell.x() + cell.width(), cell.y() + cell.height(), surface);
+         }
          String label = action == HudToolbar.Action.GRID ? "Grid " + (this.gridStep == 0 ? "off" : this.gridStep) : action.label;
          label = font.plainSubstrByWidth(label, cell.width() - 6);
          graphics.drawString(font, label, cell.x() + (cell.width() - font.width(label)) / 2,
-            cell.y() + (cell.height() - font.lineHeight) / 2, enabled ? 0xffeeeeef : 0xff898a96, false);
-         if(keyboardFocused) graphics.fill(cell.x()+2,cell.y()+cell.height()-2,
+            cell.y() + (cell.height() - font.lineHeight) / 2, enabled ? active ? theme.accent() : 0xffeeeeef : 0xff898a96, false);
+         if(enabled && (keyboardFocused || active)) graphics.fill(cell.x()+2,cell.y()+cell.height()-2,
             cell.x()+cell.width()-2,cell.y()+cell.height()-1,theme.accent());
       }
       HudToolbar.Action helpAction=showHelp?hoveredAction:this.keyboardToolbarAction;

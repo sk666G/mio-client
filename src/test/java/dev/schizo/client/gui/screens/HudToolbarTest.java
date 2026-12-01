@@ -20,6 +20,25 @@ class HudToolbarTest {
       }
    }
 
+   @Test void directHitMatchesReferenceScanIncludingFractionalBoundaries() {
+      for (int width : new int[]{240,320,427,640,1920}) {
+         var layout = HudToolbar.layout(width,400,true);
+         for (double y = layout.y()-0.5; y <= layout.y()+layout.height()+0.5; y += 0.5) {
+            for (double x = layout.x()-0.5; x <= layout.x()+layout.width()+0.5; x += 0.5) {
+               HudToolbar.Action expected = null;
+               if (layout.contains(x,y)) {
+                  for (var action : HudToolbar.ACTIONS) {
+                     if (layout.cell(action).contains(x,y)) { expected = action; break; }
+                  }
+               }
+               assertEquals(expected, layout.hit(x,y));
+            }
+         }
+         assertNull(layout.hit(Double.NaN,layout.y()));
+         assertNull(layout.hit(layout.x(),Double.POSITIVE_INFINITY));
+      }
+   }
+
    @Test void reservesToolbarSpaceInPanelCoordinates() {
       for (int width : new int[]{180,240,320,427,640,1920}) {
          for (int height : new int[]{140,180,240,400,1080}) {
