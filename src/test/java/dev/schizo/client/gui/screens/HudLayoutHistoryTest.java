@@ -251,6 +251,36 @@ class HudLayoutHistoryTest {
    }
 
    @Test
+   void derivedGeometryDoesNotCreateHistoryOrConsumeRedo() {
+      record State(int anchor, int derivedX, int scale) {}
+      var history = new HudLayoutHistory<State>(10,
+         (a,b) -> a.anchor() == b.anchor() && a.scale() == b.scale());
+      var original = new State(1,20,100);
+      var resized = new State(1,30,125);
+      history.record(original);
+      assertEquals(original, history.undo(resized, ignored -> {}));
+      history.beginEdit(original);
+      history.finishEdit(new State(1,25,100));
+      assertFalse(history.hasPendingEdit());
+      assertFalse(history.canUndo());
+      assertTrue(history.canRedo());
+      assertEquals(resized, history.redo(new State(1,25,100), ignored -> {}));
+      history.beginEdit(resized);
+      history.finishEdit(new State(2,30,125));
+      assertEquals(resized, history.undo(new State(2,30,125), ignored -> {}));
+   }
+
+   @Test
+   void invalidComparisonDoesNotDiscardPendingEdit() {
+      var history = new HudLayoutHistory<String>(10, (a,b) -> { throw new IllegalStateException("comparison failed"); });
+      history.beginEdit("before");
+      assertThrows(IllegalStateException.class, () -> history.finishEdit("after"));
+      assertTrue(history.hasPendingEdit());
+      assertEquals("before", history.cancelEdit());
+      assertFalse(history.canUndo());
+   }
+
+   @Test
    void rejectsAnInvalidCapacity() {
       assertThrows(IllegalArgumentException.class, () -> new HudLayoutHistory<>(0));
    }

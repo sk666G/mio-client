@@ -101,7 +101,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    private float mouseY;
    private static final int LAYOUT_HISTORY_CAPACITY = 100;
    private final HudLayoutHistory<LayoutSnapshot> layoutHistory =
-      new HudLayoutHistory<>(LAYOUT_HISTORY_CAPACITY);
+      new HudLayoutHistory<>(LAYOUT_HISTORY_CAPACITY, HudEditorScreen::sameEditableLayout);
 
    private record WidgetLayoutState(
       HudWidgetRenderer widget,
@@ -1451,7 +1451,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       var window=ClientAccess.schizoMinecraft.getWindow();
       if(!this.layoutHistory.ownsDraft(draftToken) || !widget.isEnabled()
          || window.getGuiScaledWidth()!=viewportWidth || window.getGuiScaledHeight()!=viewportHeight
-         || !expected.equals(this.captureLayout())) return "Layout or viewport changed. Close and reopen Position.";
+         || !sameEditableLayout(expected, this.captureLayout())) return "Layout or viewport changed. Close and reopen Position.";
       var group=this.getAnchorGroup(widget.getAnchor());
       if(group==null || !group.getWidgets().contains(widget) || this.getAnchorGroup(HudAnchor.NONE)==null)
          return "Widget placement is unavailable.";
@@ -1493,7 +1493,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       var window=ClientAccess.schizoMinecraft.getWindow();
       if(!this.layoutHistory.ownsDraft(draftToken) || !widget.isEnabled() || !widget.supportsResizing()
          || window.getGuiScaledWidth()!=viewportWidth || window.getGuiScaledHeight()!=viewportHeight
-         || !expected.equals(this.captureLayout())) return "Layout or viewport changed. Close and reopen Properties.";
+         || !sameEditableLayout(expected, this.captureLayout())) return "Layout or viewport changed. Close and reopen Properties.";
       float current=widget.getSizeScale();
       if(Float.compare(current,proposed)==0) return null;
       var group=this.getAnchorGroup(widget.getAnchor());
