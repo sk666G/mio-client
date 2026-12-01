@@ -5,6 +5,8 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.IntFunction;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 /** Avoid repeated HUD list work without suppressing live label updates or stable ties. */
@@ -24,6 +26,25 @@ final class HudListWork {
          previous = next;
       }
       return false;
+   }
+
+   /** Read the live integer on every sample; format and allocate only when its value changes. */
+   static <T> Supplier<T> reuseIntLabel(IntSupplier source, IntFunction<T> create) {
+      return new Supplier<>() {
+         private int lastValue;
+         private T cached;
+         private boolean initialized;
+
+         @Override public T get() {
+            int value = source.getAsInt();
+            if (!initialized || lastValue != value) {
+               cached = create.apply(value);
+               lastValue = value;
+               initialized = true;
+            }
+            return cached;
+         }
+      };
    }
 
    /** Evaluate the live label each time, creating its display object only when it changes. */

@@ -27,6 +27,35 @@ class HudListWorkTest {
       assertFalse(HudListWork.sortIfNeeded(new ArrayList<Row>(), widthOrder));
    }
 
+   @Test void integerLabelsReadEverySampleAndAllocateOnlyForChangedValues() {
+      var value = new AtomicInteger(0);
+      var reads = new AtomicInteger();
+      var creates = new AtomicInteger();
+      var supplier = HudListWork.reuseIntLabel(() -> {
+         reads.incrementAndGet();
+         return value.get();
+      }, number -> {
+         creates.incrementAndGet();
+         return new StringBuilder("FPS ").append(number);
+      });
+      var initial = supplier.get();
+      assertEquals("FPS 0", initial.toString());
+      for (int i = 0; i < 120; i++) assertSame(initial, supplier.get());
+      assertEquals(121, reads.get());
+      assertEquals(1, creates.get());
+      value.set(60);
+      var changed = supplier.get();
+      assertNotSame(initial, changed);
+      assertEquals("FPS 60", changed.toString());
+      assertSame(changed, supplier.get());
+      value.set(Integer.MIN_VALUE);
+      assertEquals("FPS -2147483648", supplier.get().toString());
+      value.set(0);
+      assertEquals("FPS 0", supplier.get().toString());
+      assertEquals(125, reads.get());
+      assertEquals(4, creates.get());
+   }
+
    @Test void readsLiveLabelButReusesDisplayObjectUntilTextChanges() {
       var label = new AtomicReference<>("FPS 60");
       var reads = new AtomicInteger();

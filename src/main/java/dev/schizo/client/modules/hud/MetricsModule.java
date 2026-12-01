@@ -28,6 +28,8 @@ import java.awt.Color;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
@@ -120,18 +122,10 @@ public class MetricsModule extends HudWidgetModule {
          String text = formattedText.replace(",", ".");
          return Component.literal(text);
       }, this.tpsSetting::getValue);
-      HudTextRow pingRow = new HudTextRow(() -> {
-         ServerStateManager networkTracker = ClientContext.serverStateManager;
-         return Component.literal(formatColoredInteger(
-            "Ping ", networkTracker.getLatencyMillis(), "ms"
-         ));
-      }, this.pingSetting::getValue);
-      HudTextRow fpsRow = new HudTextRow(() -> {
-         FrameTiming frameTiming = ClientContext.frameTiming;
-         return Component.literal(formatColoredInteger(
-            "FPS ", frameTiming.getFramesPerSecond(), ""
-         ));
-      }, this.fpsSetting::getValue);
+      HudTextRow pingRow = integerMetric("Ping ", () -> ClientContext.serverStateManager.getLatencyMillis(),
+         "ms", this.pingSetting::getValue);
+      HudTextRow fpsRow = integerMetric("FPS ", () -> ClientContext.frameTiming.getFramesPerSecond(),
+         "", this.fpsSetting::getValue);
       HudTextRow averageFpsRow = new HudTextRow(() -> {
          FrameTiming frameTiming = ClientContext.frameTiming;
          return Component.literal("AvgFPS %s%.1f".formatted(
@@ -193,18 +187,10 @@ public class MetricsModule extends HudWidgetModule {
             return player != null && player.getMainHandItem().isDamageableItem();
          }
       );
-      HudTextRow chestRow = new HudTextRow(
-         () -> Component.literal(formatColoredInteger(
-            "Chests ", this.chestAndBarrelCount, ""
-         )),
-         this.chestSetting::getValue
-      );
-      HudTextRow shulkerRow = new HudTextRow(
-         () -> Component.literal(formatColoredInteger(
-            "Shulkers ", this.shulkerCount, ""
-         )),
-         this.shulkersSetting::getValue
-      );
+      HudTextRow chestRow = integerMetric("Chests ", () -> this.chestAndBarrelCount,
+         "", this.chestSetting::getValue);
+      HudTextRow shulkerRow = integerMetric("Shulkers ", () -> this.shulkerCount,
+         "", this.shulkersSetting::getValue);
 
       rowsForRegistration.addAll(List.of(
          speedRow, tpsRow, pingRow, fpsRow, averageFpsRow, frameTimeRow, averageFrameTimeRow,
@@ -242,6 +228,11 @@ public class MetricsModule extends HudWidgetModule {
          WorldStateManager worldTracker = ClientContext.worldStateManager;
          countContainers(this, worldTracker, countChests, countShulkers);
       }
+   }
+
+   private static HudTextRow integerMetric(String prefix, IntSupplier source, String suffix, Supplier<?> visible) {
+      return new HudTextRow(HudListWork.reuseIntLabel(source,
+         value -> Component.literal(formatColoredInteger(prefix, value, suffix))), visible);
    }
 
    static String formatColoredInteger(String prefix, int value, String suffix) {
