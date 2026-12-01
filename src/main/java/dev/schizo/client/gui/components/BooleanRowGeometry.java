@@ -21,6 +21,12 @@ final class BooleanRowGeometry {
       return Math.max(0, limit - LEFT - GAP);
    }
 
+   /** Animate from the actual left inset, retaining the existing enabled right edge. */
+   static float legacyFillWidth(float width, float padding, float progress) {
+      if (!Float.isFinite(width) || !Float.isFinite(padding) || padding < 0F) return 0F;
+      return Math.max(0F, width - padding - 1F) * StudioControlGeometry.clampProgress(progress);
+   }
+
    /** The visible portion of a row is the only pointer target, including shared edges. */
    static boolean hitRow(double x, double y, int left, int width, int top, int height, int clipTop, int clipBottom) {
       return dev.schizo.client.gui.AnimatedRowClip.contains(x, y, left, width, top, height, clipTop, clipBottom);

@@ -66,32 +66,16 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> implement
          renderRefinedRow(poseStack, enabledProgress);
          return;
       }
-      if ((this.setting.getValue() || enabledProgress > 0.01D) && !this.setting.groupOnly) {
-         GuiDrawUtils.fillRect(
-            poseStack,
-            this.panel
-                  .getX()
-               + this.getHorizontalPadding(),
-            this.panel
-                     .getY()
-                  + this.yOffset
-               + 0.5F,
-            this.panel
-                  .getX()
-               + Math.max(
-                  this.panel
-                           .getWidth()
-                        * enabledProgress
-                     - 1.0F,
-                  2.0F
-               ),
-            this.panel
-                     .getY()
-                  + this.yOffset
-                  + this.getHeight()
-               - 0.5F,
-            this.getUiModule().colorSetting.getValue()
-         );
+      if (!this.setting.groupOnly) {
+         float fillWidth = BooleanRowGeometry.legacyFillWidth(
+            this.panel.getWidth(), this.getHorizontalPadding(), enabledProgress);
+         if (fillWidth > 0F) {
+            float left = this.panel.getX() + this.getHorizontalPadding();
+            float top = this.panel.getY() + this.yOffset;
+            GuiDrawUtils.fillRect(poseStack, left, top + 0.5F,
+               left + fillWidth, top + this.getHeight() - 0.5F,
+               this.getUiModule().colorSetting.getValue());
+         }
       }
 
       String settingName = this.setting.getName();
@@ -100,7 +84,7 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> implement
             poseStack,
             settingName,
             this.setting.groupOnly || this.setting.visibilityDependency
-               ? 8 + (int)Math.ceil(FontRenderer.INSTANCE.getWidth(this.setting.groupOnly ? "..." : this.setting.expanded ? "-" : "+")) : 4,
+               ? 8 + (int)Math.ceil(StudioControlStyle.measureText(this.setting.groupOnly ? "..." : this.setting.expanded ? "-" : "+")) : 4,
             () -> FontRenderer.INSTANCE
                .drawWithShadow(
                   poseStack,
@@ -133,8 +117,7 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> implement
                      + this.panel
                         .getWidth()
                      - (4)
-                  - FontRenderer.INSTANCE
-                     .getWidth(expansionIndicator),
+                  - StudioControlStyle.measureText(expansionIndicator),
                this.panel
                      .getY()
                   + this.getTextYOffset()
@@ -157,8 +140,7 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> implement
                      + this.panel
                         .getWidth()
                      - (4)
-                  - FontRenderer.INSTANCE
-                     .getWidth(groupIndicator),
+                  - StudioControlStyle.measureText(groupIndicator),
                this.panel
                      .getY()
                   + this.getTextYOffset()
@@ -190,7 +172,7 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> implement
       if (dependency || group) {
          String indicator = this.setting.expanded ? "-" : "+";
          float center = x + BooleanRowGeometry.expansionLeft(w) + BooleanRowGeometry.EXPANSION_WIDTH / 2;
-         font.drawWithoutShadow(pose, indicator, center - font.getWidth(indicator) / 2,
+         font.drawWithoutShadow(pose, indicator, center - StudioControlStyle.measureText(indicator) / 2,
             y + this.getTextYOffset(), accent);
       }
    }

@@ -5,6 +5,27 @@ import static org.junit.jupiter.api.Assertions.*;
 import static dev.schizo.client.gui.components.BooleanRowGeometry.Action.*;
 
 class BooleanRowGeometryTest {
+   @Test void legacyToggleFillStartsAtZeroAndReachesTheOriginalRightEdge() {
+      for (int width = 1; width <= 180; width++) {
+         for (int padding : new int[]{1, 2}) {
+            float maximum = Math.max(0, width - padding - 1);
+            assertEquals(0F, BooleanRowGeometry.legacyFillWidth(width, padding, 0F));
+            assertEquals(maximum, BooleanRowGeometry.legacyFillWidth(width, padding, 1F));
+            float previous = 0F;
+            for (int i = 1; i <= 100; i++) {
+               float fill = BooleanRowGeometry.legacyFillWidth(width, padding, i / 100F);
+               assertTrue(fill >= previous && fill <= maximum);
+               assertEquals(maximum * (i / 100F), fill, 0.0001F);
+               previous = fill;
+            }
+         }
+      }
+      assertEquals(0F, BooleanRowGeometry.legacyFillWidth(92, 1, Float.NaN));
+      assertEquals(0F, BooleanRowGeometry.legacyFillWidth(Float.NaN, 1, 1));
+      assertEquals(0F, BooleanRowGeometry.legacyFillWidth(92, -1, 1));
+      assertEquals(90F, BooleanRowGeometry.legacyFillWidth(92, 1, 2F));
+   }
+
    @Test void labelAndControlsDoNotOverlap() {
       for (int w = 70; w <= 180; w++) {
          float labelEnd = BooleanRowGeometry.LEFT + BooleanRowGeometry.labelWidth(w, false, true);
