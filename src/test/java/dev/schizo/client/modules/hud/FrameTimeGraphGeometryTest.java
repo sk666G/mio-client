@@ -24,6 +24,20 @@ class FrameTimeGraphGeometryTest {
       assertEquals(1F, FrameTimeGraphGeometry.sampleY(10F, 0, 50F));
    }
 
+   @Test void partialHistoryStaysRightAlignedAfterGraphResize() {
+      assertEquals(50, FrameTimeGraphGeometry.firstSampleX(100, 50));
+      assertEquals(49, FrameTimeGraphGeometry.firstSampleX(100, 51));
+      assertEquals(0, FrameTimeGraphGeometry.firstSampleX(100, 100));
+      assertEquals(0, FrameTimeGraphGeometry.firstSampleX(50, 100));
+      for (int width = 50; width <= 200; width++) {
+         for (int count = 2; count <= width; count++) {
+            int first = FrameTimeGraphGeometry.firstSampleX(width, count);
+            assertEquals(width - 1, first + count - 1);
+            assertTrue(first >= 0);
+         }
+      }
+   }
+
    @Test void sequentialTraversalMatchesChronologicalRingIndex() {
       for (int capacity : new int[]{2, 50, 100, 200}) {
          for (int start = 0; start < capacity; start++) {

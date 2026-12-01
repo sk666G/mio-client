@@ -47,7 +47,8 @@ public class ModuleListModule extends HudWidgetModule {
    public void onLocalPlayerTickEvent(LocalPlayerTickEvent event) {
       boolean byLength = this.sortSetting.getValue() != HUDModule.ModuleSortMode.ALPHABET;
       FontRenderer font = FontRenderer.INSTANCE;
-      Object identity = byLength ? font.measurementIdentity() : null;
+      // Vanilla font objects may survive resource reloads with changed glyph widths.
+      Object identity = byLength && font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
       for (ModuleListHudRow row : this.moduleRows) row.refreshSortKey(byLength, font, identity);
       HudListWork.sortIfNeeded(this.moduleRows, byLength ? LENGTH_ORDER : ALPHABET_ORDER);
    }

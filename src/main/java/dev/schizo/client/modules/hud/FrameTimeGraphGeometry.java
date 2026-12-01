@@ -10,6 +10,11 @@ final class FrameTimeGraphGeometry {
       return 1F + (height - 2) * (1F - bounded / ceiling);
    }
 
+   /** The newest retained sample always occupies the rightmost graph column. */
+   static int firstSampleX(int width, int sampleCount) {
+      return (int)Math.max(0L, (long)Math.max(0, width) - Math.max(0, sampleCount));
+   }
+
    /** The caller supplies an index inside a nonempty ring. */
    static int nextIndex(int index, int capacity) {
       return index + 1 == capacity ? 0 : index + 1;

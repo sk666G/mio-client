@@ -117,13 +117,14 @@ public class FrameTimeGraphModule extends HudWidgetModule {
       }
 
       int capacity = this.frameTimeSamples.length;
+      int firstX = FrameTimeGraphGeometry.firstSampleX(width, this.sampleCount);
       int cursor = Math.floorMod(this.nextSampleIndex - this.sampleCount, capacity);
       float previousY = FrameTimeGraphGeometry.sampleY(this.frameTimeSamples[cursor], height, ceiling);
       for (int sampleIndex = 1; sampleIndex < this.sampleCount; sampleIndex++) {
          cursor = FrameTimeGraphGeometry.nextIndex(cursor, capacity);
          float currentY = FrameTimeGraphGeometry.sampleY(this.frameTimeSamples[cursor], height, ceiling);
          VertexGeometry.appendLine(
-            buffer, poses.last(), sampleIndex - 1, previousY, 0.0F, sampleIndex, currentY, 0.0F,
+            buffer, poses.last(), firstX + sampleIndex - 1, previousY, 0.0F, firstX + sampleIndex, currentY, 0.0F,
             1.0F, graphColor
          );
          previousY = currentY;
