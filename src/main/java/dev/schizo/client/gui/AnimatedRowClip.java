@@ -4,6 +4,12 @@ package dev.schizo.client.gui;
 public final class AnimatedRowClip {
    private AnimatedRowClip() {}
 
+   /** The same pixel extent for rendering and input during expansion and collapse. */
+   public static int bodyHeight(float animatedHeight, int headerHeight) {
+      if (!Float.isFinite(animatedHeight) || headerHeight < 0) return 0;
+      return Math.max(0, Math.max(0, (int)animatedHeight) - headerHeight);
+   }
+
    public static boolean intersects(int top, int height, int clipTop, int clipBottom) {
       return height > 0 && clipBottom > clipTop
          && top < clipBottom && (long)top + height > clipTop;

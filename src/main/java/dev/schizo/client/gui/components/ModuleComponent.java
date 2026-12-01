@@ -535,9 +535,10 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          font.drawWithShadow(poseStack, glyph, left + (14 - StudioControlStyle.measureText(glyph)) / 2, textY, color);
       }
 
-      poseStack.pushPose();
-      try {
-         if (this.getHeight() > baseHeight) {
+      int bodyHeight = dev.schizo.client.gui.AnimatedRowClip.bodyHeight(this.animatedHeight, baseHeight);
+      if (bodyHeight > 0) {
+         poseStack.pushPose();
+         try {
             GuiDrawUtils.flush();
             ScissorStack.pushIntersection(
                this.panel
@@ -549,13 +550,13 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
                this.panel
                      .getWidth()
                   - 1,
-               (int)this.animatedHeight - baseHeight
+               bodyHeight
             );
             try {
                boolean bodyHover = this.acceptsBodyPress(mouseX, mouseY);
                double childMouseX = bodyHover ? mouseX : -1, childMouseY = bodyHover ? mouseY : -1;
                int clipTop = Math.max(this.panel.getHeaderHeight(), this.yOffset + baseHeight);
-               int clipBottom = Math.min(this.panel.getVisibleHeight(), this.yOffset + (int)this.animatedHeight);
+               int clipBottom = Math.min(this.panel.getVisibleHeight(), this.yOffset + baseHeight + bodyHeight);
                for (GuiElement child : this.children) {
                   if (this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel
                      && child instanceof SettingComponent<?> settingRow
@@ -580,9 +581,9 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
                   ScissorStack.pop();
                }
             }
+         } finally {
+            poseStack.popPose();
          }
-      } finally {
-         poseStack.popPose();
       }
       if (this.isFavoriteHandleHovered(mouseX, mouseY)) {
          boolean favorite = preferences != null && preferences.isFavorite(this.module);
@@ -639,8 +640,9 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
    }
 
    private boolean acceptsBodyPress(double mouseX, double mouseY) {
-      int top = this.panel.getY() + this.yOffset + this.getBaseHeight();
-      int bodyHeight = Math.max(0, this.getHeight() - this.getBaseHeight());
+      int baseHeight = this.getBaseHeight();
+      int top = this.panel.getY() + this.yOffset + baseHeight;
+      int bodyHeight = dev.schizo.client.gui.AnimatedRowClip.bodyHeight(this.animatedHeight, baseHeight);
       return this.requestedOpen && this.panel.isExpanded()
          && dev.schizo.client.gui.AnimatedRowClip.contains(mouseX, mouseY, this.panel.getX(),
             Math.max(0, this.panel.getWidth() - 1), top, bodyHeight,
