@@ -19,11 +19,12 @@ import dev.schizo.client.gui.panels.Panel;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
 
 public class ButtonComponent extends AbstractComponent {
    private final Supplier<String> labelSupplier;
    private boolean hoverOffsetEnabled;
-   private final ButtonLabelLines labelLines=new ButtonLabelLines();
+   private final ButtonLabelLines<Component> labelLines = new ButtonLabelLines<>(Component::nullToEmpty);
 
    public ButtonComponent(Panel parentPanel, Supplier<String> labelSupplier) {
       super(parentPanel, 0);
