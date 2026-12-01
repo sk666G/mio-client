@@ -189,13 +189,11 @@ public final class GuiDrawUtils implements ClientAccess {
       Matrix4f matrix, float x, float y, float width, float height, int... colors
    ) {
       if (colors.length >= 2) {
-         float segmentWidth = width / colors.length;
          float bottom = y + height;
+         float left = x;
 
          for (int index = 1; index < colors.length; index++) {
-            float segmentEnd = index == colors.length - 1 ? width : segmentWidth * index;
-            float left = x + segmentWidth * (index - 1);
-            float right = x + segmentEnd;
+            float right = x + GradientGeometry.stopOffset(width, index, colors.length);
             int rightColor = colors[index];
             int leftColor = colors[index - 1];
             quadBuffer.addVertex(matrix, right, y, 0.0F)
@@ -206,6 +204,7 @@ public final class GuiDrawUtils implements ClientAccess {
                .setColor(leftColor);
             quadBuffer.addVertex(matrix, right, bottom, 0.0F)
                .setColor(rightColor);
+            left = right;
          }
       }
    }
