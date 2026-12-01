@@ -28,9 +28,8 @@ final class StudioControlStyle {
 
    static void toggle(PoseStack pose, float x, float y, float progress, Color accent) {
       float p = StudioControlGeometry.clampProgress(progress);
-      // Stable toggles can use the existing endpoint colors without allocating a blend.
-      Color track = p <= 0F ? TRACK : p >= 1F ? accent : ColorUtils.blend(accent, TRACK, p);
-      softRect(pose, x, y, 25, 10, track);
+      // Keep every animation frame on the packed-color path, including intermediate blends.
+      softRect(pose, x, y, 25, 10, ColorUtils.blendArgb(accent, TRACK, p));
       float thumb = StudioControlGeometry.thumbLeft(x + 2, 21, 6, p);
       softRect(pose, thumb, y + 2, 6, 6, THUMB);
    }

@@ -184,6 +184,19 @@ public final class ColorUtils {
       }
    }
 
+   /** Allocation-free equivalent of blend for a normalized animation weight. */
+   public static int blendArgb(Color first, Color second, float weight) {
+      float p = Float.isFinite(weight) ? Math.max(0F, Math.min(1F, weight)) : 0F;
+      if (p == 0F) return second.getRGB();
+      if (p == 1F) return first.getRGB();
+      float inverse = 1F - p;
+      int r = (int)(first.getRed() * p + second.getRed() * inverse);
+      int g = (int)(first.getGreen() * p + second.getGreen() * inverse);
+      int b = (int)(first.getBlue() * p + second.getBlue() * inverse);
+      int alpha = (int)(first.getAlpha() * p + second.getAlpha() * inverse);
+      return alpha << 24 | r << 16 | g << 8 | b;
+   }
+
    public static Color withAlpha(Color color, float alpha) {
       return withAlpha(color, Math.round(alpha * 255.0F));
    }

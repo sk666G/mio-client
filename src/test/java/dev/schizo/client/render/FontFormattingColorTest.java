@@ -21,6 +21,27 @@ class FontFormattingColorTest {
    }
 
    @Test
+   void packedAnimationBlendMatchesExistingColorInterpolation() {
+      var colors = new java.awt.Color[]{
+         new java.awt.Color(168, 85, 247), new java.awt.Color(58, 60, 69, 240),
+         new java.awt.Color(0, 0, 0, 0), new java.awt.Color(255, 255, 255, 255),
+         new java.awt.Color(3, 137, 251, 17)
+      };
+      for (var first : colors) {
+         for (var second : colors) {
+            for (int step = 0; step <= 1024; step++) {
+               float p = step / 1024F;
+               assertEquals(ColorUtils.blend(first, second, p).getRGB(),
+                  ColorUtils.blendArgb(first, second, p));
+            }
+         }
+      }
+      assertEquals(colors[1].getRGB(), ColorUtils.blendArgb(colors[0], colors[1], Float.NaN));
+      assertEquals(colors[1].getRGB(), ColorUtils.blendArgb(colors[0], colors[1], -1F));
+      assertEquals(colors[0].getRGB(), ColorUtils.blendArgb(colors[0], colors[1], 2F));
+   }
+
+   @Test
    void formattingPreservesEveryOpacityValue() {
       for (int alpha = 0; alpha <= 255; alpha++) {
          int base = (alpha << 24) | 0x00112233;
