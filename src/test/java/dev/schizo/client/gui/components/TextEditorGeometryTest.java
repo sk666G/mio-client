@@ -68,6 +68,24 @@ class TextEditorGeometryTest {
       assertEquals(1, calls.get());
    }
 
+   @Test void releaseSamplesOnlyNewValidPointerPositions() {
+      assertFalse(TextEditorGeometry.shouldSampleRelease(120, 10, 120));
+      assertTrue(TextEditorGeometry.shouldSampleRelease(121, 10, 120));
+      assertFalse(TextEditorGeometry.shouldSampleRelease(-1, -1, 120));
+      assertFalse(TextEditorGeometry.shouldSampleRelease(Double.NaN, 10, 120));
+      assertFalse(TextEditorGeometry.shouldSampleRelease(121, Double.POSITIVE_INFINITY, 120));
+      assertTrue(TextEditorGeometry.validPointer(-1, 10));
+   }
+
+   @Test void invalidGeometryCannotPoisonScrollOffset() {
+      assertEquals(60F, TextEditorGeometry.scroll(Float.NaN, 100, 100, 40));
+      assertEquals(20F, TextEditorGeometry.scroll(20, Float.NaN, 100, 40));
+      assertEquals(0F, TextEditorGeometry.scroll(20, 100, Float.NaN, 40));
+      assertEquals(0F, TextEditorGeometry.scroll(20, 100, 100, Float.POSITIVE_INFINITY));
+      assertEquals(60F, TextEditorGeometry.scroll(0, 1000, 100, 40));
+      assertEquals(0F, TextEditorGeometry.scroll(60, -10, 100, 40));
+   }
+
    @Test void scrollingKeepsCaretInViewportAndClampsAfterDeletion() {
       assertEquals(60F, TextEditorGeometry.scroll(0, 100, 100, 40));
       assertEquals(60F, TextEditorGeometry.scroll(60, 75, 100, 40));

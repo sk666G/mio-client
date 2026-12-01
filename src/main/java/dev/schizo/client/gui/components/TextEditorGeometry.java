@@ -54,12 +54,22 @@ final class TextEditorGeometry {
    }
 
    static float scroll(float previous, float caret, float total, float available) {
-      if (!Float.isFinite(available) || available <= 0) return 0;
+      if (!Float.isFinite(available) || available <= 0 || !Float.isFinite(total) || total <= 0) return 0;
       float max = Math.max(0, total - available);
-      float offset = Math.max(0, Math.min(max, previous));
+      float offset = Float.isFinite(previous) ? Math.max(0, Math.min(max, previous)) : 0F;
+      if (!Float.isFinite(caret)) return offset;
+      caret = Math.max(0F, Math.min(total, caret));
       if (caret < offset) offset = caret;
       if (caret > offset + available) offset = caret - available;
       return Math.max(0, Math.min(max, offset));
+   }
+
+   static boolean validPointer(double x, double y) {
+      return Double.isFinite(x) && Double.isFinite(y) && !(x == -1D && y == -1D);
+   }
+
+   static boolean shouldSampleRelease(double x, double y, double lastX) {
+      return validPointer(x, y) && x != lastX;
    }
 
    static int caretAt(String text, double pointer, ToDoubleFunction<String> measure) {

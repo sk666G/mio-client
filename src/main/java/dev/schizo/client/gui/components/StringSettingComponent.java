@@ -204,7 +204,7 @@ public class StringSettingComponent extends SettingComponent<String> implements 
    @Override
    public void update(double mouseX, double mouseY) {
       if (this.isUnavailable() || !this.selecting || !this.editing || this.draft == null) return;
-      if (!Double.isFinite(mouseX) || (mouseX == -1 && mouseY == -1)) return;
+      if (!TextEditorGeometry.validPointer(mouseX, mouseY)) return;
       if (mouseX == this.lastSelectionX && mouseX >= this.textLeft() && mouseX <= this.textLeft() + this.availableWidth()) return;
       this.lastSelectionX = mouseX;
       this.moveCaret(mouseX, true);
@@ -215,7 +215,13 @@ public class StringSettingComponent extends SettingComponent<String> implements 
       if (button != 0) return;
       boolean wasSelecting = this.selecting;
       this.selecting = false;
-      if (wasSelecting && this.editing && this.draft != null && !this.isUnavailable()) this.moveCaret(mouseX, true);
+      // Release terminates capture; don't advance scrolling selection a second time
+      // unless the pointer actually moved since the last sampled position.
+      if (wasSelecting && this.editing && this.draft != null && !this.isUnavailable()
+         && TextEditorGeometry.shouldSampleRelease(mouseX, mouseY, this.lastSelectionX)) {
+         this.moveCaret(mouseX, true);
+      }
+      this.lastSelectionX = Double.NaN;
    }
 
    @Override
