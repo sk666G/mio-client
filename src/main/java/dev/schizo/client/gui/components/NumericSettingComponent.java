@@ -443,7 +443,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       if (!this.sliderInitialized || this.dragging) {
          this.sliderFillAnimation.setValue(target);
          this.sliderInitialized = true;
-      } else {
+      } else if (this.sliderFillAnimation.needsTimedTarget(target)) {
          this.sliderFillAnimation.setTarget(target, dev.schizo.client.gui.UiMotionPolicy.durationMillis(110L,
             this.getUiModule().getAnimationSpeed()));
       }

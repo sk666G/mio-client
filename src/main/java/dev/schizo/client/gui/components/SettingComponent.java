@@ -107,8 +107,10 @@ public abstract class SettingComponent<T> extends AbstractComponent {
       float sampled = this.textScrollAnimation.getValue();
       float bounded = MeasuredControlText.clampScroll(sampled, overflow);
       if (bounded != sampled) this.textScrollAnimation.setValue(bounded);
-      this.textScrollAnimation.setTarget(target, dev.schizo.client.gui.UiMotionPolicy.durationMillis(
-         500L, this.getUiModule().getAnimationSpeed()));
+      if (this.textScrollAnimation.needsTimedTarget(target)) {
+         this.textScrollAnimation.setTarget(target, dev.schizo.client.gui.UiMotionPolicy.durationMillis(
+            500L, this.getUiModule().getAnimationSpeed()));
+      }
       return MeasuredControlText.clampScroll(this.textScrollAnimation.getValue(), overflow);
    }
 
