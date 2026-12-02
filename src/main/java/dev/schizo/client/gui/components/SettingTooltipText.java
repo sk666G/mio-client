@@ -4,6 +4,11 @@ package dev.schizo.client.gui.components;
 final class SettingTooltipText {
    private SettingTooltipText() {}
 
+   /** A child control or captured drag must not claim a header label tooltip. */
+   static String truncatedLabel(String full, String fitted, boolean headerHovered) {
+      return headerHovered && full != null && !full.equals(fitted) ? full : null;
+   }
+
    static String withFullLabel(String fullLabel, String existing) {
       if (fullLabel == null || fullLabel.isBlank()) return existing;
       if (existing == null || existing.isBlank()) return fullLabel;

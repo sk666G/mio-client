@@ -17,6 +17,13 @@ class SettingTooltipTextTest {
       assertSame(existing, SettingTooltipText.withFullLabel(" ", existing));
    }
 
+   @Test void colorPickerHeaderOnlyRevealsTruncatedLabels() {
+      assertEquals("Long color name", SettingTooltipText.truncatedLabel("Long color name", "Long...", true));
+      assertNull(SettingTooltipText.truncatedLabel("Long color name", "Long...", false));
+      assertNull(SettingTooltipText.truncatedLabel("Color", "Color", true));
+      assertNull(SettingTooltipText.truncatedLabel(null, "", true));
+   }
+
    @Test void unchangedLabelsDoNotCreateOrDuplicateTooltips() {
       assertNull(SettingTooltipText.withFullLabel(null, null));
       assertEquals("Name", SettingTooltipText.withFullLabel("Name", "Name"));

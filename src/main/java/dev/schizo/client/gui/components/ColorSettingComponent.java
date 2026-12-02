@@ -339,14 +339,17 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          return;
       }
       if (!this.expanded) this.markersInitialized = false;
-      super.render(poses, mouseX, mouseY);
+      String name = this.setting.getName();
+      String label = StudioControlStyle.fitText(name, this.panel.getWidth() - 22);
+      boolean headerHovered = this.isHeaderHovered(mouseX, mouseY) && this.visiblePointer(mouseX, mouseY);
+      this.renderWithLabelTooltip(poses, mouseX, mouseY,
+         SettingTooltipText.truncatedLabel(name, label, headerHovered));
 
       this.refreshStoredColor();
       if (this.expanded && this.parentCloseState.isOpen() && this.hasDragCapture()) {
          ClientScreen.cursor = CursorType.POINTER;
          this.applyPointer(mouseX, mouseY);
       }
-      String label = StudioControlStyle.fitText(this.setting.getName(), this.panel.getWidth() - 22);
       FontRenderer.INSTANCE.drawWithoutShadow(poses, label, this.panel.getX() + 4,
          this.getPickerY() + this.getTextYOffset(), this.getUiModule().textColorSetting.getValue());
       float previewX = this.getPickerX() + this.panel.getWidth() - 11;
