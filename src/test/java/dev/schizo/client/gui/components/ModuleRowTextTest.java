@@ -14,6 +14,7 @@ class ModuleRowTextTest {
 
    @Test void onlyReduceTypographyWhenItRecoversTheEntireName() {
       assertEquals(1F, ModuleRowText.nameScale(65F, 65F));
+      assertEquals(0.95F, ModuleRowText.nameScale(68F, 65F));
       assertEquals(0.9F, ModuleRowText.nameScale(70F, 65F));
       assertEquals(1F, ModuleRowText.nameScale(80F, 65F));
       assertEquals(1F, ModuleRowText.nameScale(Float.NaN, 65F));
@@ -25,7 +26,8 @@ class ModuleRowTextTest {
             if (scale < 1F) {
                assertTrue(measured > available);
                assertTrue(measured * scale <= available);
-               assertEquals(0.9F, scale);
+               assertTrue(scale == 0.95F || scale == 0.9F);
+               if (scale == 0.9F) assertTrue(measured * 0.95F > available);
             } else {
                assertTrue(measured <= available || measured * 0.9F > available);
             }

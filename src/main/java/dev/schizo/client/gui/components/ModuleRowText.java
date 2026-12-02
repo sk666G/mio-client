@@ -17,6 +17,7 @@ final class ModuleRowText {
    static float nameScale(float measuredWidth, float availableWidth) {
       if (!Float.isFinite(measuredWidth) || !Float.isFinite(availableWidth)
          || measuredWidth <= 0F || availableWidth <= 0F || measuredWidth <= availableWidth) return 1F;
+      if (measuredWidth * 0.95F <= availableWidth) return 0.95F;
       return measuredWidth * 0.9F <= availableWidth ? 0.9F : 1F;
    }
 

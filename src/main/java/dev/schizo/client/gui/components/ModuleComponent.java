@@ -496,7 +496,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       }
       if (!status.isEmpty() && label.equals(name)) {
          float statusScale = font.isCustomRendererAvailable() ? 0.65F : 0.5F;
-         float labelPixels = StudioControlStyle.measureText(label) * nameScale;
+         float labelPixels = (Float.isFinite(nameWidth) ? nameWidth : StudioControlStyle.measureText(label)) * nameScale;
          float available = labelWidth - labelPixels - 3;
          String fitted = StudioControlStyle.fitText(status, available / statusScale);
          if (!fitted.isEmpty()) {
