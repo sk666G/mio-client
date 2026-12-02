@@ -39,6 +39,28 @@ class HudToolbarTest {
       }
    }
 
+   @Test void disabledCellsStayReadableAcrossSupportedDarkSurfaces() {
+      for (int panel = 0; panel <= 96; panel += 4) {
+         for (int row = 0; row <= 96; row += 4) {
+            int p = 0xff000000 | panel * 0x010101;
+            int r = 0xff000000 | row * 0x010101;
+            var theme = new StudioScreenTheme(0xff000000, p, r, r, r, 0xffa855f7);
+            int surface = HudToolbar.disabledSurface(theme);
+            int label = HudToolbar.disabledLabelColor(surface);
+            assertTrue(StudioScreenTheme.contrast(label, surface) >= 4.5);
+            assertNotEquals(0xffeeeeef, label);
+            assertEquals(0xff, surface >>> 24);
+            assertTrue((surface & 255) >= Math.min(panel, row));
+            assertTrue((surface & 255) <= Math.max(panel, row));
+         }
+      }
+      var theme = new StudioScreenTheme(0xff000000, 0xff13141a, 0xff21222a,
+         0xff303139, 0xff382545, 0xffa855f7);
+      assertNotEquals(theme.panel(), HudToolbar.disabledSurface(theme));
+      assertNotEquals(theme.row(), HudToolbar.disabledSurface(theme));
+      assertEquals(0xffb8b9c7, HudToolbar.disabledLabelColor(HudToolbar.disabledSurface(theme)));
+   }
+
    @Test void headerPrioritizesSelectionAndScaleBeforeOptionalHints() {
       java.util.function.ToIntFunction<String> measure = value -> value.length() * 6;
       String full = HudToolbar.headerTitle(1, 125, 300, measure);

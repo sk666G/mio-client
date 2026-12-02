@@ -91,6 +91,17 @@ final class HudToolbar {
       return new Layout(true, (viewportWidth - width) / 2, viewportHeight - height - 8, width, height, columns, cellWidth);
    }
 
+   /** Disabled controls retain a quiet cell surface rather than disappearing into the panel. */
+   static int disabledSurface(StudioScreenTheme theme) {
+      return StudioScreenTheme.blend(theme.panel(), theme.row(), 0.4);
+   }
+
+   /** Keep muted labels readable on the full range of supported dark workspace palettes. */
+   static int disabledLabelColor(int surface) {
+      int muted = 0xffb8b9c7;
+      return StudioScreenTheme.contrast(muted, surface) >= 4.5 ? muted : 0xffdddddf;
+   }
+
    /** Selection and scale take priority over optional keyboard hints in narrow windows. */
    static String headerTitle(int selected, Integer scalePercent, int available,
                              java.util.function.ToIntFunction<String> measure) {

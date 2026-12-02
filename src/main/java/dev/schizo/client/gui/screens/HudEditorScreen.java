@@ -1559,6 +1559,8 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       }
       HudToolbar.Action hoveredAction=layout.hit(mouseX,mouseY);
       boolean showHelp=this.toolbarHover.ready(hoveredAction,System.nanoTime());
+      int disabledSurface = HudToolbar.disabledSurface(theme);
+      int disabledLabel = HudToolbar.disabledLabelColor(disabledSurface);
       for (HudToolbar.Action action : HudToolbar.ACTIONS) {
          HudToolbar.Cell cell = layout.cell(action);
          boolean enabled = this.toolbarEnabled(action);
@@ -1566,18 +1568,18 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          boolean keyboardFocused = enabled && action==this.keyboardToolbarAction;
          boolean active = action == HudToolbar.Action.GRID && this.gridStep > 0;
          boolean pressed = enabled && this.pressedToolbarAction == action && hovered;
-         int surface = !enabled ? theme.panel() : pressed || active ? theme.selected() : hovered ? theme.hover() : theme.row();
+         int surface = !enabled ? disabledSurface : pressed || active ? theme.selected() : hovered ? theme.hover() : theme.row();
          // Quiet inactive controls; reserve the accent stroke for actual focus.
          if (enabled && (hovered || keyboardFocused)) {
             graphics.fill(cell.x(), cell.y(), cell.x() + cell.width(), cell.y() + cell.height(), theme.accent());
             graphics.fill(cell.x() + 1, cell.y() + 1, cell.x() + cell.width() - 1, cell.y() + cell.height() - 1, surface);
-         } else if (enabled) {
+         } else {
             graphics.fill(cell.x(), cell.y(), cell.x() + cell.width(), cell.y() + cell.height(), surface);
          }
          String label = action == HudToolbar.Action.GRID ? "Grid " + (this.gridStep == 0 ? "off" : this.gridStep) : action.label;
          label = font.plainSubstrByWidth(label, cell.width() - 6);
          graphics.drawString(font, label, cell.x() + (cell.width() - font.width(label)) / 2,
-            cell.y() + (cell.height() - font.lineHeight) / 2, enabled ? active ? theme.accent() : 0xffeeeeef : 0xff898a96, false);
+            cell.y() + (cell.height() - font.lineHeight) / 2, enabled ? active ? theme.accent() : 0xffeeeeef : disabledLabel, false);
          if(enabled && (keyboardFocused || active)) graphics.fill(cell.x()+2,cell.y()+cell.height()-2,
             cell.x()+cell.width()-2,cell.y()+cell.height()-1,theme.accent());
       }
