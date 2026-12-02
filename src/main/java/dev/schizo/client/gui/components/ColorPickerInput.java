@@ -13,6 +13,13 @@ final class ColorPickerInput {
       return (float)Math.max(0, Math.min(1, (pointer - start) / Math.max(1, size - 1)));
    }
 
+   static final int PREVIEW_SIZE = 8;
+
+   /** Center the preview in the actual row, snapping to a whole logical pixel. */
+   static int previewOffset(int rowHeight) {
+      return (Math.max(PREVIEW_SIZE, rowHeight) - PREVIEW_SIZE) / 2;
+   }
+
    /** Hidden idle pickers can skip geometry, but never interrupt an input owner. */
    static boolean canCull(boolean editing, boolean dragging) {
       return !editing && !dragging;

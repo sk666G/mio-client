@@ -80,6 +80,19 @@ class ColorPickerInputTest {
       assertNull(ColorPickerInput.parse(null, 255, false));
    }
 
+   @Test void previewRemainsCenteredAcrossFontHeightsAndStylePadding() {
+      assertEquals(2, ColorPickerInput.previewOffset(12));
+      assertEquals(4, ColorPickerInput.previewOffset(16));
+      assertEquals(0, ColorPickerInput.previewOffset(5));
+      assertEquals(0, ColorPickerInput.previewOffset(Integer.MIN_VALUE));
+      for (int height = ColorPickerInput.PREVIEW_SIZE; height <= 128; height++) {
+         int top = ColorPickerInput.previewOffset(height);
+         int bottom = height - top - ColorPickerInput.PREVIEW_SIZE;
+         assertTrue(top >= 0);
+         assertTrue(bottom >= top && bottom - top <= 1);
+      }
+   }
+
    @Test void normalizedMarkerFollowsCurrentTrackGeometry() {
       assertEquals(50F, ColorPickerInput.markerOffset(0.5F, 101));
       assertEquals(100F, ColorPickerInput.markerOffset(0.5F, 201));

@@ -249,12 +249,11 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       return ColorUtils.withAlpha(this.getUiModule().colorSetting.getValue(), 255);
    }
 
-   private void renderPreviewCheckerboard(PoseStack poses) {
-      int x = (int)this.getPickerX() + this.panel.getWidth() - 11;
-      int y = (int)this.getPickerY() + 2;
-      GuiDrawUtils.fillRect(poses, x, y, x + 8, y + 8, 0xFFFFFFFF);
-      GuiDrawUtils.fillRect(poses, x + 4, y, x + 8, y + 4, 0xFFAAAAAA);
-      GuiDrawUtils.fillRect(poses, x, y + 4, x + 4, y + 8, 0xFFAAAAAA);
+   private void renderPreviewCheckerboard(PoseStack poses, int x, int y) {
+      int size = ColorPickerInput.PREVIEW_SIZE, half = size / 2;
+      GuiDrawUtils.fillRect(poses, x, y, x + size, y + size, 0xFFFFFFFF);
+      GuiDrawUtils.fillRect(poses, x + half, y, x + size, y + half, 0xFFAAAAAA);
+      GuiDrawUtils.fillRect(poses, x, y + half, x + half, y + size, 0xFFAAAAAA);
    }
 
    private int squareY() {
@@ -352,12 +351,14 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       }
       FontRenderer.INSTANCE.drawWithoutShadow(poses, label, this.panel.getX() + 4,
          this.getPickerY() + this.getTextYOffset(), this.getUiModule().textColorSetting.getValue());
-      float previewX = this.getPickerX() + this.panel.getWidth() - 11;
-      float previewY = this.getPickerY() + 2;
+      int previewSize = ColorPickerInput.PREVIEW_SIZE;
+      int previewX = (int)this.getPickerX() + this.panel.getWidth() - previewSize - 3;
+      int previewY = (int)this.getPickerY() + ColorPickerInput.previewOffset(this.getBaseHeight());
       if (!this.setting.opaqueColor) {
-         this.renderPreviewCheckerboard(poses);
+         this.renderPreviewCheckerboard(poses, previewX, previewY);
       }
-      GuiDrawUtils.fillRect(poses, previewX, previewY, previewX + 8, previewY + 8, this.setting.getValue());
+      GuiDrawUtils.fillRect(poses, previewX, previewY, previewX + previewSize,
+         previewY + previewSize, this.setting.getValue());
       if (!this.expanded) {
          return;
       }
