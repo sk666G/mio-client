@@ -336,8 +336,10 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          this.enabledAnimation.setValue(moduleEnabled ? 1.0F : 0.0F);
          this.enabledAnimationInitialized = true;
       }
-      this.enabledAnimation.setTarget(moduleEnabled, dev.schizo.client.gui.UiMotionPolicy.durationMillis(150L,
-         this.getUiModule().getAnimationSpeed()));
+      if (this.enabledAnimation.needsTimedTarget(moduleEnabled)) {
+         this.enabledAnimation.setTarget(moduleEnabled, dev.schizo.client.gui.UiMotionPolicy.durationMillis(150L,
+            this.getUiModule().getAnimationSpeed()));
+      }
 
       boolean gradientEnabled = this.getUiModule()
          .elementGradientSetting
