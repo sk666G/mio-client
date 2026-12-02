@@ -100,4 +100,26 @@ class SettingCallbackTransactionTest {
       assertEquals(10.0F, setting.getStagedValue().floatValue());
       assertEquals(1, callbacks.get());
    }
+
+   @Test
+   void momentaryBooleanActionCanResetToLastNotifiedValue() {
+      var refresh = new BooleanSetting("Refresh", false);
+      AtomicInteger calls = new AtomicInteger();
+      refresh.setChangeCallback(() -> {
+         calls.incrementAndGet();
+         if (refresh.getValue()) {
+            refresh.setValue(false);
+         }
+      });
+
+      refresh.setValue(true);
+      assertFalse(refresh.getValue());
+      assertFalse(refresh.getStagedValue());
+      assertFalse(refresh.getPreviousValue());
+      assertEquals(1, calls.get());
+
+      refresh.setValue(true);
+      assertFalse(refresh.getValue());
+      assertEquals(2, calls.get());
+   }
 }
