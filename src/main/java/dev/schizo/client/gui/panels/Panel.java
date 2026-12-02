@@ -432,6 +432,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       UIModule.StyleChoice style = ui.styleSetting.getValue();
       boolean schizoStyle = docked || style == UIModule.StyleChoice.SCHIZO;
       boolean refined = !docked && this instanceof ModuleCategoryPanel;
+      float foregroundAlpha = refined ? PanelBounds.floatingHeaderForeground(headerAlpha) : headerAlpha;
       Color headerSurface = refined ? ui.backgroundSetting.getValue()
          : schizoStyle ? ui.buttonSetting.getValue() : uiColor;
       float headerVerticalOffset = outline
@@ -456,10 +457,11 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
                applyHeaderAlpha(uiColor, headerAlpha));
          }
          float cx = this.x + panelWidth - 9, cy = this.y + headerHeight / 2.0F;
-         GuiDrawUtils.fillRect(poseStack, cx - 3, cy - 0.5F, cx + 3, cy + 0.5F, applyHeaderAlpha(Color.WHITE, headerAlpha));
+         Color indicatorColor = applyHeaderAlpha(Color.WHITE, foregroundAlpha);
+         GuiDrawUtils.fillRect(poseStack, cx - 3, cy - 0.5F, cx + 3, cy + 0.5F, indicatorColor);
          float vertical = 3.0F * (1.0F - expansionValue);
          if (vertical > 0.01F) GuiDrawUtils.fillRect(poseStack, cx - 0.5F, cy - vertical,
-            cx + 0.5F, cy + vertical, applyHeaderAlpha(Color.WHITE, headerAlpha));
+            cx + 0.5F, cy + vertical, indicatorColor);
       } else if (schizoStyle) {
          Color railColor = applyHeaderAlpha(uiColor, headerAlpha);
          GuiDrawUtils.fillRect(
@@ -492,7 +494,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
             + headerHeight / 2.0F
             - FontRenderer.INSTANCE.getHeight() / 2.0F
             + headerVerticalOffset,
-         applyHeaderAlpha(docked || refined ? Color.WHITE : schizoStyle ? uiColor : Color.white, headerAlpha)
+         applyHeaderAlpha(docked || refined ? Color.WHITE : schizoStyle ? uiColor : Color.white, foregroundAlpha)
       );
       int visibleContent = Math.max(0, PanelBounds.visibleHeight(headerHeight, this.height, expansionValue) - headerHeight);
       int clipBottom = headerHeight + visibleContent;

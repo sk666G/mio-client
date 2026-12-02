@@ -92,6 +92,24 @@ class PanelBoundsTest {
       assertEquals(1F, PanelBounds.headerAlphaFactor(2F));
    }
 
+   @Test void floatingCategoryTitlesRemainReadableDuringSurfaceDimming() {
+      assertEquals(0.85F, PanelBounds.floatingHeaderForeground(0.5F));
+      assertEquals(1F, PanelBounds.floatingHeaderForeground(1F));
+      assertEquals(0.85F, PanelBounds.floatingHeaderForeground(Float.NaN));
+      assertEquals(0.85F, PanelBounds.floatingHeaderForeground(-1F));
+      assertEquals(1F, PanelBounds.floatingHeaderForeground(2F));
+      float previous = 0F;
+      for (int i = 0; i <= 1000; i++) {
+         float surface = PanelBounds.headerAlphaFactor(i / 1000F);
+         float foreground = PanelBounds.floatingHeaderForeground(surface);
+         org.junit.jupiter.api.Assertions.assertTrue(foreground >= previous);
+         org.junit.jupiter.api.Assertions.assertTrue(foreground >= surface - 0.000001F);
+         org.junit.jupiter.api.Assertions.assertTrue(PanelBounds.headerAlpha(255, foreground) >= 217);
+         org.junit.jupiter.api.Assertions.assertTrue(foreground <= 1F);
+         previous = foreground;
+      }
+   }
+
    @Test void scrollFadeSkipsTransparentAndCollapsedGeometry() {
       assertEquals(0, PanelBounds.scrollFadeAlpha(0F, 1F, 100));
       assertEquals(0, PanelBounds.scrollFadeAlpha(0.001F, 1F, 100));

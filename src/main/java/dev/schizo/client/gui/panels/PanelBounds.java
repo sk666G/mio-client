@@ -26,6 +26,15 @@ final class PanelBounds {
       return (Float.isFinite(progress) ? Math.clamp(progress, 0F, 1F) : 0F) * 0.5F + 0.5F;
    }
 
+   /**
+    * Keep floating category text legible while the background dims.
+    * The original hover animation still controls the remaining contrast.
+    */
+   static float floatingHeaderForeground(float surfaceFactor) {
+      float factor = Float.isFinite(surfaceFactor) ? Math.clamp(surfaceFactor, 0.5F, 1F) : 0.5F;
+      return 0.85F + 0.15F * ((factor - 0.5F) * 2F);
+   }
+
    /** Preserve the original float arithmetic and 8-bit rounding. */
    static int headerAlpha(int sourceAlpha, float factor) {
       return Math.round(sourceAlpha / 255.0F * factor * 255.0F);
