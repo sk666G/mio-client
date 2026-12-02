@@ -469,8 +469,19 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       String name = this.module.getName();
       Color textColor = this.module.isToggled() ? this.getUiModule().enabledColorSetting.getValue()
          : this.getUiModule().textColorSetting.getValue();
-      String label = StudioControlStyle.fitText(name, labelWidth);
-      if (!label.isEmpty()) font.drawWithShadow(poseStack, label, textX, textY, textColor);
+      // Keep normal-size names whenever possible; a slight reduction can recover
+      // borderline labels without moving the favorite or expand hit targets.
+      float nameWidth = StudioControlStyle.measureTextOrNaN(name);
+      float nameScale = refined ? ModuleRowText.nameScale(nameWidth, labelWidth) : 1F;
+      String label = nameScale < 1F ? name : StudioControlStyle.fitText(name, labelWidth);
+      if (!label.isEmpty()) {
+         if (nameScale == 1F) {
+            font.drawWithShadow(poseStack, label, textX, textY, textColor);
+         } else {
+            float nameY = textY + (1F - nameScale) * font.getHeight() / 2F;
+            font.drawWithShadow(poseStack, label, textX, nameY, nameScale, textColor);
+         }
+      }
 
       String status = "";
       if (label.equals(name)) {
@@ -485,7 +496,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       }
       if (!status.isEmpty() && label.equals(name)) {
          float statusScale = font.isCustomRendererAvailable() ? 0.65F : 0.5F;
-         float labelPixels = StudioControlStyle.measureText(label);
+         float labelPixels = StudioControlStyle.measureText(label) * nameScale;
          float available = labelWidth - labelPixels - 3;
          String fitted = StudioControlStyle.fitText(status, available / statusScale);
          if (!fitted.isEmpty()) {
@@ -571,12 +582,14 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          ClientContext.getClickGui().setTooltipText(
             favorite ? "Remove from favourites" : "Add to favourites"
          );
-      } else if (this.getUiModule().descriptionsSetting.getValue()
-         && this.isMouseOver(mouseX, mouseY)) {
-         ClientContext.getClickGui()
-            .setTooltipText(
-               this.module.getName() + "\n" + this.module.getDescription() + "\n" + this.module.getRuntimeStatus()
-            );
+      } else if (this.isMouseOver(mouseX, mouseY)) {
+         if (this.getUiModule().descriptionsSetting.getValue()) {
+            ClientContext.getClickGui().setTooltipText(
+               name + "\n" + this.module.getDescription() + "\n" + this.module.getRuntimeStatus());
+         } else if (refined && !label.equals(name)) {
+            // A clipped name must remain discoverable even with descriptions disabled.
+            ClientContext.getClickGui().setTooltipText(name);
+         }
       }
    }
 
