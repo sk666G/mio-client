@@ -21,6 +21,33 @@ final class ModuleRowText {
       return measuredWidth * 0.9F <= availableWidth ? 0.9F : 1F;
    }
 
+   /** Never display a broken bracketed shortcut or a misleading partial key name. */
+   static String fitStatus(String status, float width, ToDoubleFunction<String> measure) {
+      if (status.isEmpty() || !Float.isFinite(width) || width <= 0F) return "";
+      if (fits(status, width, measure)) return status;
+      int open = status.indexOf('[');
+      if (open < 0 || !status.endsWith("]")) return "";
+      String key = status.substring(open + 1, status.length() - 1);
+      String compact = switch (key.replace('_', ' ')) {
+         case "RIGHT SHIFT" -> "RSHIFT";
+         case "LEFT SHIFT" -> "LSHIFT";
+         case "RIGHT CONTROL", "RIGHT CTRL" -> "RCTRL";
+         case "LEFT CONTROL", "LEFT CTRL" -> "LCTRL";
+         case "RIGHT ALT" -> "RALT";
+         case "LEFT ALT" -> "LALT";
+         case "PAGE UP" -> "PGUP";
+         case "PAGE DOWN" -> "PGDN";
+         default -> key;
+      };
+      String candidate = status.substring(0, open) + "[" + compact + "]";
+      return fits(candidate, width, measure) ? candidate : "";
+   }
+
+   private static boolean fits(String text, float width, ToDoubleFunction<String> measure) {
+      double measured = measure.applyAsDouble(text);
+      return Double.isFinite(measured) && measured >= 0 && measured <= width;
+   }
+
    static boolean showFavoriteControl(boolean docked, boolean preferencesAvailable) {
       return docked && preferencesAvailable;
    }

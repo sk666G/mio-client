@@ -12,6 +12,18 @@ class ModuleRowTextTest {
       assertEquals(0.0F, ModuleRowText.labelWidth(5, true, true));
    }
 
+   @Test void shortcutLabelsStayWholeOrUseUnambiguousAbbreviations() {
+      java.util.function.ToDoubleFunction<String> width = String::length;
+      assertEquals("[RIGHT_SHIFT]", ModuleRowText.fitStatus("[RIGHT_SHIFT]", 13, width));
+      assertEquals("[RSHIFT]", ModuleRowText.fitStatus("[RIGHT_SHIFT]", 8, width));
+      assertEquals("", ModuleRowText.fitStatus("[RIGHT_SHIFT]", 7, width));
+      assertEquals("beta [LCTRL]", ModuleRowText.fitStatus("beta [LEFT_CONTROL]", 12, width));
+      assertEquals("[F4]", ModuleRowText.fitStatus("[F4]", 4, width));
+      assertEquals("", ModuleRowText.fitStatus("[F4]", 3, width));
+      assertEquals("", ModuleRowText.fitStatus("[A]", Float.NaN, width));
+      assertEquals("", ModuleRowText.fitStatus("[A]", 20, v -> Double.NaN));
+   }
+
    @Test void floatingRowsRemoveFavoriteSlotAndRecoverLabelWidth() {
       assertFalse(ModuleRowText.showFavoriteControl(false, true));
       assertFalse(ModuleRowText.showFavoriteControl(false, false));
