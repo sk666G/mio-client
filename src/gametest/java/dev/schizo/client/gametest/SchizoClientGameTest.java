@@ -291,6 +291,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             verifyMeshDrawOwnership();
             verifyGuiFlushRecovery();
             verifyProjectionRestoration();
+            dev.schizo.client.render.ShaderRuntimeAcceptance.verify();
          });
 
          context.getInput().pressKey(GLFW.GLFW_KEY_RIGHT_SHIFT);
