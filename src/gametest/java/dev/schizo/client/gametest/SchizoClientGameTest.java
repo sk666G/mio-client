@@ -590,6 +590,30 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                throw new IllegalStateException("Inspector target is not the visible searched module");
             }
             double scale = dev.schizo.client.render.GuiScaleUtils.calculateScaleMultiplier(studio.getGuiScale());
+            if (!panel.isDocked()) {
+               var module = component.getModule();
+               var preferences = ClientContext.modulePreferencesRegistry;
+               boolean wasEnabled = module.isToggled();
+               boolean wasFavorite = preferences.isFavorite(module);
+               // The removed favorite target must behave like ordinary row space.
+               double reclaimedX = panel.getX() + panel.getWidth() - 21;
+               if (panel.findVisibleModuleAt(reclaimedX, y) != component) {
+                  throw new IllegalStateException("Reclaimed row space is not visible");
+               }
+               var leftClick = new MouseButtonEvent(reclaimedX * scale, y * scale,
+                  new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, 0));
+               try {
+                  studio.mouseClicked(leftClick, false);
+                  studio.mouseReleased(leftClick);
+                  if (module.isToggled() == wasEnabled || preferences.isFavorite(module) != wasFavorite) {
+                     throw new IllegalStateException("Removed favorite target intercepted module toggle");
+                  }
+               } finally {
+                  module.setToggled(wasEnabled);
+                  if (preferences.isFavorite(module) != wasFavorite) preferences.toggleFavorite(module);
+               }
+               dev.schizo.client.ClientAccess.logger.info("Floating module row reclaimed favorite space passed.");
+            }
             var click = new MouseButtonEvent(x * scale, y * scale, new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_RIGHT, 0));
             studio.mouseClicked(click, false);
             studio.mouseReleased(click);
