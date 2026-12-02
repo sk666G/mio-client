@@ -23,10 +23,19 @@ final class NumericControlInput {
       return value.toString();
    }
 
+   /**
+    * Exact numeric values keep priority. Descriptive boundary labels (such as
+    * Unlimited) share space with the name, just like dropdown values.
+    */
+   static float valueBudget(float width, float nameWidth, boolean boundaryLabel) {
+      if (!Float.isFinite(width) || width <= 0F) return 0F;
+      return boundaryLabel ? EnumDropdownGeometry.valueBudget(width, nameWidth) : width;
+   }
+
    /** Reserve the value's measured width before fitting the setting name. */
    static float labelWidth(float width, float valueWidth) {
       if (!Float.isFinite(width) || !Float.isFinite(valueWidth) || width <= 0 || valueWidth < 0) return 0F;
-      return Math.max(0F, width - valueWidth - 4F);
+      return Math.max(0F, width - valueWidth - (valueWidth > 0F ? 4F : 0F));
    }
 
    static Double parse(String input,double min,double max,boolean whole) {

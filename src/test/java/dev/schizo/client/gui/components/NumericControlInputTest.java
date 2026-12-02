@@ -24,6 +24,22 @@ class NumericControlInputTest {
       assertEquals(0F, NumericControlInput.labelWidth(10F, -4F));
    }
 
+   @Test void boundaryLabelsShareWidthButExactNumbersKeepPriority() {
+      assertEquals(100F, NumericControlInput.valueBudget(100F, 90F, false));
+      assertEquals(48F, NumericControlInput.valueBudget(100F, 90F, true));
+      assertEquals(86F, NumericControlInput.valueBudget(100F, 10F, true));
+      assertEquals(100F, NumericControlInput.labelWidth(100F, 0F));
+      assertEquals(0F, NumericControlInput.valueBudget(Float.NaN, 30F, false));
+      assertEquals(0F, NumericControlInput.valueBudget(-1F, 30F, true));
+      for (int width = 20; width <= 180; width++) {
+         for (int name = 1; name <= 200; name++) {
+            float budget = NumericControlInput.valueBudget(width, name, true);
+            assertTrue(NumericControlInput.labelWidth(width, budget) >= Math.min(name, (width - 4F) / 2F));
+            assertEquals(width, NumericControlInput.valueBudget(width, name, false));
+         }
+      }
+   }
+
    @Test void integerDragAlwaysYieldsAWholeNumberIncludingNegativeRanges() {
       for(int i=-100;i<=1100;i++) {
          double result=NumericControlInput.slider(i/10.0,0,100,-20,31,true);

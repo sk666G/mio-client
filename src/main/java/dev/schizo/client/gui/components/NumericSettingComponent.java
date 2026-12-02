@@ -300,7 +300,8 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          this.getUiModule().colorSetting.getValue()
       );
       }
-      String valueText = this.setting.shouldDisplayBoundaryLabel()
+      boolean boundaryLabel = this.setting.shouldDisplayBoundaryLabel();
+      String valueText = boundaryLabel
          ? this.setting.getBoundaryLabel()
          : this.currentNumberText() + this.numberSetting.getUnit();
       String displayText = this.setting.getName() + ": " + valueText;
@@ -321,10 +322,18 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          FontRenderer font = FontRenderer.INSTANCE;
          float textY = y + Math.max(0, this.getTextYOffset() - 2);
          Color textColor = this.getUiModule().textColorSetting.getValue();
-         String fittedValue = StudioControlStyle.fitText(valueText, trackWidth);
-         float valueWidth = StudioControlStyle.measureText(fittedValue);
+         String name = this.setting.getName();
+         float nameWidth = boundaryLabel ? StudioControlStyle.measureTextOrNaN(name) : 0F;
+         float valueBudget = NumericControlInput.valueBudget(trackWidth, nameWidth, boundaryLabel);
+         String fittedValue = StudioControlStyle.fitText(valueText, valueBudget);
+         float valueWidth = fittedValue.isEmpty() ? 0F : StudioControlStyle.measureTextOrNaN(fittedValue);
+         // Invalid measurements cannot justify right alignment or a shared row.
+         if (!Float.isFinite(valueWidth) || valueWidth > valueBudget) {
+            fittedValue = "";
+            valueWidth = 0F;
+         }
          float labelWidth = NumericControlInput.labelWidth(trackWidth, valueWidth);
-         String fittedLabel = StudioControlStyle.fitText(this.setting.getName(), labelWidth);
+         String fittedLabel = StudioControlStyle.fitText(name, labelWidth);
          if (!fittedLabel.isEmpty()) font.drawWithoutShadow(poseStack, fittedLabel, x + inset, textY, textColor);
          if (!fittedValue.isEmpty()) font.drawWithoutShadow(poseStack, fittedValue,
             x + inset + Math.max(0F, trackWidth - valueWidth), textY, textColor);
