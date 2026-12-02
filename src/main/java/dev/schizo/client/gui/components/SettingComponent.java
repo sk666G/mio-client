@@ -150,9 +150,14 @@ public abstract class SettingComponent<T> extends AbstractComponent {
 
    @Override
    public void render(PoseStack poseStack, double mouseX, double mouseY) {
+      this.renderWithLabelTooltip(poseStack, mouseX, mouseY, null);
+   }
+
+   /** Supplement, rather than replace, existing descriptions and compatibility notices. */
+   protected void renderWithLabelTooltip(PoseStack poseStack, double mouseX, double mouseY, String fullLabel) {
       boolean mouseOver = this.isMouseOver(mouseX, mouseY);
+      String tooltip = null;
       if (mouseOver && this.parentCloseState instanceof ModuleComponent parentModule) {
-         String tooltip = null;
          if (this.getUiModule().descriptionsSetting.getValue()
             && this.getUiModule().settingsSetting.getValue()) {
             String moduleConfigName = parentModule.getModule().getConfigName();
@@ -182,8 +187,11 @@ public abstract class SettingComponent<T> extends AbstractComponent {
             }
          }
 
-         if (tooltip != null && !tooltip.isBlank()) {
-            ClientContext.getClickGui().setTooltipText(tooltip);
+      }
+      if (mouseOver) {
+         tooltip = SettingTooltipText.withFullLabel(fullLabel, tooltip);
+         if (tooltip != null && !tooltip.isBlank() && this.getClickGui() != null) {
+            this.getClickGui().setTooltipText(tooltip);
          }
       }
 

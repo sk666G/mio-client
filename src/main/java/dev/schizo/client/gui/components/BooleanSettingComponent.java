@@ -61,11 +61,15 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> implement
          this.enabledAnimation.setTarget(enabled, dev.schizo.client.gui.UiMotionPolicy.durationMillis(130L, this.getUiModule().getAnimationSpeed()));
          enabledProgress = this.enabledAnimation.getValue();
       }
-      super.render(poseStack, mouseX, mouseY);
       if (this.refinedRow()) {
-         renderRefinedRow(poseStack, enabledProgress);
+         String name = this.setting.getName();
+         String label = StudioControlStyle.fitText(name, BooleanRowGeometry.labelWidth(
+            this.panel.getWidth(), this.setting.groupOnly, this.setting.visibilityDependency));
+         this.renderWithLabelTooltip(poseStack, mouseX, mouseY, name.equals(label) ? null : name);
+         renderRefinedRow(poseStack, enabledProgress, label);
          return;
       }
+      super.render(poseStack, mouseX, mouseY);
       if (!this.setting.groupOnly) {
          float fillWidth = BooleanRowGeometry.legacyFillWidth(
             this.panel.getWidth(), this.getHorizontalPadding(), enabledProgress);
@@ -153,7 +157,7 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> implement
       }
    }
 
-   private void renderRefinedRow(PoseStack pose, float progress) {
+   private void renderRefinedRow(PoseStack pose, float progress, String label) {
       float x = this.panel.getX(), y = this.panel.getY() + this.yOffset;
       float w = this.panel.getWidth(), h = this.getBaseHeight();
       boolean group = this.setting.groupOnly, dependency = this.setting.visibilityDependency;
@@ -166,7 +170,6 @@ public class BooleanSettingComponent extends SettingComponent<Boolean> implement
             y + (h - 10) / 2, progress, accent);
       }
       FontRenderer font = FontRenderer.INSTANCE;
-      String label = StudioControlStyle.fitText(this.setting.getName(), BooleanRowGeometry.labelWidth(w, group, dependency));
       font.drawWithoutShadow(pose, label, x + BooleanRowGeometry.LEFT, y + this.getTextYOffset(),
          this.getUiModule().textColorSetting.getValue());
       if (dependency || group) {
