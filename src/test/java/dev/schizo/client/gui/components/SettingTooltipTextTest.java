@@ -33,6 +33,14 @@ class SettingTooltipTextTest {
          SettingTooltipText.truncatedPair("Mode:", "Mode:", "Default", ""), "Description"));
    }
 
+   @Test void numericPairsRevealExactValuesWithoutInterruptingInputCapture() {
+      assertNull(SettingTooltipText.numericPair("Scale", "Scale", "1.25", "1.25", true));
+      assertEquals("Scale: 1.25", SettingTooltipText.numericPair("Scale", "Sc...", "1.25", "1.25", true));
+      assertEquals("Scale: 1.25", SettingTooltipText.numericPair("Scale", "Scale", "1.25", "", true));
+      assertEquals("Limit: Unlimited", SettingTooltipText.numericPair("Limit", "", "Unlimited", "Un...", true));
+      assertNull(SettingTooltipText.numericPair("Scale", "", "1.25", "", false));
+   }
+
    @Test void unchangedLabelsDoNotCreateOrDuplicateTooltips() {
       assertNull(SettingTooltipText.withFullLabel(null, null));
       assertEquals("Name", SettingTooltipText.withFullLabel("Name", "Name"));

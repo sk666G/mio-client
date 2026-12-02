@@ -15,6 +15,12 @@ final class SettingTooltipText {
       return name + " " + value;
    }
 
+   /** Numeric rows display separate fields without a colon; add it only in the tooltip. */
+   static String numericPair(String name, String fittedName, String value, String fittedValue, boolean idle) {
+      if (!idle || (java.util.Objects.equals(name, fittedName) && java.util.Objects.equals(value, fittedValue))) return null;
+      return name + ": " + value;
+   }
+
    static String withFullLabel(String fullLabel, String existing) {
       if (fullLabel == null || fullLabel.isBlank()) return existing;
       if (existing == null || existing.isBlank()) return fullLabel;

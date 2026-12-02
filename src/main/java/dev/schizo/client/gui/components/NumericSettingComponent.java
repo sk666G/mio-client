@@ -263,20 +263,16 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          return;
       }
 
-      super.render(poseStack, mouseX, mouseY);
-      if(this.hovered && !inputError.isEmpty() && this.getClickGui()!=null) this.getClickGui().setTooltipText(inputError);
-      if (this.hovered
-         && this.editing) {
-         ClientScreen.cursor = CursorType.INPUT;
-      }
-
+      boolean refined = this.panel.isDocked() || this.refinedSlider();
       if (this.editing && this.draft != null) {
+         this.renderNumericHover(poseStack, mouseX, mouseY, null);
          this.renderDraft(poseStack);
          return;
       }
+      if (!refined) this.renderNumericHover(poseStack, mouseX, mouseY, null);
 
       float fillProgress = StudioControlGeometry.clampProgress(this.sliderFillAnimation.getValue());
-      if (!this.panel.isDocked() && !this.refinedSlider()) {
+      if (!refined) {
       GuiDrawUtils.fillRect(
          poseStack,
          this.sliderX
@@ -308,17 +304,13 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       String measuredText = displayText;
       String drawnText = displayText;
 
-      if (this.panel.isDocked() || this.refinedSlider()) {
+      if (refined) {
          float x = this.panel.getX(), y = this.panel.getY() + this.yOffset;
          float w = this.panel.getWidth(), h = this.getHeight();
          Color accent = this.getUiModule().colorSetting.getValue();
          int inset = this.trackInset();
          float trackWidth = Math.max(1, this.trackWidth());
          float p = fillProgress;
-         float hover = StudioControlGeometry.clampProgress(this.getHoverAnimationValue());
-         StudioControlStyle.softRect(poseStack, x + 5, y + 1, w - 10, h - 2,
-            dev.schizo.client.render.ColorUtils.withAlphaArgb(Color.WHITE, Math.round(9 + 14 * hover)));
-         if (h >= 11) StudioControlStyle.slider(poseStack, x + inset, y + h - 3, trackWidth, p, accent);
          FontRenderer font = FontRenderer.INSTANCE;
          float textY = y + Math.max(0, this.getTextYOffset() - 2);
          Color textColor = this.getUiModule().textColorSetting.getValue();
@@ -334,6 +326,13 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          }
          float labelWidth = NumericControlInput.labelWidth(trackWidth, valueWidth);
          String fittedLabel = StudioControlStyle.fitText(name, labelWidth);
+         String fullLabel = SettingTooltipText.numericPair(name, fittedLabel, valueText, fittedValue,
+            !this.dragging && !this.selecting && !this.editing);
+         this.renderNumericHover(poseStack, mouseX, mouseY, fullLabel);
+         float hover = StudioControlGeometry.clampProgress(this.getHoverAnimationValue());
+         StudioControlStyle.softRect(poseStack, x + 5, y + 1, w - 10, h - 2,
+            dev.schizo.client.render.ColorUtils.withAlphaArgb(Color.WHITE, Math.round(9 + 14 * hover)));
+         if (h >= 11) StudioControlStyle.slider(poseStack, x + inset, y + h - 3, trackWidth, p, accent);
          if (!fittedLabel.isEmpty()) font.drawWithoutShadow(poseStack, fittedLabel, x + inset, textY, textColor);
          if (!fittedValue.isEmpty()) font.drawWithoutShadow(poseStack, fittedValue,
             x + inset + Math.max(0F, trackWidth - valueWidth), textY, textColor);
@@ -360,6 +359,15 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
                   .getValue()
             )
       );
+   }
+
+   /** Sample hover once, retaining validation errors ahead of explanatory labels. */
+   private void renderNumericHover(PoseStack poseStack, double mouseX, double mouseY, String fullLabel) {
+      this.renderWithLabelTooltip(poseStack, mouseX, mouseY, fullLabel);
+      if (this.hovered && !this.inputError.isEmpty() && this.getClickGui() != null) {
+         this.getClickGui().setTooltipText(this.inputError);
+      }
+      if (this.hovered && this.editing) ClientScreen.cursor = CursorType.INPUT;
    }
 
    @Override
