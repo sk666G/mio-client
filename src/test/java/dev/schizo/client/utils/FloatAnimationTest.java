@@ -9,6 +9,48 @@ class FloatAnimationTest {
    private static final long MILLIS = 1_000_000L;
 
    @Test
+   void floatingScrollRespondsAndSettlesWithoutOvershoot() {
+      AtomicLong clock = new AtomicLong();
+      FloatAnimation animation = new FloatAnimation(clock::get);
+      FloatAnimation.Curve curve = dev.schizo.client.gui.UiMotionPolicy::scrollProgress;
+      animation.setTarget(-100F, 140L);
+      clock.set(70L * MILLIS);
+      assertEquals(-75F, animation.getValue(curve), 0.00001F);
+      animation.setTarget(-20F, 140L);
+      assertEquals(-75F, animation.getValue(curve), 0.00001F);
+      float previous = -75F;
+      for (int step = 1; step <= 140; step++) {
+         clock.set((70L + step) * MILLIS);
+         float value = animation.getValue(curve);
+         org.junit.jupiter.api.Assertions.assertTrue(value >= previous && value <= -20F);
+         previous = value;
+      }
+      assertEquals(-20F, animation.getValue(curve));
+   }
+
+   @Test
+   void continuousTargetGuardPreservesAnimationAndReducedMotion() {
+      boolean previous = dev.schizo.client.gui.UiMotionPolicy.isReducedMotion();
+      try {
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(false);
+         AtomicLong clock = new AtomicLong();
+         FloatAnimation animation = new FloatAnimation(clock::get);
+         org.junit.jupiter.api.Assertions.assertTrue(animation.needsTimedTarget(-100F));
+         animation.setTarget(-100F, 140L);
+         clock.set(70L * MILLIS);
+         org.junit.jupiter.api.Assertions.assertFalse(animation.needsTimedTarget(-100F));
+         assertEquals(-50F, animation.getValue(), 0.00001F);
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(true);
+         org.junit.jupiter.api.Assertions.assertTrue(animation.needsTimedTarget(-100F));
+         animation.setTarget(-100F, 140L);
+         assertEquals(-100F, animation.getValue());
+         org.junit.jupiter.api.Assertions.assertFalse(animation.needsTimedTarget(-100F));
+      } finally {
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(previous);
+      }
+   }
+
+   @Test
    void interpolatesUsingTheMonotonicClock() {
       AtomicLong clock = new AtomicLong(1_000_000_000L);
       FloatAnimation animation = new FloatAnimation(clock::get);

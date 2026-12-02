@@ -39,6 +39,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       true,
       180L
    );
+   private static final FloatAnimation.Curve FLOATING_SCROLL_CURVE = dev.schizo.client.gui.UiMotionPolicy::scrollProgress;
    private final FloatAnimation scrollAnimation = new FloatAnimation();
    private float displayedScrollOffset;
    private final FloatAnimation topScrollFadeAnimation = new FloatAnimation();
@@ -391,9 +392,13 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          this.updateLayout(visible);
       }
       this.recoverScrollOffset();
-      this.scrollAnimation.setTarget((float)this.scrollOffset,
-         dev.schizo.client.gui.UiMotionPolicy.durationMillis(140L, this.getUiModule().getAnimationSpeed()));
-      float sampled = this.scrollAnimation.getValue();
+      float scrollTarget = (float)this.scrollOffset;
+      if (this.scrollAnimation.needsTimedTarget(scrollTarget)) {
+         this.scrollAnimation.setTarget(scrollTarget,
+            dev.schizo.client.gui.UiMotionPolicy.durationMillis(140L, this.getUiModule().getAnimationSpeed()));
+      }
+      float sampled = coherentCategory && !this.isDocked()
+         ? this.scrollAnimation.getValue(FLOATING_SCROLL_CURVE) : this.scrollAnimation.getValue();
       if (sampled != this.displayedScrollOffset) {
          float previous = this.displayedScrollOffset;
          // Category geometry is current because updateLayout ran above.
