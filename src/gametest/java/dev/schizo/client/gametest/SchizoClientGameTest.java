@@ -180,6 +180,49 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
       dev.schizo.client.ClientAccess.logger.info("Legacy red UI import and round trip passed.");
    }
 
+   /** Exercise the production splash drawing path at deterministic progress values. */
+   private static final class LoadingEvidenceScreen extends Screen {
+      private final float progress;
+
+      private LoadingEvidenceScreen(float progress) {
+         super(net.minecraft.network.chat.Component.literal("Loading renderer test"));
+         this.progress = progress;
+      }
+
+      @Override
+      public void render(net.minecraft.client.gui.GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+         dev.schizo.client.render.LoadingOverlayRenderer.render(graphics, 1F, 1F, 0.75F, false);
+         int width = graphics.guiWidth();
+         int height = graphics.guiHeight();
+         int halfBar = Math.max(2, Math.min(150, width / 3));
+         int left = width / 2 - halfBar;
+         int right = width / 2 + halfBar;
+         int y = height * 3 / 4;
+         dev.schizo.client.render.LoadingOverlayRenderer.renderProgress(
+            graphics, left, y, right, y + 10, progress, 1F);
+      }
+
+      @Override
+      public boolean isPauseScreen() {
+         return false;
+      }
+   }
+
+   private static void verifyLoadingRendererEvidence(ClientGameTestContext context) {
+      try {
+         context.setScreen(() -> new LoadingEvidenceScreen(0.5F));
+         context.waitTicks(5);
+         context.takeScreenshot("schizo-loading-renderer-half");
+         context.setScreen(() -> new LoadingEvidenceScreen(1F));
+         context.waitTicks(5);
+         context.takeScreenshot("schizo-loading-renderer-full");
+      } finally {
+         context.setScreen(() -> null);
+      }
+      context.waitTicks(2);
+      dev.schizo.client.ClientAccess.logger.info("Loading renderer evidence captured.");
+   }
+
    @Override
    public void runTest(ClientGameTestContext context) {
       if ("verify-disarmed".equals(System.getenv("SCHIZO_SAFE_MODE_SMOKE"))) {
@@ -345,6 +388,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             dev.schizo.client.render.ShaderRuntimeAcceptance.verify();
          });
 
+         verifyLoadingRendererEvidence(context);
          context.getInput().pressKey(GLFW.GLFW_KEY_RIGHT_SHIFT);
          context.waitForScreen(ClickGuiScreen.class);
          context.waitTicks(3);
