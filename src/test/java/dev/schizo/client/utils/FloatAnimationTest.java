@@ -147,6 +147,53 @@ class FloatAnimationTest {
    }
 
    @Test
+   void guardedTimedBooleanTargetsMatchUnconditionalUpdates() {
+      boolean previous = dev.schizo.client.gui.UiMotionPolicy.isReducedMotion();
+      try {
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(false);
+         AtomicLong clock = new AtomicLong();
+         FloatAnimation reference = new FloatAnimation(clock::get);
+         FloatAnimation guarded = new FloatAnimation(clock::get);
+         int requests = 0;
+         for (int frame = 0; frame < 1000; frame++) {
+            boolean target = frame / 47 % 2 == 0;
+            dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(frame >= 200 && frame < 270);
+            long duration = frame < 500 ? 65L : 130L;
+            reference.setTarget(target, duration);
+            if (guarded.needsTimedTarget(target)) {
+               guarded.setTarget(target, duration);
+               requests++;
+            }
+            assertEquals(reference.getValue(), guarded.getValue(), 0F);
+            clock.addAndGet(4L * MILLIS);
+         }
+         org.junit.jupiter.api.Assertions.assertTrue(requests < 30);
+      } finally {
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(previous);
+      }
+   }
+
+   @Test
+   void guardedTargetStillSettlesReducedMotionWithoutSampling() {
+      boolean previous = dev.schizo.client.gui.UiMotionPolicy.isReducedMotion();
+      try {
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(false);
+         AtomicLong clock = new AtomicLong();
+         FloatAnimation animation = new FloatAnimation(clock::get);
+         animation.setTarget(true, 1000L);
+         clock.set(200L * MILLIS);
+         org.junit.jupiter.api.Assertions.assertFalse(animation.needsTimedTarget(true));
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(true);
+         org.junit.jupiter.api.Assertions.assertTrue(animation.needsTimedTarget(true));
+         animation.setTarget(true, 1000L);
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(false);
+         assertEquals(1F, animation.getValue());
+      } finally {
+         dev.schizo.client.gui.UiMotionPolicy.setReducedMotion(previous);
+      }
+   }
+
+   @Test
    void identicalTargetsDoNotRestartActiveAnimation() {
       AtomicLong clock=new AtomicLong();
       FloatAnimation animation=new FloatAnimation(clock::get);

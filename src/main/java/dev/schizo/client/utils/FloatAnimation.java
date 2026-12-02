@@ -58,6 +58,16 @@ public class FloatAnimation {
       this.lastEasing = null;
    }
 
+   /**
+    * For callers that always request a positive duration, skip computing that
+    * duration when the boolean target is unchanged. Reduced motion must still
+    * settle an active segment even if no sample is requested this frame.
+    */
+   public boolean needsTimedTarget(boolean targetState) {
+      return this.targetValue != (targetState ? 1F : 0F)
+         || (this.durationNanos > 0L && UiMotionPolicy.isReducedMotion());
+   }
+
    public void setTarget(boolean targetState, long newDurationMillis) {
       float decodedTarget = targetState ? 1.0F : 0.0F;
       this.setTarget(decodedTarget, newDurationMillis);

@@ -121,11 +121,10 @@ public abstract class AbstractComponent implements ClientAccess, GuiElement {
          this.hovered = false;
       }
 
-      this.hoverAnimation
-         .setTarget(
-            mouseOver, dev.schizo.client.gui.UiMotionPolicy.durationMillis(65L,
-               this.getUiModule().getAnimationSpeed())
-         );
+      if (this.hoverAnimation.needsTimedTarget(mouseOver)) {
+         this.hoverAnimation.setTarget(mouseOver, dev.schizo.client.gui.UiMotionPolicy.durationMillis(
+            65L, this.getUiModule().getAnimationSpeed()));
+      }
       GuiElement.super.render(stack, mouseX, mouseY);
    }
 
