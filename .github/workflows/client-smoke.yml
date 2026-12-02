@@ -132,7 +132,7 @@ jobs:
             exit 1
           fi
 
-          if grep -Eiq             'MixinApplyError|InvalidMixinException|InjectionError|MixinTransformerError|Exception in thread "Render thread"|Crash report saved to'             "$log_file" client-smoke.out; then
+          if grep -Eiq             'MixinApplyError|InvalidMixinException|InjectionError|MixinTransformerError|StackOverflowError|Setting change callback failed|Exception in thread "Render thread"|Crash report saved to'             "$log_file" client-smoke.out; then
             printf '%s\n' 'Fatal client or mixin failure signature detected.' >&2
             exit 1
           fi

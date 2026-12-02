@@ -129,6 +129,47 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
       }
    }
 
+   /** Exercise a legacy visual-only import in the initialized client, then restore its preferences. */
+   private static void verifyLegacyRedUiImport() {
+      var ui = ClientContext.getModule(UIModule.class);
+      var original = ui.toJson().deepCopy();
+      var input = com.google.gson.JsonParser.parseString("""
+         {"settings":{
+            "Style":"Slim","Scale":1.0,"AnimSpeed":1.0,
+            "TextColor":{"rgba":[159,0,0,255],"rainbow":false,"sync":false},
+            "EnabledColor":{"rgba":[126,0,0,255],"rainbow":false,"sync":false},
+            "Color":{"rgba":[138,0,0,130],"rainbow":false,"sync":false},
+            "BgColor":{"rgba":[12,12,12,180],"rainbow":false,"sync":false},
+            "BgButton":{"rgba":[255,0,0,255],"rainbow":false,"sync":false},
+            "BgEnabled":{"rgba":[93,0,0,90],"rainbow":false,"sync":false},
+            "Tint":{"rgba":[0,0,0,122],"rainbow":false,"sync":false},
+            "GradientColor":{"rgba":[128,0,0,87],"rainbow":false,"sync":false}
+         }}
+         """);
+      try {
+         ui.fromJson(input);
+         if (!ui.getLastConfigLoadIssues().isEmpty()
+            || ui.paletteSetting.getValue() != UIModule.PaletteChoice.CUSTOM
+            || ui.styleSetting.getValue() != UIModule.StyleChoice.SLIM
+            || !ui.snapshotPalette().equals(UIModule.PaletteChoice.ZIO_RED.getPalette())
+            || !new java.awt.Color(159, 0, 0, 255).equals(ui.textColorSetting.getValue())
+            || !new java.awt.Color(126, 0, 0, 255).equals(ui.enabledColorSetting.getValue())) {
+            throw new IllegalStateException("Legacy red UI import did not preserve the reference colors");
+         }
+         var roundTrip = ui.toJson().deepCopy();
+         ui.fromJson(roundTrip);
+         if (!ui.getLastConfigLoadIssues().isEmpty() || !roundTrip.equals(ui.toJson())) {
+            throw new IllegalStateException("Legacy red UI settings failed a serialization round trip");
+         }
+      } finally {
+         ui.fromJson(original);
+      }
+      if (!ui.getLastConfigLoadIssues().isEmpty() || !original.equals(ui.toJson())) {
+         throw new IllegalStateException("Legacy red UI test failed to restore the previous settings");
+      }
+      dev.schizo.client.ClientAccess.logger.info("Legacy red UI import and round trip passed.");
+   }
+
    @Override
    public void runTest(ClientGameTestContext context) {
       if ("verify-disarmed".equals(System.getenv("SCHIZO_SAFE_MODE_SMOKE"))) {
@@ -228,6 +269,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                || ClientContext.frameTiming == null) {
                throw new IllegalStateException("Schizo client services are incomplete");
             }
+            verifyLegacyRedUiImport();
             firstLevel.set(minecraft.level);
             firstPlayer.set(minecraft.player);
             if ("2".equals(restartPass)) {

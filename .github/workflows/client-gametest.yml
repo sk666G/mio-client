@@ -61,7 +61,7 @@ jobs:
             fi
 
             # A failed test or client crash must never be retried as a dependency outage.
-            if grep -Eiq 'Client gametests failed with an exception|SchizoClientGameTest\.java:|MixinApplyError|InvalidMixinException|InjectionError|MixinTransformerError|Minecraft has crashed|Crash report saved' client-gametest-gradle.out; then
+            if grep -Eiq 'Client gametests failed with an exception|SchizoClientGameTest\.java:|MixinApplyError|InvalidMixinException|InjectionError|MixinTransformerError|StackOverflowError|Setting change callback failed|Minecraft has crashed|Crash report saved' client-gametest-gradle.out; then
               exit "$gradle_status"
             fi
 
@@ -84,6 +84,7 @@ jobs:
           run_dir="build/run/clientGameTest"
           log="$run_dir/logs/latest.log"
           test -s "$log"
+          grep -Fq "Legacy red UI import and round trip passed." "$log"
           if [ "$SCHIZO_STABILITY_SMOKE" = 1 ]; then
             grep -Fq 'Stability smoke completed 25 HUD Editor cycles and 25 Crosshair toggle pairs' "$log"
           fi
@@ -94,7 +95,7 @@ jobs:
             exit 1
           fi
 
-          if grep -E 'MixinApplyError|InvalidMixinException|InjectionError|MixinTransformerError|Minecraft has crashed|Crash report saved|No active custom font atlas' "$log" client-gametest-gradle.out; then
+          if grep -E 'MixinApplyError|InvalidMixinException|InjectionError|MixinTransformerError|StackOverflowError|Setting change callback failed|Minecraft has crashed|Crash report saved|No active custom font atlas' "$log" client-gametest-gradle.out; then
             echo "Fatal mixin/crash signature found in successful client gametest log" >&2
             exit 1
           fi
