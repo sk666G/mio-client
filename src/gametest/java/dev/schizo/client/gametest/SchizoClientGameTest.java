@@ -618,6 +618,19 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             studio.mouseClicked(click, false);
             studio.mouseReleased(click);
             if (!component.isOpen()) throw new IllegalStateException("Module settings did not open");
+            int expectedHeight = component.getHeight();
+            int originalOffset = component.getYOffset();
+            int expectedChildY = originalOffset + component.getBaseHeight();
+            if (component.layoutAt(originalOffset) != expectedHeight) {
+               throw new IllegalStateException("Combined row layout changed measured height");
+            }
+            for (var child : component.children) {
+               if (child.getYOffset() != expectedChildY) {
+                  throw new IllegalStateException("Combined row layout changed setting position");
+               }
+               expectedChildY += child.getHeight();
+            }
+            dev.schizo.client.ClientAccess.logger.info("Combined module row layout geometry passed.");
          });
          context.waitTicks(10);
          awaitClientScreenEntry(context);

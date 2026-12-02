@@ -64,6 +64,11 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
 
    @Override
    public void setYOffset(int yOffset) {
+      this.layoutAt(yOffset);
+   }
+
+   /** Position the row and its settings, returning its height from the same base-height sample. */
+   public final int layoutAt(int yOffset) {
       this.yOffset = yOffset;
       int baseHeight = this.getBaseHeight();
       int childY = this.yOffset + baseHeight;
@@ -73,6 +78,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
             childY += child.getHeight();
          }
       }
+      return Math.max(baseHeight, (int)this.animatedHeight);
    }
 
    @Override

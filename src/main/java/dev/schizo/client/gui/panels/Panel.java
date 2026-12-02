@@ -120,9 +120,12 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          + 1
          + animatedScrollOffset;
 
+      boolean category = this instanceof ModuleCategoryPanel;
       for (GuiElement child : this.children) {
          if (!visible.test(child)) {
             child.setYOffset(0);
+         } else if (category && child.getClass() == ModuleComponent.class) {
+            nextYOffset += ((ModuleComponent)child).layoutAt(nextYOffset);
          } else {
             child.setYOffset(nextYOffset);
             nextYOffset += child.getHeight();
