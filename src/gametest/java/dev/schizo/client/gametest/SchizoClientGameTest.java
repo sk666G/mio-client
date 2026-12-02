@@ -130,12 +130,11 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
    }
 
    /** Exercise a legacy visual-only import in the initialized client, then restore its preferences. */
-   private static void verifyLegacyRedUiImport() {
-      var ui = ClientContext.getModule(UIModule.class);
-      var original = ui.toJson().deepCopy();
+   private static void verifyLegacyRedUiImport(ClientGameTestContext context) {
+      var original = new AtomicReference<com.google.gson.JsonElement>();
       var input = com.google.gson.JsonParser.parseString("""
          {"settings":{
-            "Style":"Slim","Scale":1.0,"AnimSpeed":1.0,
+            "Style":"Slim","Scale":1.0,"AnimSpeed":1.0,"Binds":true,"Snow":true,"Gradient":true,"Line":true,"Gear":true,
             "TextColor":{"rgba":[159,0,0,255],"rainbow":false,"sync":false},
             "EnabledColor":{"rgba":[126,0,0,255],"rainbow":false,"sync":false},
             "Color":{"rgba":[138,0,0,130],"rainbow":false,"sync":false},
@@ -147,7 +146,10 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          }}
          """);
       try {
-         ui.fromJson(input);
+         context.runOnClient(minecraft -> {
+            var ui = ClientContext.getModule(UIModule.class);
+            original.set(ui.toJson().deepCopy());
+            ui.fromJson(input);
          if (!ui.getLastConfigLoadIssues().isEmpty()
             || ui.paletteSetting.getValue() != UIModule.PaletteChoice.CUSTOM
             || ui.styleSetting.getValue() != UIModule.StyleChoice.SLIM
@@ -161,12 +163,20 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          if (!ui.getLastConfigLoadIssues().isEmpty() || !roundTrip.equals(ui.toJson())) {
             throw new IllegalStateException("Legacy red UI settings failed a serialization round trip");
          }
+         });
+         context.waitTicks(8);
+         context.takeScreenshot("schizo-clickgui-zio-red");
       } finally {
-         ui.fromJson(original);
+         context.runOnClient(minecraft -> {
+            if (original.get() == null) return;
+            var ui = ClientContext.getModule(UIModule.class);
+            ui.fromJson(original.get());
+            if (!ui.getLastConfigLoadIssues().isEmpty() || !original.get().equals(ui.toJson())) {
+               throw new IllegalStateException("Legacy red UI test failed to restore the previous settings");
+            }
+         });
       }
-      if (!ui.getLastConfigLoadIssues().isEmpty() || !original.equals(ui.toJson())) {
-         throw new IllegalStateException("Legacy red UI test failed to restore the previous settings");
-      }
+      context.waitTicks(8);
       dev.schizo.client.ClientAccess.logger.info("Legacy red UI import and round trip passed.");
    }
 
@@ -269,7 +279,6 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                || ClientContext.frameTiming == null) {
                throw new IllegalStateException("Schizo client services are incomplete");
             }
-            verifyLegacyRedUiImport();
             firstLevel.set(minecraft.level);
             firstPlayer.set(minecraft.player);
             if ("2".equals(restartPass)) {
@@ -372,6 +381,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             context.waitTicks(2);
          }
          context.takeScreenshot("schizo-clickgui");
+         verifyLegacyRedUiImport(context);
          verifyFloatingScaleGeometry(context);
          verifyFloatingWindowResize(context);
          verifyFloatingScrollReachability(context);
