@@ -24,6 +24,15 @@ class SettingTooltipTextTest {
       assertNull(SettingTooltipText.truncatedLabel(null, "", true));
    }
 
+   @Test void fittedPairsRevealBothOriginalFieldsWhenEitherIsTruncated() {
+      assertNull(SettingTooltipText.truncatedPair("Mode:", "Mode:", "Default", "Default"));
+      assertEquals("Mode: Default", SettingTooltipText.truncatedPair("Mode:", "Mo...", "Default", "Default"));
+      assertEquals("Mode: Default", SettingTooltipText.truncatedPair("Mode:", "Mode:", "Default", "Def..."));
+      assertEquals("Mode: Default", SettingTooltipText.truncatedPair("Mode:", "", "Default", ""));
+      assertEquals("Mode: Default\n\nDescription", SettingTooltipText.withFullLabel(
+         SettingTooltipText.truncatedPair("Mode:", "Mode:", "Default", ""), "Description"));
+   }
+
    @Test void unchangedLabelsDoNotCreateOrDuplicateTooltips() {
       assertNull(SettingTooltipText.withFullLabel(null, null));
       assertEquals("Name", SettingTooltipText.withFullLabel("Name", "Name"));

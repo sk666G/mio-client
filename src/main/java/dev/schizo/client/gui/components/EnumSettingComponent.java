@@ -126,13 +126,15 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
          return;
       }
 
-      super.render(poseStack, mouseX, mouseY);
-      this.refreshSelection();
-      this.refreshOptionOffsets();
       if (this.refinedRow()) {
+         this.refreshSelection();
+         this.refreshOptionOffsets();
          this.renderRefinedRow(poseStack, mouseX, mouseY);
          return;
       }
+      super.render(poseStack, mouseX, mouseY);
+      this.refreshSelection();
+      this.refreshOptionOffsets();
       this.fillAnimation
          .setTarget(true);
       if (this.expanded && this.selectedIndex >= 0) {
@@ -284,9 +286,6 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
       float x = this.panel.getX(), y = this.panel.getY() + this.componentYOffset;
       float w = this.panel.getWidth(), h = this.getBaseHeight();
       Color accent = this.getUiModule().colorSetting.getValue();
-      float hover = StudioControlGeometry.clampProgress(this.getHoverAnimationValue());
-      StudioControlStyle.softRect(pose, x + 5, y + 1, w - 10, h - 2,
-         dev.schizo.client.render.ColorUtils.withAlphaArgb(Color.WHITE, Math.round(12 + 18 * hover)));
       FontRenderer font = FontRenderer.INSTANCE;
       float textWidth = Math.max(0F, w - 33F);
       float textY = y + this.getTextYOffset();
@@ -294,7 +293,8 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
       String name = this.setting.getName() + ":";
       float nameWidth = StudioControlStyle.measureTextOrNaN(name);
       float valueBudget = EnumDropdownGeometry.valueBudget(textWidth, nameWidth);
-      String value = StudioControlStyle.fitText(EnumJsonConverter.getName(this.setting.getValue()), valueBudget);
+      String fullValue = EnumJsonConverter.getName(this.setting.getValue());
+      String value = StudioControlStyle.fitText(fullValue, valueBudget);
       float valueWidth = value.isEmpty() ? 0F : StudioControlStyle.measureTextOrNaN(value);
       // A transient invalid measurement cannot establish safe text alignment.
       if (!Float.isFinite(valueWidth) || valueWidth > valueBudget) {
@@ -303,6 +303,11 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
       }
       String label = StudioControlStyle.fitText(name,
          EnumDropdownGeometry.labelWidth(textWidth, valueWidth));
+      this.renderWithLabelTooltip(pose, mouseX, mouseY,
+         SettingTooltipText.truncatedPair(name, label, fullValue, value));
+      float hover = StudioControlGeometry.clampProgress(this.getHoverAnimationValue());
+      StudioControlStyle.softRect(pose, x + 5, y + 1, w - 10, h - 2,
+         dev.schizo.client.render.ColorUtils.withAlphaArgb(Color.WHITE, Math.round(12 + 18 * hover)));
       if (!label.isEmpty()) font.drawWithoutShadow(pose, label, x + 9, textY, textColor);
       if (!value.isEmpty()) font.drawWithoutShadow(pose, value,
          x + 9 + Math.max(0F, textWidth - valueWidth), textY, textColor);
