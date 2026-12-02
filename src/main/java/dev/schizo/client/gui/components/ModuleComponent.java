@@ -56,6 +56,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
    private final FloatAnimation enabledAnimation = new FloatAnimation();
    private boolean enabledAnimationInitialized;
    private final KeybindLabelCache keybindStatus = new KeybindLabelCache();
+   private final KeybindLabelCache tooltipKeybindStatus = new KeybindLabelCache();
    private final SearchHighlight searchHighlight = new SearchHighlight();
    protected final Module module;
    private boolean copyShortcutHovered;
@@ -603,7 +604,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          String fullStatus = "";
          if (refined && this.getUiModule().bindsSetting.getValue()) {
             var binding = this.module.getKeybind();
-            if (binding.code() != -1) fullStatus = this.keybindStatus.format(binding, "", true);
+            if (binding.code() != -1) fullStatus = this.tooltipKeybindStatus.format(binding, "", true);
          }
          String title = fullStatus.isEmpty() ? name : name + " " + fullStatus;
          if (this.getUiModule().descriptionsSetting.getValue()) {
