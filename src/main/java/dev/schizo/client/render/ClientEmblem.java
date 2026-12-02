@@ -21,6 +21,8 @@ public final class ClientEmblem {
    @Deprecated public static final int RED = PRIMARY;
    public static final String RESOURCE = "/assets/schizo/textures/gui/branding/purple_g.png";
    private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("schizo", "textures/gui/branding/purple_g.png");
+   public static final String LOADING_RESOURCE = "/assets/schizo/textures/gui/branding/red_g.png";
+   private static final Identifier LOADING_TEXTURE = Identifier.fromNamespaceAndPath("schizo", "textures/gui/branding/red_g.png");
 
    private ClientEmblem() {}
 
@@ -31,17 +33,21 @@ public final class ClientEmblem {
 
    // Load directly from the bundled resource so the first loading overlay does
    // not depend on completion of Minecraft's initial resource-pack reload.
-   private static Object registered(TextureManager manager) {
-      return ((TextureManagerAccessor)manager).getAllTextures().get(TEXTURE);
+   private static Object registered(TextureManager manager, Identifier id) {
+      return ((TextureManagerAccessor)manager).getAllTextures().get(id);
    }
 
    private static void ensureTexture() {
+      ensureTexture(TEXTURE, RESOURCE);
+   }
+
+   private static void ensureTexture(Identifier id, String resource) {
       RenderSystem.assertOnRenderThread();
       TextureManager manager = Minecraft.getInstance().getTextureManager();
-      if (registered(manager) instanceof MipmapFontTexture) return;
+      if (registered(manager, id) instanceof MipmapFontTexture) return;
       NativeImage pixels;
-      try (var stream = ClientEmblem.class.getResourceAsStream(RESOURCE)) {
-         if (stream == null) throw new IOException("Missing " + RESOURCE);
+      try (var stream = ClientEmblem.class.getResourceAsStream(resource)) {
+         if (stream == null) throw new IOException("Missing " + resource);
          pixels = NativeImage.read(stream);
       } catch (IOException failure) {
          throw new IllegalStateException("Could not decode bundled client logo", failure);
@@ -59,8 +65,8 @@ public final class ClientEmblem {
          }
          throw failure;
       }
-      TexturePublication.register(texture, () -> registered(manager),
-         replacement -> manager.register(TEXTURE, replacement), MipmapFontTexture::close,
+      TexturePublication.register(texture, () -> registered(manager, id),
+         replacement -> manager.register(id, replacement), MipmapFontTexture::close,
          MipmapFontTexture::discardUploadedPixels);
    }
 
@@ -99,6 +105,14 @@ public final class ClientEmblem {
       ensureTexture();
       graphics.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, left, top, 0F, 0F,
          widthForHeight(height), height, WIDTH, HEIGHT, WIDTH, HEIGHT, tint);
+   }
+
+   /** The supplied red raster, separate from the existing HUD and menu emblem. */
+   static void drawLoading(GuiGraphics graphics, int left, int top, int height, int color) {
+      if (height <= 0 || (color >>> 24) == 0) return;
+      ensureTexture(LOADING_TEXTURE, LOADING_RESOURCE);
+      graphics.blit(RenderPipelines.GUI_TEXTURED, LOADING_TEXTURE, left, top, 0F, 0F,
+         widthForHeight(height), height, WIDTH, HEIGHT, WIDTH, HEIGHT, textureColor(color));
    }
 
    public static int widthForHeight(int height) {

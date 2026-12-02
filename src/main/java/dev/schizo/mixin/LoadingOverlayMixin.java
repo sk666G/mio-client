@@ -223,6 +223,7 @@ public abstract class LoadingOverlayMixin extends Overlay {
       GuiGraphics graphics, int left, int top, int right, int bottom, float opacity, CallbackInfo callback
    ) {
       if (this.loadingTheme == LoadingOverlayTheme.DEFAULT) {
+         LoadingOverlayRenderer.renderProgress(graphics, left, top, right, bottom, this.currentProgress, opacity);
          callback.cancel();
       }
    }

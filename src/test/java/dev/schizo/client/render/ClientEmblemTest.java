@@ -24,6 +24,37 @@ class ClientEmblemTest {
       }
    }
 
+   @Test void loadingRasterUsesTheSuppliedRedImageWithTransparentBackground() throws Exception {
+      try (var stream = ClientEmblemTest.class.getResourceAsStream(ClientEmblem.LOADING_RESOURCE)) {
+         assertNotNull(stream);
+         byte[] bytes = stream.readAllBytes();
+         assertEquals("2f1d579900476a60ddffc60a40fc3bebd874e83b87251b944cb08f26d9c75c9d",
+            java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes)));
+         var image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+         assertNotNull(image);
+         assertEquals(ClientEmblem.WIDTH, image.getWidth());
+         assertEquals(ClientEmblem.HEIGHT, image.getHeight());
+         assertEquals(0, image.getRGB(0, 0) >>> 24);
+         int opaque = 0;
+         for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+               int argb = image.getRGB(x, y);
+               if ((argb >>> 24) != 0) assertEquals(0xFF0000, argb & 0xFFFFFF);
+               if ((argb >>> 24) == 255) opaque++;
+            }
+         }
+         assertTrue(opaque > 1000);
+         image.flush();
+      }
+   }
+
+   @Test void loadingBarUsesPinkAndBoundedOpacity() {
+      assertEquals(0xFFFF66C4, LoadingOverlayRenderer.BAR_COLOR);
+      assertEquals(0x80FF66C4, LoadingOverlayRenderer.withOpacity(LoadingOverlayRenderer.BAR_COLOR, 0.5F));
+      assertEquals(0x00FF66C4, LoadingOverlayRenderer.withOpacity(LoadingOverlayRenderer.BAR_COLOR, Float.NaN));
+      assertEquals(0xFFFF66C4, LoadingOverlayRenderer.withOpacity(LoadingOverlayRenderer.BAR_COLOR, 2F));
+   }
+
    @Test void loadingEmblemFitsSmallAndLargeViewports() {
       assertEquals(1, LoadingOverlayRenderer.emblemHeight(1, 1));
       assertEquals(30, LoadingOverlayRenderer.emblemHeight(300, 90));
