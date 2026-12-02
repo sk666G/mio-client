@@ -103,7 +103,7 @@ jobs:
           python3 - <<'PY'
           import os, pathlib, struct
           root = pathlib.Path("build/run/clientGameTest/screenshots")
-          names = ["schizo-clickgui","schizo-studio-controls","schizo-studio-inspector","schizo-font-size","schizo-font-style","schizo-font-vanilla","schizo-font-restored","schizo-font-resource-reload","schizo-theme-studio","schizo-health-center","schizo-command-palette","schizo-performance-center","schizo-hud-editor","schizo-expedition-discoveries","schizo-expedition-travel","schizo-expedition-profiles","schizo-expedition-compatibility","schizo-hud-layout-preview","schizo-hud-editor-reconnect"]
+          names = ["schizo-clickgui","schizo-clickgui-zio-red","schizo-studio-controls","schizo-studio-inspector","schizo-font-size","schizo-font-style","schizo-font-vanilla","schizo-font-restored","schizo-font-resource-reload","schizo-theme-studio","schizo-health-center","schizo-command-palette","schizo-performance-center","schizo-hud-editor","schizo-expedition-discoveries","schizo-expedition-travel","schizo-expedition-profiles","schizo-expedition-compatibility","schizo-hud-layout-preview","schizo-hud-editor-reconnect"]
           if os.environ.get("SCHIZO_FONT_DIAGNOSTIC") == "1":
               names.extend(f"schizo-font-diagnostic-{frame}" for frame in range(8))
           resize_sizes = {"schizo-clickgui-resize-640x360": (640, 360), "schizo-clickgui-resize-1024x576": (1024, 576)}
