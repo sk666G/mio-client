@@ -107,8 +107,13 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       this.children.forEach(child -> child.cancelInput());
    }
 
+   /** Keep the original floating columns clear; favorites remain in Quick Access. */
+   private boolean showRowFavorites() {
+      return ModuleRowText.showFavoriteControl(this.panel.isDocked(), ClientContext.modulePreferencesRegistry != null);
+   }
+
    private boolean isFavoriteHandleHovered(double mouseX, double mouseY) {
-      if (ClientContext.modulePreferencesRegistry == null || !this.isMouseOver(mouseX, mouseY)) return false;
+      if (!this.showRowFavorites() || !this.isMouseOver(mouseX, mouseY)) return false;
       float left = ModuleRowText.favoriteLeft(this.panel.getX() + this.panel.getWidth(), this.hasExpandIndicator());
       float right = left + 14.0F;
       float top = this.panel.getY() + this.yOffset;
@@ -459,13 +464,13 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
 
       FontRenderer font = FontRenderer.INSTANCE;
       ModulePreferencesRegistry preferences = ClientContext.modulePreferencesRegistry;
-      boolean favoriteVisible = preferences != null;
+      boolean favoriteVisible = this.showRowFavorites();
       boolean expandVisible = this.hasExpandIndicator();
       float rowX = this.panel.getX();
       float right = rowX + this.panel.getWidth();
-      float textX = rowX + 7;
+      float textX = rowX + ModuleRowText.nameInset(refined);
       float textY = this.panel.getY() + this.yOffset + this.getTextYOffset();
-      float labelWidth = ModuleRowText.labelWidth(this.panel.getWidth(), favoriteVisible, expandVisible);
+      float labelWidth = ModuleRowText.labelWidth(this.panel.getWidth(), favoriteVisible, expandVisible, refined);
       String name = this.module.getName();
       Color textColor = this.module.isToggled() ? this.getUiModule().enabledColorSetting.getValue()
          : this.getUiModule().textColorSetting.getValue();
