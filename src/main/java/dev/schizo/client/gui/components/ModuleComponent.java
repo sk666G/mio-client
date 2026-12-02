@@ -489,6 +489,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       }
 
       String status = "";
+      String visibleStatus = "";
       if (label.equals(name)) {
          boolean beta = this.module.isWip();
          status = beta ? "beta" : "";
@@ -503,7 +504,10 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          float statusScale = font.isCustomRendererAvailable() ? 0.65F : 0.5F;
          float labelPixels = (Float.isFinite(nameWidth) ? nameWidth : StudioControlStyle.measureText(label)) * nameScale;
          float available = labelWidth - labelPixels - 3;
-         String fitted = StudioControlStyle.fitText(status, available / statusScale);
+         String fitted = refined
+            ? ModuleRowText.fitStatus(status, available / statusScale, StudioControlStyle::measureTextOrNaN)
+            : StudioControlStyle.fitText(status, available / statusScale);
+         visibleStatus = fitted;
          if (!fitted.isEmpty()) {
             float statusY = textY + (1.0F - statusScale) * font.getHeight() / 2.0F;
             font.drawWithShadow(poseStack, fitted, textX + labelPixels + 3, statusY,
@@ -588,12 +592,18 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
             favorite ? "Remove from favourites" : "Add to favourites"
          );
       } else if (this.isMouseOver(mouseX, mouseY)) {
+         String fullStatus = "";
+         if (refined && this.getUiModule().bindsSetting.getValue()) {
+            var binding = this.module.getKeybind();
+            if (binding.code() != -1) fullStatus = this.keybindStatus.format(binding, "", true);
+         }
+         String title = fullStatus.isEmpty() ? name : name + " " + fullStatus;
          if (this.getUiModule().descriptionsSetting.getValue()) {
             ClientContext.getClickGui().setTooltipText(
-               name + "\n" + this.module.getDescription() + "\n" + this.module.getRuntimeStatus());
-         } else if (refined && !label.equals(name)) {
-            // A clipped name must remain discoverable even with descriptions disabled.
-            ClientContext.getClickGui().setTooltipText(name);
+               title + "\n" + this.module.getDescription() + "\n" + this.module.getRuntimeStatus());
+         } else if (refined && (!label.equals(name) || (!fullStatus.isEmpty() && !visibleStatus.contains(fullStatus)))) {
+            // Full names and shortcuts remain discoverable even without descriptions.
+            ClientContext.getClickGui().setTooltipText(title);
          }
       }
    }
