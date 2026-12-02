@@ -18,7 +18,8 @@ import com.mojang.blaze3d.vertex.VertexFormat.Mode;
 import net.minecraft.client.renderer.rendertype.RenderType;
 
 public class MeshBuffer implements VertexConsumer {
-   private final ByteBufferBuilder byteBuffer;
+   private final int initialCapacity;
+   private ByteBufferBuilder byteBuffer;
    protected BufferBuilder builder;
    private Mode mode;
    private VertexFormat format;
@@ -35,7 +36,7 @@ public class MeshBuffer implements VertexConsumer {
          }
 
          this.builder = new BufferBuilder(
-            this.byteBuffer,
+            this.storage(),
             this.mode,
             this.format
          );
@@ -60,7 +61,7 @@ public class MeshBuffer implements VertexConsumer {
 
    void discardPending() {
       this.builder = null;
-      discardUnpublishedBytes(this.byteBuffer);
+      if (this.byteBuffer != null) discardUnpublishedBytes(this.byteBuffer);
    }
 
    static void discardUnpublishedBytes(ByteBufferBuilder storage) {
@@ -107,7 +108,20 @@ public class MeshBuffer implements VertexConsumer {
    }
 
    protected MeshBuffer(int capacity) {
-      this.byteBuffer = new ByteBufferBuilder(capacity);
+      if (capacity <= 0) throw new IllegalArgumentException("Positive mesh buffer capacity required");
+      this.initialCapacity = capacity;
+   }
+
+   /** Allocate on first use; subsequent batches retain the same native storage. */
+   private ByteBufferBuilder storage() {
+      if (this.byteBuffer == null) {
+         this.byteBuffer = new ByteBufferBuilder(this.initialCapacity);
+      }
+      return this.byteBuffer;
+   }
+
+   boolean hasAllocatedStorage() {
+      return this.byteBuffer != null;
    }
 
    public boolean isEmpty() {
@@ -137,7 +151,7 @@ public class MeshBuffer implements VertexConsumer {
 
    public BufferBuilder begin(Mode mode, VertexFormat format) {
       this.builder = new BufferBuilder(
-         this.byteBuffer, mode, format
+         this.storage(), mode, format
       );
       return this.builder;
    }
