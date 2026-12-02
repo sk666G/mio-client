@@ -41,6 +41,17 @@ class SettingTooltipTextTest {
       assertNull(SettingTooltipText.numericPair("Scale", "", "1.25", "", false));
    }
 
+   @Test void collapsedStringRowsExposeOnlyTheNameWhenItIsClipped() {
+      assertEquals("Custom message", SettingTooltipText.collapsedTextName("Custom message",
+         "Custom message:", "Custom...", true));
+      assertNull(SettingTooltipText.collapsedTextName("Custom message",
+         "Custom message:", "Custom message: sec...", true));
+      assertNull(SettingTooltipText.collapsedTextName("Custom message",
+         "Custom message:", "Custom message:", true));
+      assertNull(SettingTooltipText.collapsedTextName("Custom message",
+         "Custom message:", "", false));
+   }
+
    @Test void unchangedLabelsDoNotCreateOrDuplicateTooltips() {
       assertNull(SettingTooltipText.withFullLabel(null, null));
       assertEquals("Name", SettingTooltipText.withFullLabel("Name", "Name"));

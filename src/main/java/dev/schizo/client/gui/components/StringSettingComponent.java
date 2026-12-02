@@ -160,7 +160,16 @@ public class StringSettingComponent extends SettingComponent<String> implements 
    @Override
    public void render(PoseStack pose, double mouseX, double mouseY) {
       if (this.isUnavailable()) return;
-      super.render(pose, mouseX, mouseY);
+      boolean editingDraft = this.editing && this.draft != null;
+      String fittedLabel = null;
+      String fullName = null;
+      if (!editingDraft) {
+         String name = this.setting.getName();
+         String prefix = name + ":";
+         fittedLabel = StudioControlStyle.fitText(prefix + " " + this.setting.getValue(), this.availableWidth());
+         fullName = SettingTooltipText.collapsedTextName(name, prefix, fittedLabel, !this.editing && !this.selecting);
+      }
+      this.renderWithLabelTooltip(pose, mouseX, mouseY, fullName);
       if (this.hovered || this.selecting) ClientScreen.cursor = CursorType.INPUT;
       float left = this.panel.getX() + 3, top = this.panel.getY() + this.yOffset;
       float right = this.panel.getX() + this.panel.getWidth() - 3;
@@ -171,10 +180,10 @@ public class StringSettingComponent extends SettingComponent<String> implements 
          this.editing ? this.editError.isEmpty() ? accent : Color.ORANGE : EDGE);
       FontRenderer font = FontRenderer.INSTANCE;
       Color textColor = this.getUiModule().textColorSetting.getValue();
-      if (!this.editing || this.draft == null) {
-         String label = this.setting.getName() + ": " + this.setting.getValue();
-         font.drawWithoutShadow(pose, StudioControlStyle.fitText(label, this.availableWidth()),
-            this.textLeft(), top + this.getTextYOffset(), textColor);
+      if (!editingDraft) {
+         if (!fittedLabel.isEmpty()) {
+            font.drawWithoutShadow(pose, fittedLabel, this.textLeft(), top + this.getTextYOffset(), textColor);
+         }
          return;
       }
 

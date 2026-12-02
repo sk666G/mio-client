@@ -21,6 +21,11 @@ final class SettingTooltipText {
       return name + ": " + value;
    }
 
+   /** Expose a clipped setting name, not the hidden portion of an arbitrary stored string. */
+   static String collapsedTextName(String name, String prefix, String fitted, boolean idle) {
+      return idle && fitted != null && !fitted.startsWith(prefix) ? name : null;
+   }
+
    static String withFullLabel(String fullLabel, String existing) {
       if (fullLabel == null || fullLabel.isBlank()) return existing;
       if (existing == null || existing.isBlank()) return fullLabel;
