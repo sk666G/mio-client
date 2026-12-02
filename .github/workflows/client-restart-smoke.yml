@@ -96,7 +96,7 @@ jobs:
               return 1
             fi
 
-            if grep -E 'MixinApplyError|InvalidMixinException|InjectionError|MixinTransformerError|Minecraft has crashed|Crash report saved|No active custom font atlas' "$log" "$out"; then
+            if grep -E 'MixinApplyError|InvalidMixinException|InjectionError|MixinTransformerError|StackOverflowError|Setting change callback failed|Minecraft has crashed|Crash report saved|No active custom font atlas' "$log" "$out"; then
               echo "Fatal mixin/crash signature detected during restart pass $pass" >&2
               return 1
             fi

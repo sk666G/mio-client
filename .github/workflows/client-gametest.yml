@@ -61,7 +61,7 @@ jobs:
             fi
 
             # A failed test or client crash must never be retried as a dependency outage.
-            if grep -Eiq 'Client gametests failed with an exception|SchizoClientGameTest\.java:|MixinApplyError|InvalidMixinException|InjectionError|MixinTransformerError|Minecraft has crashed|Crash report saved' client-gametest-gradle.out; then
+            if grep -Eiq 'Client gametests failed with an exception|SchizoClientGameTest\.java:|MixinApplyError|InvalidMixinException|InjectionError|MixinTransformerError|StackOverflowError|Setting change callback failed|Minecraft has crashed|Crash report saved' client-gametest-gradle.out; then
               exit "$gradle_status"
             fi
 
@@ -84,6 +84,8 @@ jobs:
           run_dir="build/run/clientGameTest"
           log="$run_dir/logs/latest.log"
           test -s "$log"
+          grep -Fq "Legacy red UI import and round trip passed." "$log"
+          grep -Fq "Loading renderer evidence captured." "$log"
           if [ "$SCHIZO_STABILITY_SMOKE" = 1 ]; then
             grep -Fq 'Stability smoke completed 25 HUD Editor cycles and 25 Crosshair toggle pairs' "$log"
           fi
@@ -94,7 +96,7 @@ jobs:
             exit 1
           fi
 
-          if grep -E 'MixinApplyError|InvalidMixinException|InjectionError|MixinTransformerError|Minecraft has crashed|Crash report saved|No active custom font atlas' "$log" client-gametest-gradle.out; then
+          if grep -E 'MixinApplyError|InvalidMixinException|InjectionError|MixinTransformerError|StackOverflowError|Setting change callback failed|Minecraft has crashed|Crash report saved|No active custom font atlas' "$log" client-gametest-gradle.out; then
             echo "Fatal mixin/crash signature found in successful client gametest log" >&2
             exit 1
           fi
@@ -102,7 +104,7 @@ jobs:
           python3 - <<'PY'
           import os, pathlib, struct
           root = pathlib.Path("build/run/clientGameTest/screenshots")
-          names = ["schizo-clickgui","schizo-studio-controls","schizo-studio-inspector","schizo-font-size","schizo-font-style","schizo-font-vanilla","schizo-font-restored","schizo-font-resource-reload","schizo-theme-studio","schizo-health-center","schizo-command-palette","schizo-performance-center","schizo-hud-editor","schizo-expedition-discoveries","schizo-expedition-travel","schizo-expedition-profiles","schizo-expedition-compatibility","schizo-hud-layout-preview","schizo-hud-editor-reconnect"]
+          names = ["schizo-clickgui","schizo-clickgui-zio-red","schizo-loading-renderer-half","schizo-loading-renderer-full","schizo-studio-controls","schizo-studio-inspector","schizo-font-size","schizo-font-style","schizo-font-vanilla","schizo-font-restored","schizo-font-resource-reload","schizo-theme-studio","schizo-health-center","schizo-command-palette","schizo-performance-center","schizo-hud-editor","schizo-expedition-discoveries","schizo-expedition-travel","schizo-expedition-profiles","schizo-expedition-compatibility","schizo-hud-layout-preview","schizo-hud-editor-reconnect"]
           if os.environ.get("SCHIZO_FONT_DIAGNOSTIC") == "1":
               names.extend(f"schizo-font-diagnostic-{frame}" for frame in range(8))
           resize_sizes = {"schizo-clickgui-resize-640x360": (640, 360), "schizo-clickgui-resize-1024x576": (1024, 576)}
@@ -117,7 +119,8 @@ jobs:
               files.append(matches[0])
           for path in files:
               data = path.read_bytes()
-              if len(data) < 10_000 or data[:8] != b"\x89PNG\r\n\x1a\n":
+              minimum_bytes = 1024 if "schizo-loading-renderer-" in path.name else 10_000
+              if len(data) < minimum_bytes or data[:8] != b"\x89PNG\r\n\x1a\n":
                   raise SystemExit(f"invalid or suspiciously small screenshot: {path}")
               width, height = struct.unpack(">II", data[16:24])
               if width < 640 or height < 360:

@@ -129,6 +129,124 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
       }
    }
 
+   /** Exercise a legacy visual-only import in the initialized client, then restore its preferences. */
+   private static void verifyLegacyRedUiImport(ClientGameTestContext context) {
+      var original = new AtomicReference<com.google.gson.JsonElement>();
+      var input = com.google.gson.JsonParser.parseString("""
+         {"key":344,"state":"toggle","mouse":false,"drawn":false,"settings":{
+            "Reset":true,"Style":"Slim","AnimSpeed":1.0,"Scale":1.0,
+            "Snow":true,"Games":true,"Descriptions":true,"Language":"English",
+            "Settings":true,"Aero":false,"Gradient":true,"Line":true,"Binds":true,"Gear":true,
+            "Hover":true,"HoverSound":{"name":"hover","category":"system"},"HoverVolume":0.5,
+            "LeftClick":true,"LeftClickSound":{"name":"click","category":"system"},"LeftClickVolume":0.5,
+            "RightClick":true,"RightClickSound":{"name":"rclick","category":"system"},"RightClickVolume":0.5,
+            "TextColor":{"rgba":[159,0,0,255],"rainbow":false,"sync":false},
+            "EnabledColor":{"rgba":[126,0,0,255],"rainbow":false,"sync":false},
+            "Color":{"rgba":[138,0,0,130],"rainbow":false,"sync":false},
+            "BgColor":{"rgba":[12,12,12,180],"rainbow":false,"sync":false},
+            "BgButton":{"rgba":[255,0,0,255],"rainbow":false,"sync":false},
+            "BgEnabled":{"rgba":[93,0,0,90],"rainbow":false,"sync":false},
+            "Tint":{"rgba":[0,0,0,122],"rainbow":false,"sync":false},
+            "GradientColor":{"rgba":[128,0,0,87],"rainbow":false,"sync":false}
+         }}
+         """);
+      try {
+         context.runOnClient(minecraft -> {
+            var ui = ClientContext.getModule(UIModule.class);
+            original.set(ui.toJson().deepCopy());
+            ui.fromJson(input);
+            if (!ui.getLastConfigLoadIssues().isEmpty()
+               || ui.paletteSetting.getValue() != UIModule.PaletteChoice.CUSTOM
+               || ui.styleSetting.getValue() != UIModule.StyleChoice.SLIM
+               || !ui.snapshotPalette().equals(UIModule.PaletteChoice.ZIO_RED.getPalette())
+               || !new java.awt.Color(159, 0, 0, 255).equals(ui.textColorSetting.getValue())
+               || !new java.awt.Color(126, 0, 0, 255).equals(ui.enabledColorSetting.getValue())) {
+               throw new IllegalStateException("Legacy red UI import did not preserve the reference colors");
+            }
+            var roundTrip = ui.toJson().deepCopy();
+            var expected = input.getAsJsonObject();
+            var actual = roundTrip.getAsJsonObject();
+            for (String key : java.util.List.of("key", "state", "mouse", "drawn")) {
+               if (!expected.get(key).equals(actual.get(key))) {
+                  throw new IllegalStateException("Legacy red UI metadata mismatch: " + key);
+               }
+            }
+            var actualSettings = actual.getAsJsonObject("settings");
+            for (var entry : expected.getAsJsonObject("settings").entrySet()) {
+               String key = entry.getKey();
+               // The current client unregisters snow outside its winter season.
+               if ("Snow".equals(key) && !actualSettings.has(key)
+                  && ui.getSettings().stream().noneMatch(setting -> "Snow".equals(setting.getConfigName()))) {
+                  continue;
+               }
+               if (!entry.getValue().equals(actualSettings.get(key))) {
+                  throw new IllegalStateException("Legacy red UI setting mismatch: " + key);
+               }
+            }
+            ui.fromJson(roundTrip);
+            if (!ui.getLastConfigLoadIssues().isEmpty() || !roundTrip.equals(ui.toJson())) {
+               throw new IllegalStateException("Legacy red UI settings failed a serialization round trip");
+            }
+         });
+         context.waitTicks(8);
+         context.takeScreenshot("schizo-clickgui-zio-red");
+      } finally {
+         context.runOnClient(minecraft -> {
+            if (original.get() == null) return;
+            var ui = ClientContext.getModule(UIModule.class);
+            ui.fromJson(original.get());
+            if (!ui.getLastConfigLoadIssues().isEmpty() || !original.get().equals(ui.toJson())) {
+               throw new IllegalStateException("Legacy red UI test failed to restore the previous settings");
+            }
+         });
+      }
+      context.waitTicks(8);
+      dev.schizo.client.ClientAccess.logger.info("Legacy red UI import and round trip passed.");
+   }
+
+   /** Exercise the production splash drawing path at deterministic progress values. */
+   private static final class LoadingEvidenceScreen extends Screen {
+      private final float progress;
+
+      private LoadingEvidenceScreen(float progress) {
+         super(net.minecraft.network.chat.Component.literal("Loading renderer test"));
+         this.progress = progress;
+      }
+
+      @Override
+      public void render(net.minecraft.client.gui.GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+         dev.schizo.client.render.LoadingOverlayRenderer.render(graphics, 1F, 1F, 0.75F, false);
+         int width = graphics.guiWidth();
+         int height = graphics.guiHeight();
+         int halfBar = Math.max(2, Math.min(150, width / 3));
+         int left = width / 2 - halfBar;
+         int right = width / 2 + halfBar;
+         int y = height * 3 / 4;
+         dev.schizo.client.render.LoadingOverlayRenderer.renderProgress(
+            graphics, left, y, right, y + 10, progress, 1F);
+      }
+
+      @Override
+      public boolean isPauseScreen() {
+         return false;
+      }
+   }
+
+   private static void verifyLoadingRendererEvidence(ClientGameTestContext context) {
+      try {
+         context.setScreen(() -> new LoadingEvidenceScreen(0.5F));
+         context.waitTicks(5);
+         context.takeScreenshot("schizo-loading-renderer-half");
+         context.setScreen(() -> new LoadingEvidenceScreen(1F));
+         context.waitTicks(5);
+         context.takeScreenshot("schizo-loading-renderer-full");
+      } finally {
+         context.setScreen(() -> null);
+      }
+      context.waitTicks(2);
+      dev.schizo.client.ClientAccess.logger.info("Loading renderer evidence captured.");
+   }
+
    @Override
    public void runTest(ClientGameTestContext context) {
       if ("verify-disarmed".equals(System.getenv("SCHIZO_SAFE_MODE_SMOKE"))) {
@@ -294,6 +412,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             dev.schizo.client.render.ShaderRuntimeAcceptance.verify();
          });
 
+         verifyLoadingRendererEvidence(context);
          context.getInput().pressKey(GLFW.GLFW_KEY_RIGHT_SHIFT);
          context.waitForScreen(ClickGuiScreen.class);
          context.waitTicks(3);
@@ -330,6 +449,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             context.waitTicks(2);
          }
          context.takeScreenshot("schizo-clickgui");
+         verifyLegacyRedUiImport(context);
          verifyFloatingScaleGeometry(context);
          verifyFloatingWindowResize(context);
          verifyFloatingScrollReachability(context);
