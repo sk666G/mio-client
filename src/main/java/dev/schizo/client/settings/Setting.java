@@ -28,6 +28,7 @@ public abstract class Setting<T> extends NamedFeature implements ValueProvider<T
    private String configName;
    private String boundaryLabel;
    protected Runnable changeCallback;
+   private boolean dispatchingChangeCallback;
    private T value;
    private T stagedValue;
    private T minimumValue;
@@ -225,13 +226,20 @@ public abstract class Setting<T> extends NamedFeature implements ValueProvider<T
    }
 
    public void runChangeCallback() {
-      if (this.changeCallback != null) {
-         try {
-            this.changeCallback.run();
-         } catch (RuntimeException | Error callbackFailure) {
-            dev.schizo.client.ClientAccess.logger.error("Setting change callback failed for {}", this.getConfigName(), callbackFailure);
-            throw callbackFailure;
-         }
+      if (this.changeCallback == null) {
+         return;
+      }
+      if (this.dispatchingChangeCallback) {
+         throw new IllegalStateException("Recursive setting callback: " + this.getConfigName());
+      }
+      this.dispatchingChangeCallback = true;
+      try {
+         this.changeCallback.run();
+      } catch (RuntimeException | Error callbackFailure) {
+         dev.schizo.client.ClientAccess.logger.error("Setting change callback failed for {}", this.getConfigName(), callbackFailure);
+         throw callbackFailure;
+      } finally {
+         this.dispatchingChangeCallback = false;
       }
    }
 
@@ -303,6 +311,25 @@ public abstract class Setting<T> extends NamedFeature implements ValueProvider<T
          } else if (requested > ((Number)this.maximumValue).doubleValue()) {
             this.setStagedValue(this.maximumValue);
          }
+      }
+
+      // A linked setting may reflect the same effective (possibly clamped)
+      // value back during notification. Do not notify recursively or mutate
+      // staged state. Conflicting re-entry fails before committing a value.
+      if (this.dispatchingChangeCallback) {
+         T effectiveValue = this.stagedValue;
+         this.stagedValue = previousStaged;
+         if (Objects.equals(previousCommitted, effectiveValue)) {
+            return;
+         }
+         // Momentary actions reset to the last notified reference inside their
+         // own callback. This was already a non-notifying write before the guard.
+         if (effectiveValue == previousNotificationValue) {
+            this.value = effectiveValue;
+            this.stagedValue = effectiveValue;
+            return;
+         }
+         throw new IllegalStateException("Conflicting recursive setting update: " + this.getConfigName());
       }
 
       this.value = this.stagedValue;
