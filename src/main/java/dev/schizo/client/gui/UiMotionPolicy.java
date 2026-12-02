@@ -27,6 +27,11 @@ public final class UiMotionPolicy {
       return Math.max(1L, Math.round(baseMillis / safeSpeed));
    }
 
+   /** Monotone ease-out: immediate wheel response and a gentle stop without overshoot. */
+   public static float scrollProgress(float progress) {
+      return progress * (2F - progress);
+   }
+
    public static void setReducedMotion(boolean reduced) {
       reducedMotion = reduced;
    }

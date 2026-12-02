@@ -64,7 +64,12 @@ public class FloatAnimation {
     * settle an active segment even if no sample is requested this frame.
     */
    public boolean needsTimedTarget(boolean targetState) {
-      return this.targetValue != (targetState ? 1F : 0F)
+      return this.needsTimedTarget(targetState ? 1F : 0F);
+   }
+
+   /** Same guard for continuous targets, such as a panel's wheel offset. */
+   public boolean needsTimedTarget(float targetValue) {
+      return this.targetValue != targetValue
          || (this.durationNanos > 0L && UiMotionPolicy.isReducedMotion());
    }
 
