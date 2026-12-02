@@ -133,8 +133,13 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
    private static void verifyLegacyRedUiImport(ClientGameTestContext context) {
       var original = new AtomicReference<com.google.gson.JsonElement>();
       var input = com.google.gson.JsonParser.parseString("""
-         {"settings":{
-            "Style":"Slim","Scale":1.0,"AnimSpeed":1.0,"Binds":true,"Snow":true,"Gradient":true,"Line":true,"Gear":true,
+         {"key":344,"state":"toggle","mouse":false,"drawn":false,"settings":{
+            "Reset":true,"Style":"Slim","AnimSpeed":1.0,"Scale":1.0,
+            "Snow":true,"Games":true,"Descriptions":true,"Language":"English",
+            "Settings":true,"Aero":false,"Gradient":true,"Line":true,"Binds":true,"Gear":true,
+            "Hover":true,"HoverSound":{"name":"hover","category":"system"},"HoverVolume":0.5,
+            "LeftClick":true,"LeftClickSound":{"name":"click","category":"system"},"LeftClickVolume":0.5,
+            "RightClick":true,"RightClickSound":{"name":"rclick","category":"system"},"RightClickVolume":0.5,
             "TextColor":{"rgba":[159,0,0,255],"rainbow":false,"sync":false},
             "EnabledColor":{"rgba":[126,0,0,255],"rainbow":false,"sync":false},
             "Color":{"rgba":[138,0,0,130],"rainbow":false,"sync":false},
@@ -150,19 +155,38 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             var ui = ClientContext.getModule(UIModule.class);
             original.set(ui.toJson().deepCopy());
             ui.fromJson(input);
-         if (!ui.getLastConfigLoadIssues().isEmpty()
-            || ui.paletteSetting.getValue() != UIModule.PaletteChoice.CUSTOM
-            || ui.styleSetting.getValue() != UIModule.StyleChoice.SLIM
-            || !ui.snapshotPalette().equals(UIModule.PaletteChoice.ZIO_RED.getPalette())
-            || !new java.awt.Color(159, 0, 0, 255).equals(ui.textColorSetting.getValue())
-            || !new java.awt.Color(126, 0, 0, 255).equals(ui.enabledColorSetting.getValue())) {
-            throw new IllegalStateException("Legacy red UI import did not preserve the reference colors");
-         }
-         var roundTrip = ui.toJson().deepCopy();
-         ui.fromJson(roundTrip);
-         if (!ui.getLastConfigLoadIssues().isEmpty() || !roundTrip.equals(ui.toJson())) {
-            throw new IllegalStateException("Legacy red UI settings failed a serialization round trip");
-         }
+            if (!ui.getLastConfigLoadIssues().isEmpty()
+               || ui.paletteSetting.getValue() != UIModule.PaletteChoice.CUSTOM
+               || ui.styleSetting.getValue() != UIModule.StyleChoice.SLIM
+               || !ui.snapshotPalette().equals(UIModule.PaletteChoice.ZIO_RED.getPalette())
+               || !new java.awt.Color(159, 0, 0, 255).equals(ui.textColorSetting.getValue())
+               || !new java.awt.Color(126, 0, 0, 255).equals(ui.enabledColorSetting.getValue())) {
+               throw new IllegalStateException("Legacy red UI import did not preserve the reference colors");
+            }
+            var roundTrip = ui.toJson().deepCopy();
+            var expected = input.getAsJsonObject();
+            var actual = roundTrip.getAsJsonObject();
+            for (String key : java.util.List.of("key", "state", "mouse", "drawn")) {
+               if (!expected.get(key).equals(actual.get(key))) {
+                  throw new IllegalStateException("Legacy red UI metadata mismatch: " + key);
+               }
+            }
+            var actualSettings = actual.getAsJsonObject("settings");
+            for (var entry : expected.getAsJsonObject("settings").entrySet()) {
+               String key = entry.getKey();
+               // The current client unregisters snow outside its winter season.
+               if ("Snow".equals(key) && !actualSettings.has(key)
+                  && ui.getSettings().stream().noneMatch(setting -> "Snow".equals(setting.getConfigName()))) {
+                  continue;
+               }
+               if (!entry.getValue().equals(actualSettings.get(key))) {
+                  throw new IllegalStateException("Legacy red UI setting mismatch: " + key);
+               }
+            }
+            ui.fromJson(roundTrip);
+            if (!ui.getLastConfigLoadIssues().isEmpty() || !roundTrip.equals(ui.toJson())) {
+               throw new IllegalStateException("Legacy red UI settings failed a serialization round trip");
+            }
          });
          context.waitTicks(8);
          context.takeScreenshot("schizo-clickgui-zio-red");
