@@ -104,9 +104,10 @@ public final class FontAtlas {
          int cursorY = 0;
          int requiredSize = candidateSize;
          for (char character : characters) {
-            Rectangle2D bounds = metrics.getStringBounds(Character.toString(character), graphics);
-            int width = FontAtlasAllocation.alignDimension((long)bounds.getBounds().width + 8);
-            int height = FontAtlasAllocation.alignDimension(bounds.getBounds().height);
+            // Keep the same outward integer rounding, but obtain both extents from one rectangle.
+            java.awt.Rectangle bounds = metrics.getStringBounds(Character.toString(character), graphics).getBounds();
+            int width = FontAtlasAllocation.alignDimension((long)bounds.width + 8);
+            int height = FontAtlasAllocation.alignDimension(bounds.height);
             if (cursorX + width >= candidateSize) {
                cursorX = 0;
                cursorY = FontAtlasAllocation.alignDimension((long)cursorY + rowHeight + 2);
@@ -176,11 +177,12 @@ public final class FontAtlas {
          configureGraphics(graphics);
          FontMetrics metrics = graphics.getFontMetrics();
          int padding = Math.max(1, 2 / scale);
+         int ascent = metrics.getAscent();
          CharIterator characters = this.glyphs.keySet().iterator();
          while (characters.hasNext()) {
             char character = characters.nextChar();
             Glyph glyph = this.glyphs.get(character);
-            graphics.drawString(Character.toString(character), glyph.x / scale + padding, glyph.y / scale + metrics.getAscent());
+            graphics.drawString(Character.toString(character), glyph.x / scale + padding, glyph.y / scale + ascent);
          }
       } catch (RuntimeException | Error failure) {
          image.flush();
