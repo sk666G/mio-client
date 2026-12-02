@@ -91,6 +91,24 @@ final class HudToolbar {
       return new Layout(true, (viewportWidth - width) / 2, viewportHeight - height - 8, width, height, columns, cellWidth);
    }
 
+   /** Selection and scale take priority over optional keyboard hints in narrow windows. */
+   static String headerTitle(int selected, Integer scalePercent, int available,
+                             java.util.function.ToIntFunction<String> measure) {
+      String status = selected + " selected" + (scalePercent == null ? "" : " | " + scalePercent + "%");
+      String full = "HUD TOOLS | " + status;
+      return measure.applyAsInt(full) <= available ? full : status;
+   }
+
+   /** The caller passes the measured width of the final displayed title. */
+   static String headerHint(boolean keyboardFocused, int available, int titleWidth,
+                            java.util.function.ToIntFunction<String> measure) {
+      int remaining = Math.max(0, available - titleWidth - 8);
+      String full = keyboardFocused ? "Enter: run | Esc: leave" : "F6: tools | T: hide";
+      if (measure.applyAsInt(full) <= remaining) return full;
+      String compact = keyboardFocused ? "Enter / Esc" : "F6 / T";
+      return measure.applyAsInt(compact) <= remaining ? compact : "";
+   }
+
    /** Panel coordinates use Schizo's scaled space; the toolbar uses vanilla GUI space. */
    static int panelWorkspaceHeight(Layout layout, int viewportHeight, double panelScale) {
       if (!Double.isFinite(panelScale) || panelScale <= 0) return 0;

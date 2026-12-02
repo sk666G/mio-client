@@ -1545,11 +1545,18 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       StudioScreenTheme theme = StudioScreenTheme.current();
       graphics.fill(layout.x(), layout.y(), layout.x() + layout.width(), layout.y() + layout.height(), theme.panel());
       graphics.fill(layout.x(), layout.y(), layout.x() + layout.width(), layout.y() + 1, theme.accent());
-      String title = "HUD TOOLS  |  " + this.selection.size() + " selected";
       var resizable = this.selectedResizable();
-      if (resizable != null) title += " | " + Math.round(resizable.getSizeScale() * 100) + "% (Shift: 10%)";
-      title += this.keyboardToolbarAction==null?" | F6: tools | T: hide":" | Enter: run | Esc: leave";
-      graphics.drawString(font, font.plainSubstrByWidth(title, layout.width() - 12), layout.x() + 6, layout.y() + 6, 0xffeeeeef, false);
+      Integer scalePercent = resizable == null ? null : Math.round(resizable.getSizeScale() * 100);
+      int headerWidth = layout.width() - 12;
+      String title = HudToolbar.headerTitle(this.selection.size(), scalePercent, headerWidth, font::width);
+      title = font.plainSubstrByWidth(title, headerWidth);
+      int titleWidth = font.width(title);
+      String hint = HudToolbar.headerHint(this.keyboardToolbarAction != null, headerWidth, titleWidth, font::width);
+      graphics.drawString(font, title, layout.x() + 6, layout.y() + 6, 0xffeeeeef, false);
+      if (!hint.isEmpty()) {
+         graphics.drawString(font, hint, layout.x() + layout.width() - 6 - font.width(hint),
+            layout.y() + 6, 0xffb8b9c7, false);
+      }
       HudToolbar.Action hoveredAction=layout.hit(mouseX,mouseY);
       boolean showHelp=this.toolbarHover.ready(hoveredAction,System.nanoTime());
       for (HudToolbar.Action action : HudToolbar.ACTIONS) {

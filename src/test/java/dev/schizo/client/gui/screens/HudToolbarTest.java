@@ -39,6 +39,26 @@ class HudToolbarTest {
       }
    }
 
+   @Test void headerPrioritizesSelectionAndScaleBeforeOptionalHints() {
+      java.util.function.ToIntFunction<String> measure = value -> value.length() * 6;
+      String full = HudToolbar.headerTitle(1, 125, 300, measure);
+      assertEquals("HUD TOOLS | 1 selected | 125%", full);
+      assertEquals("1 selected | 125%", HudToolbar.headerTitle(1, 125, 110, measure));
+      assertEquals("HUD TOOLS | 0 selected", HudToolbar.headerTitle(0, null, 300, measure));
+      assertEquals("F6: tools | T: hide", HudToolbar.headerHint(false, 300, measure.applyAsInt(full), measure));
+      assertEquals("F6 / T", HudToolbar.headerHint(false, 100, 50, measure));
+      assertEquals("", HudToolbar.headerHint(false, 100, 90, measure));
+      assertEquals("Enter / Esc", HudToolbar.headerHint(true, 130, 50, measure));
+      for (int available = 1; available <= 480; available++) {
+         for (int titleWidth = 0; titleWidth <= available; titleWidth++) {
+            for (boolean focused : new boolean[]{false, true}) {
+               String hint = HudToolbar.headerHint(focused, available, titleWidth, measure);
+               if (!hint.isEmpty()) assertTrue(titleWidth + 8 + measure.applyAsInt(hint) <= available);
+            }
+         }
+      }
+   }
+
    @Test void reservesToolbarSpaceInPanelCoordinates() {
       for (int width : new int[]{180,240,320,427,640,1920}) {
          for (int height : new int[]{140,180,240,400,1080}) {
