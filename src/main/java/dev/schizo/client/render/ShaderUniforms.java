@@ -11,9 +11,6 @@ package dev.schizo.client.render;
 
 import com.mojang.blaze3d.opengl.GlTexture;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import it.unimi.dsi.fastutil.objects.Object2IntFunction;
-import it.unimi.dsi.fastutil.objects.Object2IntMap;
-import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import java.awt.Color;
 import java.nio.FloatBuffer;
 import org.joml.Matrix4f;
@@ -24,11 +21,10 @@ import org.lwjgl.opengl.GL20;
 
 public class ShaderUniforms {
    private static final FloatBuffer MATRIX_BUFFER;
-   private final Object2IntMap<String> locations = new Object2IntOpenHashMap<>();
-   private final int programId;
+   private final UniformLocationCache locations;
 
    public ShaderUniforms(int programId) {
-      this.programId = programId;
+      this.locations = new UniformLocationCache(name -> GL20.glGetUniformLocation(programId, name));
    }
 
    static {
@@ -47,36 +43,35 @@ public class ShaderUniforms {
    }
 
    public void set(String name, Matrix4f matrix) {
-      FloatBuffer matrixBuffer = MATRIX_BUFFER;
-      matrix.get(matrixBuffer);
       int location = getLocation(name);
-      FloatBuffer uploadBuffer = MATRIX_BUFFER;
-      GL20.glUniformMatrix4fv(location, false, uploadBuffer);
+      if (location < 0) return;
+      matrix.get(MATRIX_BUFFER);
+      GL20.glUniformMatrix4fv(location, false, MATRIX_BUFFER);
    }
 
    public void set(String name, float value) {
       int location = getLocation(name);
-      GL20.glUniform1f(location, value);
+      if (location >= 0) GL20.glUniform1f(location, value);
    }
 
    public void set(String name, float x, float y) {
       int location = getLocation(name);
-      GL20.glUniform2f(location, x, y);
+      if (location >= 0) GL20.glUniform2f(location, x, y);
    }
 
    public void set(String name, int value) {
       int location = getLocation(name);
-      GL20.glUniform1i(location, value);
+      if (location >= 0) GL20.glUniform1i(location, value);
    }
 
    public void set(String name, boolean enabled) {
       int location = getLocation(name);
-      int booleanValue = enabled ? 1 : 0;
-      GL20.glUniform1i(location, booleanValue);
+      if (location >= 0) GL20.glUniform1i(location, enabled ? 1 : 0);
    }
 
    public void set(String name, Color color) {
       int location = getLocation(name);
+      if (location < 0) return;
       float normalizedRed = color.getRed();
       normalizedRed /= 255.0F;
       float normalizedGreen = color.getGreen() / 255.0F;
@@ -86,13 +81,6 @@ public class ShaderUniforms {
    }
 
    private int getLocation(String name) {
-      Object2IntMap<String> locationsForCache = this.locations;
-      Object2IntFunction<String> resolveLocation = ignored -> {
-         int program = this.programId;
-         return GL20.glGetUniformLocation(program, name);
-      };
-      locationsForCache.computeIfAbsent(name, resolveLocation);
-      Object2IntMap<String> locationsForRead = this.locations;
-      return locationsForRead.getInt(name);
+      return this.locations.get(name);
    }
 }
