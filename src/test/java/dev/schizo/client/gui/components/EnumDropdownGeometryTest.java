@@ -72,6 +72,24 @@ class EnumDropdownGeometryTest {
       }
    }
 
+   @Test void longValuesCannotConsumeTheEntireNamedHeader() {
+      assertEquals(28F, EnumDropdownGeometry.valueBudget(60F, 80F));
+      assertEquals(46F, EnumDropdownGeometry.valueBudget(60F, 10F));
+      assertEquals(28F, EnumDropdownGeometry.valueBudget(60F, Float.NaN));
+      assertEquals(60F, EnumDropdownGeometry.valueBudget(60F, 0F));
+      assertEquals(19F, EnumDropdownGeometry.valueBudget(19F, 60F));
+      assertEquals(0F, EnumDropdownGeometry.valueBudget(Float.NaN, 20F));
+      for (int available = 20; available <= 200; available++) {
+         for (int name = 1; name <= 240; name++) {
+            float budget = EnumDropdownGeometry.valueBudget(available, name);
+            float reserved = Math.min(name, (available - 4F) / 2F);
+            assertTrue(budget >= 0F);
+            assertTrue(EnumDropdownGeometry.labelWidth(available, budget) >= reserved);
+            assertEquals(available - 4F, budget + reserved);
+         }
+      }
+   }
+
    @Test void chevronAndRightClickOpenWithoutCycling() {
       assertTrue(EnumDropdownGeometry.expandHeader(0, true, 85, 100));
       assertFalse(EnumDropdownGeometry.expandHeader(0, true, 60, 100));

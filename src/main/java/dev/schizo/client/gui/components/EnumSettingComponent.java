@@ -291,9 +291,17 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
       float textWidth = Math.max(0F, w - 33F);
       float textY = y + this.getTextYOffset();
       Color textColor = this.getUiModule().textColorSetting.getValue();
-      String value = StudioControlStyle.fitText(EnumJsonConverter.getName(this.setting.getValue()), textWidth);
-      float valueWidth = value.isEmpty() ? 0F : StudioControlStyle.measureText(value);
-      String label = StudioControlStyle.fitText(this.setting.getName() + ":",
+      String name = this.setting.getName() + ":";
+      float nameWidth = StudioControlStyle.measureTextOrNaN(name);
+      float valueBudget = EnumDropdownGeometry.valueBudget(textWidth, nameWidth);
+      String value = StudioControlStyle.fitText(EnumJsonConverter.getName(this.setting.getValue()), valueBudget);
+      float valueWidth = value.isEmpty() ? 0F : StudioControlStyle.measureTextOrNaN(value);
+      // A transient invalid measurement cannot establish safe text alignment.
+      if (!Float.isFinite(valueWidth) || valueWidth > valueBudget) {
+         value = "";
+         valueWidth = 0F;
+      }
+      String label = StudioControlStyle.fitText(name,
          EnumDropdownGeometry.labelWidth(textWidth, valueWidth));
       if (!label.isEmpty()) font.drawWithoutShadow(pose, label, x + 9, textY, textColor);
       if (!value.isEmpty()) font.drawWithoutShadow(pose, value,
