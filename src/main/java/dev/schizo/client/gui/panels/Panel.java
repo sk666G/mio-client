@@ -426,13 +426,11 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       Color uiColor = ui.colorSetting.getValue();
       float expansionValue = this.getExpansionValue();
       boolean coherentCategory = this instanceof ModuleCategoryPanel;
-      this.headerAlphaAnimation
-         .setTarget(
-            expansionValue
-                  > 0.25F
-               || headerHovered,
-            dev.schizo.client.gui.UiMotionPolicy.durationMillis(200L, ui.getAnimationSpeed())
-         );
+      boolean headerActive = expansionValue > 0.25F || headerHovered;
+      if (this.headerAlphaAnimation.needsTimedTarget(headerActive)) {
+         this.headerAlphaAnimation.setTarget(headerActive,
+            dev.schizo.client.gui.UiMotionPolicy.durationMillis(200L, ui.getAnimationSpeed()));
+      }
       float headerAlpha = PanelBounds.headerAlphaFactor(this.headerAlphaAnimation.getValue());
       UIModule.StyleChoice style = ui.styleSetting.getValue();
       boolean schizoStyle = docked || style == UIModule.StyleChoice.SCHIZO;
@@ -452,8 +450,11 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          applyHeaderAlpha(headerSurface, headerAlpha)
       );
       if (refined) {
-         this.headerHoverAnimation.setTarget(headerHovered || this.dragging,
-            dev.schizo.client.gui.UiMotionPolicy.durationMillis(120L, ui.getAnimationSpeed()));
+         boolean hoverActive = headerHovered || this.dragging;
+         if (this.headerHoverAnimation.needsTimedTarget(hoverActive)) {
+            this.headerHoverAnimation.setTarget(hoverActive,
+               dev.schizo.client.gui.UiMotionPolicy.durationMillis(120L, ui.getAnimationSpeed()));
+         }
          int hoverAlpha = Math.round(24 * this.headerHoverAnimation.getValue());
          if (hoverAlpha > 0) GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + panelWidth,
             this.y + headerHeight, ColorUtils.withAlpha(uiColor, hoverAlpha));
@@ -564,10 +565,15 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          }
       }
 
-      long fadeDuration = dev.schizo.client.gui.UiMotionPolicy.durationMillis(200L, ui.getAnimationSpeed());
-      this.bottomScrollFadeAnimation.setTarget(
-         this.displayedScrollOffset > Math.min(-this.contentHeight + this.height, 0), fadeDuration);
-      this.topScrollFadeAnimation.setTarget(this.displayedScrollOffset < 0, fadeDuration);
+      boolean bottomFade = this.displayedScrollOffset > Math.min(-this.contentHeight + this.height, 0);
+      boolean topFade = this.displayedScrollOffset < 0;
+      boolean updateBottomFade = this.bottomScrollFadeAnimation.needsTimedTarget(bottomFade);
+      boolean updateTopFade = this.topScrollFadeAnimation.needsTimedTarget(topFade);
+      if (updateBottomFade || updateTopFade) {
+         long fadeDuration = dev.schizo.client.gui.UiMotionPolicy.durationMillis(200L, ui.getAnimationSpeed());
+         if (updateBottomFade) this.bottomScrollFadeAnimation.setTarget(bottomFade, fadeDuration);
+         if (updateTopFade) this.topScrollFadeAnimation.setTarget(topFade, fadeDuration);
+      }
       int bottomAlpha = PanelBounds.scrollFadeAlpha(this.bottomScrollFadeAnimation.getValue(), expansionValue, visibleContent);
       int topAlpha = PanelBounds.scrollFadeAlpha(this.topScrollFadeAnimation.getValue(), expansionValue, visibleContent);
       boolean drawOutline = !docked && outline;
