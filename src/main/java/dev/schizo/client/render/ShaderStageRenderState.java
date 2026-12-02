@@ -19,8 +19,7 @@ public class ShaderStageRenderState implements RenderState {
    private int inputTextureId = -1;
    private int savedTextureBinding;
    private int savedProgram;
-   private int savedMinFilter;
-   private int savedMagFilter;
+   private final ShaderTextureParameters textureParameters = new ShaderTextureParameters();
 
    private ShaderStageRenderState() {
    }
@@ -47,14 +46,9 @@ public class ShaderStageRenderState implements RenderState {
          int textureIdToBind = this.inputTextureId;
 
          GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, textureIdToBind);
-         this.savedMinFilter = GL11C.glGetTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MIN_FILTER);
-         this.savedMagFilter = GL11C.glGetTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MAG_FILTER);
-         GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MIN_FILTER, GL11C.GL_LINEAR);
-         GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MAG_FILTER, GL11C.GL_LINEAR);
-
-         GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_WRAP_S, GL13C.GL_CLAMP_TO_EDGE);
-
-         GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_WRAP_T, GL13C.GL_CLAMP_TO_EDGE);
+         this.textureParameters.captureAndApply(
+            parameter -> GL11C.glGetTexParameteri(GL11C.GL_TEXTURE_2D, parameter),
+            (parameter, value) -> GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, parameter, value));
          ShaderStage stageForProgram = this.stage;
          CompiledShaderProgram capturedProgram = stageForProgram.getProgram();
 
@@ -69,8 +63,8 @@ public class ShaderStageRenderState implements RenderState {
          GL13C.glActiveTexture(GL13C.GL_TEXTURE15);
 
          GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, this.inputTextureId);
-         GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MIN_FILTER, this.savedMinFilter);
-         GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MAG_FILTER, this.savedMagFilter);
+         this.textureParameters.restore(
+            (parameter, value) -> GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, parameter, value));
          int textureBindingToRestore = this.savedTextureBinding;
          GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, textureBindingToRestore);
          int programToRestore = this.savedProgram;
