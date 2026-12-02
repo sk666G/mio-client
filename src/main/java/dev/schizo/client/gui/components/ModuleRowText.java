@@ -28,17 +28,20 @@ final class ModuleRowText {
       int open = status.indexOf('[');
       if (open < 0 || !status.endsWith("]")) return "";
       String key = status.substring(open + 1, status.length() - 1);
-      String compact = switch (key.replace('_', ' ')) {
-         case "RIGHT SHIFT" -> "RSHIFT";
-         case "LEFT SHIFT" -> "LSHIFT";
-         case "RIGHT CONTROL", "RIGHT CTRL" -> "RCTRL";
-         case "LEFT CONTROL", "LEFT CTRL" -> "LCTRL";
-         case "RIGHT ALT" -> "RALT";
-         case "LEFT ALT" -> "LALT";
-         case "PAGE UP" -> "PGUP";
-         case "PAGE DOWN" -> "PGDN";
-         default -> key;
+      String compact = switch (key) {
+         case "RIGHT_SHIFT", "RIGHT SHIFT" -> "RSHIFT";
+         case "LEFT_SHIFT", "LEFT SHIFT" -> "LSHIFT";
+         case "RIGHT_CONTROL", "RIGHT CONTROL", "RIGHT_CTRL", "RIGHT CTRL" -> "RCTRL";
+         case "LEFT_CONTROL", "LEFT CONTROL", "LEFT_CTRL", "LEFT CTRL" -> "LCTRL";
+         case "RIGHT_ALT", "RIGHT ALT" -> "RALT";
+         case "LEFT_ALT", "LEFT ALT" -> "LALT";
+         case "PAGE_UP", "PAGE UP" -> "PGUP";
+         case "PAGE_DOWN", "PAGE DOWN" -> "PGDN";
+         default -> null;
       };
+      // The full label already failed measurement. Never construct or measure
+      // an identical fallback when no shorter representation exists.
+      if (compact == null) return "";
       String candidate = status.substring(0, open) + "[" + compact + "]";
       return fits(candidate, width, measure) ? candidate : "";
    }

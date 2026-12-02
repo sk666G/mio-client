@@ -12,6 +12,15 @@ class ModuleRowTextTest {
       assertEquals(0.0F, ModuleRowText.labelWidth(5, true, true));
    }
 
+   @Test void unshortenableShortcutIsMeasuredOnlyOnce() {
+      var calls = new java.util.concurrent.atomic.AtomicInteger();
+      assertEquals("", ModuleRowText.fitStatus("[F12]", 4, text -> {
+         calls.incrementAndGet();
+         return text.length();
+      }));
+      assertEquals(1, calls.get());
+   }
+
    @Test void shortcutLabelsStayWholeOrUseUnambiguousAbbreviations() {
       java.util.function.ToDoubleFunction<String> width = String::length;
       assertEquals("[RIGHT_SHIFT]", ModuleRowText.fitStatus("[RIGHT_SHIFT]", 13, width));
