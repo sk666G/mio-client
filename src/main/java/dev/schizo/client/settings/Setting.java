@@ -322,6 +322,13 @@ public abstract class Setting<T> extends NamedFeature implements ValueProvider<T
          if (Objects.equals(previousCommitted, effectiveValue)) {
             return;
          }
+         // Momentary actions reset to the last notified reference inside their
+         // own callback. This was already a non-notifying write before the guard.
+         if (effectiveValue == previousNotificationValue) {
+            this.value = effectiveValue;
+            this.stagedValue = effectiveValue;
+            return;
+         }
          throw new IllegalStateException("Conflicting recursive setting update: " + this.getConfigName());
       }
 
