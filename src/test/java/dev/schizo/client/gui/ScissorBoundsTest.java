@@ -14,7 +14,20 @@ class ScissorBoundsTest {
    @Test
    void preservesContainedRectangles() {
       ScissorBounds inner = new ScissorBounds(2, 3, 4, 5);
-      assertEquals(inner, new ScissorBounds(0, 0, 10, 10).intersect(inner));
+      ScissorBounds outer = new ScissorBounds(0, 0, 10, 10);
+      assertSame(inner, outer.intersect(inner));
+      assertSame(inner, inner.intersect(outer));
+      assertSame(inner, inner.intersect(new ScissorBounds(2, 3, 4, 5)));
+   }
+
+   @Test
+   void reusedEmptyBoundsPreserveExactCoordinates() {
+      ScissorBounds empty = new ScissorBounds(3, 3, 0, 0);
+      assertSame(empty, empty.intersect(new ScissorBounds(0, 0, 10, 10)));
+      assertEquals(new ScissorBounds(20, 20, 0, 0),
+         empty.intersect(new ScissorBounds(20, 20, 5, 5)));
+      assertTrue(empty.matches(3, 3, 0, 0));
+      assertFalse(empty.matches(3, 4, 0, 0));
    }
 
    @Test

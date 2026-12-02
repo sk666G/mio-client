@@ -12,6 +12,29 @@ class ModuleRowTextTest {
       assertEquals(0.0F, ModuleRowText.labelWidth(5, true, true));
    }
 
+   @Test void onlyReduceTypographyWhenItRecoversTheEntireName() {
+      assertEquals(1F, ModuleRowText.nameScale(65F, 65F));
+      assertEquals(0.95F, ModuleRowText.nameScale(68F, 65F));
+      assertEquals(0.9F, ModuleRowText.nameScale(70F, 65F));
+      assertEquals(1F, ModuleRowText.nameScale(80F, 65F));
+      assertEquals(1F, ModuleRowText.nameScale(Float.NaN, 65F));
+      assertEquals(1F, ModuleRowText.nameScale(70F, 0F));
+      assertEquals(1F, ModuleRowText.nameScale(70F, Float.POSITIVE_INFINITY));
+      for (int available = 1; available <= 200; available++) {
+         for (int measured = 1; measured <= 240; measured++) {
+            float scale = ModuleRowText.nameScale(measured, available);
+            if (scale < 1F) {
+               assertTrue(measured > available);
+               assertTrue(measured * scale <= available);
+               assertTrue(scale == 0.95F || scale == 0.9F);
+               if (scale == 0.9F) assertTrue(measured * 0.95F > available);
+            } else {
+               assertTrue(measured <= available || measured * 0.9F > available);
+            }
+         }
+      }
+   }
+
    @Test void fitsLabelsWithoutSplittingSupplementaryCharacters() {
       java.util.function.ToDoubleFunction<String> width = s -> s.codePointCount(0, s.length());
       assertEquals("HUD", ModuleRowText.fit("HUD", 3, width));

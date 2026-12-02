@@ -38,7 +38,8 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.ServerData;
-import net.minecraft.util.Mth;
+import dev.schizo.client.gui.UiMotionPolicy;
+import dev.schizo.client.modules.client.UIModule;
 
 public class WelcomerModule extends HudWidgetModule {
    public final Setting<WelcomerMode> modeSetting;
@@ -226,22 +227,10 @@ public class WelcomerModule extends HudWidgetModule {
    private float getNotificationProgress(
       HudNotification notification, float transitionMillis, float progressOffset
    ) {
-
-      long lifetimeMillis = notification.getLifetimeMillis();
-      long elapsedMillis = notification.getElapsedMillis();
-
-      float progress = 1.0F;
-      if ((float)elapsedMillis <= transitionMillis) {
-         progress = (float)elapsedMillis / transitionMillis;
-      } else if ((float)elapsedMillis >= (float)lifetimeMillis - transitionMillis) {
-         float fadeOutFraction = (float)(lifetimeMillis - elapsedMillis) / transitionMillis;
-         progress = Math.max(fadeOutFraction, 0.0F);
-      }
-
-      float offsetProgress = progress - progressOffset;
-
-      float maximumProgress = 1.0F;
-      return Mth.clamp(offsetProgress, 0.0F, maximumProgress);
+      UIModule ui = UIModule.INSTANCE;
+      long duration = UiMotionPolicy.durationMillis((long)transitionMillis, ui == null ? 1F : ui.getAnimationSpeed());
+      return HudNotification.transitionProgress(notification.getElapsedMillis(), notification.getLifetimeMillis(),
+         duration, progressOffset, UiMotionPolicy.isReducedMotion());
    }
 
    @Override

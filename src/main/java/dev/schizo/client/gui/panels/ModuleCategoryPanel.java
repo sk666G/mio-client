@@ -21,6 +21,7 @@ import dev.schizo.client.modules.ModuleCategory;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Predicate;
 
 public class ModuleCategoryPanel extends Panel implements ClientAccess {
    public ModuleCategory category;
@@ -61,10 +62,21 @@ public class ModuleCategoryPanel extends Panel implements ClientAccess {
    }
 
    public boolean hasSearchMatches() {
+      Predicate<GuiElement> visible = this.sampleChildVisibility();
       for (GuiElement child : this.children) {
-         if (this.isChildVisible(child)) return true;
+         if (visible.test(child)) return true;
       }
       return false;
+   }
+
+   @Override
+   protected Predicate<GuiElement> sampleChildVisibility() {
+      String query = ClientContext.getClickGui().getNormalizedSearchQuery();
+      if (query.isEmpty()) {
+         this.searchMatches.clearIfPresent();
+         return child -> true;
+      }
+      return child -> this.matchesQuery(child, query);
    }
 
    @Override
@@ -74,7 +86,11 @@ public class ModuleCategoryPanel extends Panel implements ClientAccess {
          this.searchMatches.clearIfPresent();
          return true;
       }
-      if (child instanceof ModuleComponent moduleComponent) {
+      return this.matchesQuery(child, query);
+   }
+
+   private boolean matchesQuery(GuiElement child, String query) {
+      if (child instanceof ModuleComponent) {
          return this.searchMatches.matches(query, child, (element, text) -> matchesModule(((ModuleComponent)element).getModule(), text));
       }
       return true;

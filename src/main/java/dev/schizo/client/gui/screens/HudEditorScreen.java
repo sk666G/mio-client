@@ -71,7 +71,8 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    public static final HudHoverLabel hoverLabel = new HudHoverLabel();
    private final HudMarginController marginController = new HudMarginController();
    private final ClampedInterpolatedFloat hoverLabelOpacity = new ClampedInterpolatedFloat(
-      2.0F, true
+      () -> dev.schizo.client.modules.client.UIModule.INSTANCE == null ? 1F
+         : dev.schizo.client.modules.client.UIModule.INSTANCE.getAnimationSpeed(), true, 150L
    );
    private final HudModulePanel modulePanel = new HudModulePanel();
    private HudWidgetRenderer draggedWidget;
@@ -83,6 +84,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    private record GroupDrag(List<HudWidgetRenderer> targets, List<HudGroupMove.Bounds> start,
                             double pointerX, double pointerY, int gridStep) {}
    private ResizableHudWidgetRenderer resizedWidget;
+   private dev.schizo.client.render.HudWidgetResize.Gesture resizeGesture;
    private boolean centerPanelPending;
    private boolean directionsRefreshPending;
    private final List<HudWidgetRenderer> selection = new ArrayList<>();
@@ -93,11 +95,13 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    private int dragGridStep;
    private double dragOffsetX;
    private double dragOffsetY;
+   private double dragStartX, dragStartY;
+   private boolean singleDragMoved;
    private float mouseX;
    private float mouseY;
    private static final int LAYOUT_HISTORY_CAPACITY = 100;
    private final HudLayoutHistory<LayoutSnapshot> layoutHistory =
-      new HudLayoutHistory<>(LAYOUT_HISTORY_CAPACITY);
+      new HudLayoutHistory<>(LAYOUT_HISTORY_CAPACITY, HudEditorScreen::sameEditableLayout);
 
    private record WidgetLayoutState(
       HudWidgetRenderer widget,
@@ -375,7 +379,9 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          this.draggedWidget = null;
       }
 
+      this.singleDragMoved = false;
       this.resizedWidget = null;
+      this.resizeGesture = null;
       this.groupDrag = null;
       this.groupDragMoved = false;
       this.cancelLayoutEdit();
@@ -505,7 +511,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       }
       if (this.resizedWidget != null && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
          if (this.resizedWidget.isEnabled()) {
-            this.resizedWidget.resizeTo(event.x(), event.y());
+            this.resizedWidget.resizeFrom(this.resizeGesture, event.x(), event.y());
          } else {
             this.cancelPendingLayoutGesture();
          }
@@ -516,17 +522,31 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
             this.cancelPendingLayoutGesture();
             return true;
          }
-         HudWidgetRenderer widget = this.draggedWidget;
-         float[] size = widget.getDimensions();
-         float screenWidth = ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth();
-         float screenHeight = ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight();
-         widget.setX(HudWidgetDrag.clampCoordinate(event.x(), this.dragOffsetX, screenWidth, size[0]), true);
-         widget.setY(HudWidgetDrag.clampCoordinate(event.y(), this.dragOffsetY, screenHeight, size[1]), true);
-         this.applyDragSnapping(widget, size, screenWidth, screenHeight);
-         widget.updateDirections();
+         this.updateSingleDrag(event.x(), event.y());
          return true;
       }
       return super.mouseDragged(event, dragX, dragY);
+   }
+
+   private boolean updateSingleDrag(double x, double y) {
+      if (!Double.isFinite(x) || !Double.isFinite(y)) return false;
+      if (!this.singleDragMoved && !HudWidgetDrag.hasMoved(this.dragStartX, this.dragStartY, x, y)) return true;
+      HudWidgetRenderer widget = this.draggedWidget;
+      if (!this.singleDragMoved) {
+         this.singleDragMoved = true;
+         this.getAnchorGroup(widget.getAnchor()).getWidgets().remove(widget);
+         this.appendWidget(HudAnchor.NONE, widget);
+         widget.setAnchor(HudAnchor.NONE);
+         widget.resetSnapping();
+      }
+      float[] size = widget.getDimensions();
+      float screenWidth = ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth();
+      float screenHeight = ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight();
+      widget.setX(HudWidgetDrag.clampCoordinate(x, this.dragOffsetX, screenWidth, size[0]), true);
+      widget.setY(HudWidgetDrag.clampCoordinate(y, this.dragOffsetY, screenHeight, size[1]), true);
+      this.applyDragSnapping(widget, size, screenWidth, screenHeight);
+      widget.updateDirections();
+      return true;
    }
 
    @Override
@@ -554,7 +574,9 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       }
       if (this.resizedWidget != null && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
          if (this.resizedWidget.isEnabled()) {
+            this.resizedWidget.resizeFrom(this.resizeGesture, event.x(), event.y());
             this.resizedWidget = null;
+            this.resizeGesture = null;
             this.finishLayoutEdit();
          } else {
             this.cancelPendingLayoutGesture();
@@ -564,6 +586,11 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       boolean released = super.mouseReleased(event);
       if (this.draggedWidget != null && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
          if (!this.draggedWidget.isEnabled()) {
+            this.cancelPendingLayoutGesture();
+            return true;
+         }
+         if (!HudWidgetDrag.hasMoved(this.dragStartX, this.dragStartY, event.x(), event.y())
+            || !this.updateSingleDrag(event.x(), event.y()) || !this.singleDragMoved) {
             this.cancelPendingLayoutGesture();
             return true;
          }
@@ -585,6 +612,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          widget.setAnchor(destination.getAnchor());
          widget.setSelected(false);
          this.draggedWidget = null;
+         this.singleDragMoved = false;
          peerGuideX=peerGuideY=null;
          this.finishLayoutEdit();
          return true;
@@ -671,18 +699,21 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
                resizable.setSizeScale(1.0F);
                this.finishLayoutEdit();
             } else {
-               this.resizedWidget = resizable;
+               var gesture = resizable.beginResize(event.x(), event.y());
+               if (gesture.valid()) {
+                  this.resizedWidget = resizable;
+                  this.resizeGesture = gesture;
+               } else this.cancelPendingLayoutGesture();
             }
          } else if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             this.beginLayoutEdit();
             this.dragGridStep = this.gridStep;
+            this.dragStartX = event.x();
+            this.dragStartY = event.y();
+            this.singleDragMoved = false;
             this.dragOffsetX = event.x() - widget.getX();
             this.dragOffsetY = event.y() - widget.getY();
-            this.getAnchorGroup(widget.getAnchor()).getWidgets().remove(widget);
-            this.appendWidget(HudAnchor.NONE, widget);
-            widget.setAnchor(HudAnchor.NONE);
             widget.setSelected(true);
-            widget.resetSnapping();
             peerGuideX=peerGuideY=null;
             this.draggedWidget = widget;
          } else {
@@ -701,8 +732,13 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    private void snapWidgetAxis(
       PoseStack poseStack, HudWidgetRenderer widget, float widgetSize, float screenSize, float margin, boolean horizontal
    ) {
-      float position = horizontal ? widget.getX() : widget.getY();
-      HudWidgetSnap.Target target = HudWidgetSnap.resolve(position, widgetSize, screenSize, margin, 5.0F);
+      this.renderScreenSnapAxis(poseStack, horizontal ? widget.getX() : widget.getY(),
+         widgetSize, screenSize, margin, horizontal);
+   }
+
+   private void renderScreenSnapAxis(PoseStack poseStack, float position, float widgetSize,
+                                     float screenSize, float margin, boolean horizontal) {
+      HudWidgetSnap.Target target = HudWidgetSnap.alignedTarget(position, widgetSize, screenSize, margin);
       if (target == HudWidgetSnap.Target.NONE) {
          return;
       }
@@ -711,8 +747,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       if(!Float.isFinite(snappedPosition)||Math.abs(position-snappedPosition)>0.01F) return;
       switch (target) {
          case CENTER -> {
-            this.renderSnapGuide(poseStack, snappedPosition - 0.5F, horizontal);
-            this.renderSnapGuide(poseStack, snappedPosition + widgetSize, horizontal);
+            this.renderSnapGuide(poseStack, screenSize / 2F - 0.25F, horizontal);
          }
          case LEADING -> this.renderSnapGuide(poseStack, snappedPosition - 0.5F, horizontal);
          case TRAILING -> this.renderSnapGuide(poseStack, snappedPosition + widgetSize, horizontal);
@@ -737,7 +772,8 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    private void renderSnapGuide(PoseStack poseStack, double position, boolean vertical) {
       int screenWidth = ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth();
       int screenHeight = ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight();
-      float coordinate = (float)position;
+      float coordinate = HudWidgetSnap.guideStart((float)position, vertical ? screenWidth : screenHeight, 0.5F);
+      if (!Float.isFinite(coordinate) || screenWidth <= 0 || screenHeight <= 0) return;
       Color guideColor = ColorUtils.withAlpha(ColorUtils.getThemeColor(), 190);
       if (vertical) {
          GuiDrawUtils.fillRect(
@@ -1079,8 +1115,9 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
                sy=peerGuideY==null?y:peerGuideY.match().position();
             }
             var snapped=new HudGroupMove.Delta(sx-envelope.x(),sy-envelope.y());
-            if(HudGroupMove.fits(currentExtents,width,height,snapped)) delta=snapped;
-            else peerGuideX=peerGuideY=null;
+            delta=dev.schizo.client.render.HudGroupDrag.acceptSnap(currentExtents,width,height,delta,snapped);
+            if(delta.x()!=snapped.x()) peerGuideX=null;
+            if(delta.y()!=snapped.y()) peerGuideY=null;
          }
       }
       if(!HudGroupMove.fits(currentExtents,width,height,delta)) {
@@ -1225,12 +1262,12 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          mouseX,
          mouseY
       );
-      if (this.draggedWidget != null && this.dragGridStep == 0) {
+      if (this.draggedWidget != null && this.singleDragMoved && this.dragGridStep == 0) {
          HudWidgetRenderer widget = this.draggedWidget;
          this.snapWidget(graphics, poseStack, widget, widget.getDimensions());
       }
 
-      if(groupDrag!=null && groupDrag.gridStep()==0 && (peerGuideX!=null || peerGuideY!=null)) {
+      if(groupDrag!=null && groupDragMoved && groupDrag.gridStep()==0) {
          List<HudGroupMove.Bounds> live=new ArrayList<>();
          for(HudWidgetRenderer member:groupDrag.targets()) {
             float[] size=member.getDimensions();
@@ -1238,8 +1275,14 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          }
          var bounds=HudGroupMove.envelope(live);
          if(bounds!=null) {
-            if(!renderPeerGuide(poseStack,bounds.x(),bounds.width(),peerGuideX,graphics.guiWidth(),true)) peerGuideX=null;
-            if(!renderPeerGuide(poseStack,bounds.y(),bounds.height(),peerGuideY,graphics.guiHeight(),false)) peerGuideY=null;
+            if(!renderPeerGuide(poseStack,bounds.x(),bounds.width(),peerGuideX,graphics.guiWidth(),true)) {
+               peerGuideX=null;
+               this.renderScreenSnapAxis(poseStack,bounds.x(),bounds.width(),graphics.guiWidth(),hud.getSafeX(),true);
+            }
+            if(!renderPeerGuide(poseStack,bounds.y(),bounds.height(),peerGuideY,graphics.guiHeight(),false)) {
+               peerGuideY=null;
+               this.renderScreenSnapAxis(poseStack,bounds.y(),bounds.height(),graphics.guiHeight(),hud.getSafeY(),false);
+            }
          } else peerGuideX=peerGuideY=null;
       }
       this.pruneSelection();
@@ -1253,12 +1296,9 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          GuiDrawUtils.fillRect(poseStack, x, y, x + 0.5F, y + size[1], edge);
          GuiDrawUtils.fillRect(poseStack, x + size[0] - 0.5F, y, x + size[0], y + size[1], edge);
       }
-      float labelOpacity = this.hoverLabelOpacity
-         .updateAndGet();
-      this.hoverLabelOpacity
-         .setTarget(hoverLabel.isVisible());
-      if (hoverLabel.isVisible()
-         || labelOpacity > 0.1D) {
+      this.hoverLabelOpacity.setTarget(hoverLabel.isVisible());
+      float labelOpacity = this.hoverLabelOpacity.updateAndGet();
+      if (labelOpacity > 0F && hoverLabel.getText() != null) {
          FontRenderer.INSTANCE
             .drawWithShadow(
                poseStack,
@@ -1269,7 +1309,8 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
                         1.0F
                            - labelOpacity
                      )
-                     * hoverLabel.getHorizontalDirection(),
+                     * hoverLabel.getHorizontalDirection()
+                     * (dev.schizo.client.gui.UiMotionPolicy.isReducedMotion() ? 0F : 1F),
                hoverLabel.getY(),
                ColorUtils.withAlpha(
                   Color.white,
@@ -1319,8 +1360,10 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       this.pruneSelection();
       switch(key) {
          case GLFW.GLFW_KEY_TAB -> this.moveToolbarFocus(KeyUtils.isShiftDown()?-1:1);
-         case GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_UP -> this.moveToolbarFocus(-1);
-         case GLFW.GLFW_KEY_RIGHT, GLFW.GLFW_KEY_DOWN -> this.moveToolbarFocus(1);
+         case GLFW.GLFW_KEY_LEFT -> this.moveToolbarFocus(-1);
+         case GLFW.GLFW_KEY_RIGHT -> this.moveToolbarFocus(1);
+         case GLFW.GLFW_KEY_UP -> this.moveToolbarRowFocus(-1);
+         case GLFW.GLFW_KEY_DOWN -> this.moveToolbarRowFocus(1);
          case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER, GLFW.GLFW_KEY_SPACE -> {
             this.runToolbarAction(this.keyboardToolbarAction);
             if(this.keyboardToolbarAction!=null && !this.toolbarEnabled(this.keyboardToolbarAction)) this.moveToolbarFocus(1);
@@ -1335,6 +1378,13 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       int next=HudToolbar.nextEnabled(current,direction,HudToolbar.ACTIONS.length,
          index -> this.toolbarEnabled(HudToolbar.ACTIONS[index]));
       this.keyboardToolbarAction=next<0?null:HudToolbar.ACTIONS[next];
+   }
+
+   private void moveToolbarRowFocus(int direction) {
+      int current = this.keyboardToolbarAction == null ? -1 : this.keyboardToolbarAction.ordinal();
+      int next = HudToolbar.nextEnabledRow(current, direction, HudToolbar.ACTIONS.length,
+         this.toolbarLayout().columns(), index -> this.toolbarEnabled(HudToolbar.ACTIONS[index]));
+      this.keyboardToolbarAction = next < 0 ? null : HudToolbar.ACTIONS[next];
    }
 
    private boolean toolbarEnabled(HudToolbar.Action action) {
@@ -1401,7 +1451,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       var window=ClientAccess.schizoMinecraft.getWindow();
       if(!this.layoutHistory.ownsDraft(draftToken) || !widget.isEnabled()
          || window.getGuiScaledWidth()!=viewportWidth || window.getGuiScaledHeight()!=viewportHeight
-         || !expected.equals(this.captureLayout())) return "Layout or viewport changed. Close and reopen Position.";
+         || !sameEditableLayout(expected, this.captureLayout())) return "Layout or viewport changed. Close and reopen Position.";
       var group=this.getAnchorGroup(widget.getAnchor());
       if(group==null || !group.getWidgets().contains(widget) || this.getAnchorGroup(HudAnchor.NONE)==null)
          return "Widget placement is unavailable.";
@@ -1443,7 +1493,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       var window=ClientAccess.schizoMinecraft.getWindow();
       if(!this.layoutHistory.ownsDraft(draftToken) || !widget.isEnabled() || !widget.supportsResizing()
          || window.getGuiScaledWidth()!=viewportWidth || window.getGuiScaledHeight()!=viewportHeight
-         || !expected.equals(this.captureLayout())) return "Layout or viewport changed. Close and reopen Properties.";
+         || !sameEditableLayout(expected, this.captureLayout())) return "Layout or viewport changed. Close and reopen Properties.";
       float current=widget.getSizeScale();
       if(Float.compare(current,proposed)==0) return null;
       var group=this.getAnchorGroup(widget.getAnchor());
@@ -1489,30 +1539,48 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
             graphics.drawString(font, hint, 8, graphics.guiHeight() - 12, 0xffb8b9c7, true);
          return;
       }
+      if (this.keyboardToolbarAction != null && !this.toolbarEnabled(this.keyboardToolbarAction)) {
+         this.moveToolbarFocus(1);
+      }
       StudioScreenTheme theme = StudioScreenTheme.current();
       graphics.fill(layout.x(), layout.y(), layout.x() + layout.width(), layout.y() + layout.height(), theme.panel());
       graphics.fill(layout.x(), layout.y(), layout.x() + layout.width(), layout.y() + 1, theme.accent());
-      String title = "HUD TOOLS  |  " + this.selection.size() + " selected";
       var resizable = this.selectedResizable();
-      if (resizable != null) title += " | " + Math.round(resizable.getSizeScale() * 100) + "% (Shift: 10%)";
-      title += this.keyboardToolbarAction==null?" | F6: tools | T: hide":" | Enter: run | Esc: leave";
-      graphics.drawString(font, font.plainSubstrByWidth(title, layout.width() - 12), layout.x() + 6, layout.y() + 6, 0xffeeeeef, false);
+      Integer scalePercent = resizable == null ? null : Math.round(resizable.getSizeScale() * 100);
+      int headerWidth = layout.width() - 12;
+      String title = HudToolbar.headerTitle(this.selection.size(), scalePercent, headerWidth, font::width);
+      title = font.plainSubstrByWidth(title, headerWidth);
+      int titleWidth = font.width(title);
+      String hint = HudToolbar.headerHint(this.keyboardToolbarAction != null, headerWidth, titleWidth, font::width);
+      graphics.drawString(font, title, layout.x() + 6, layout.y() + 6, 0xffeeeeef, false);
+      if (!hint.isEmpty()) {
+         graphics.drawString(font, hint, layout.x() + layout.width() - 6 - font.width(hint),
+            layout.y() + 6, 0xffb8b9c7, false);
+      }
       HudToolbar.Action hoveredAction=layout.hit(mouseX,mouseY);
       boolean showHelp=this.toolbarHover.ready(hoveredAction,System.nanoTime());
+      int disabledSurface = HudToolbar.disabledSurface(theme);
+      int disabledLabel = HudToolbar.disabledLabelColor(disabledSurface);
       for (HudToolbar.Action action : HudToolbar.ACTIONS) {
          HudToolbar.Cell cell = layout.cell(action);
          boolean enabled = this.toolbarEnabled(action);
-         boolean hovered = enabled && cell.contains(mouseX, mouseY);
+         boolean hovered = enabled && hoveredAction == action;
          boolean keyboardFocused = enabled && action==this.keyboardToolbarAction;
-         int surface = !enabled ? theme.panel() : hovered ? theme.hover() : theme.row();
-         if (enabled && this.pressedToolbarAction == action && hovered) surface = theme.selected();
-         graphics.fill(cell.x(), cell.y(), cell.x() + cell.width(), cell.y() + cell.height(), enabled && (hovered || keyboardFocused) ? theme.accent() : 0xff444651);
-         graphics.fill(cell.x() + 1, cell.y() + 1, cell.x() + cell.width() - 1, cell.y() + cell.height() - 1, surface);
+         boolean active = action == HudToolbar.Action.GRID && this.gridStep > 0;
+         boolean pressed = enabled && this.pressedToolbarAction == action && hovered;
+         int surface = !enabled ? disabledSurface : pressed || active ? theme.selected() : hovered ? theme.hover() : theme.row();
+         // Quiet inactive controls; reserve the accent stroke for actual focus.
+         if (enabled && (hovered || keyboardFocused)) {
+            graphics.fill(cell.x(), cell.y(), cell.x() + cell.width(), cell.y() + cell.height(), theme.accent());
+            graphics.fill(cell.x() + 1, cell.y() + 1, cell.x() + cell.width() - 1, cell.y() + cell.height() - 1, surface);
+         } else {
+            graphics.fill(cell.x(), cell.y(), cell.x() + cell.width(), cell.y() + cell.height(), surface);
+         }
          String label = action == HudToolbar.Action.GRID ? "Grid " + (this.gridStep == 0 ? "off" : this.gridStep) : action.label;
          label = font.plainSubstrByWidth(label, cell.width() - 6);
          graphics.drawString(font, label, cell.x() + (cell.width() - font.width(label)) / 2,
-            cell.y() + (cell.height() - font.lineHeight) / 2, enabled ? 0xffeeeeef : 0xff898a96, false);
-         if(keyboardFocused) graphics.fill(cell.x()+2,cell.y()+cell.height()-2,
+            cell.y() + (cell.height() - font.lineHeight) / 2, enabled ? active ? theme.accent() : 0xffeeeeef : disabledLabel, false);
+         if(enabled && (keyboardFocused || active)) graphics.fill(cell.x()+2,cell.y()+cell.height()-2,
             cell.x()+cell.width()-2,cell.y()+cell.height()-1,theme.accent());
       }
       HudToolbar.Action helpAction=showHelp?hoveredAction:this.keyboardToolbarAction;

@@ -25,7 +25,7 @@ public class GuiMessageTagMixin {
    private void overrideClientMessageIndicatorColor(CallbackInfoReturnable<Integer> callback) {
       if ((Object)this == ChatUtils.MESSAGE_TAG) {
          NotificationsModule notifications = MixinModuleRegistry.chatNotifications;
-         callback.setReturnValue(notifications == null ? 0xFFFF0000 : notifications.getBracketColor());
+         callback.setReturnValue(notifications == null ? dev.schizo.client.render.ClientEmblem.PRIMARY : notifications.getBracketColor());
          callback.cancel();
       }
    }

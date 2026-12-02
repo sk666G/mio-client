@@ -173,11 +173,13 @@ public final class GuiDrawUtils implements ClientAccess {
    public static void fillGradientRect(
       Matrix4f matrix, float x, float y, float width, float height, int topLeftColor, int topRightColor, int bottomRightColor, int bottomLeftColor
    ) {
-      quadBuffer.addVertex(matrix, x, y + height, 0.0F)
+      float right = x + width;
+      float bottom = y + height;
+      quadBuffer.addVertex(matrix, x, bottom, 0.0F)
          .setColor(bottomLeftColor);
-      quadBuffer.addVertex(matrix, x + width, y + height, 0.0F)
+      quadBuffer.addVertex(matrix, right, bottom, 0.0F)
          .setColor(bottomRightColor);
-      quadBuffer.addVertex(matrix, x + width, y, 0.0F)
+      quadBuffer.addVertex(matrix, right, y, 0.0F)
          .setColor(topRightColor);
       quadBuffer.addVertex(matrix, x, y, 0.0F)
          .setColor(topLeftColor);
@@ -187,26 +189,22 @@ public final class GuiDrawUtils implements ClientAccess {
       Matrix4f matrix, float x, float y, float width, float height, int... colors
    ) {
       if (colors.length >= 2) {
-         float segmentWidth = width / colors.length;
+         float bottom = y + height;
+         float left = x;
 
          for (int index = 1; index < colors.length; index++) {
-            float segmentEnd = index == colors.length - 1 ? width : segmentWidth * index;
+            float right = x + GradientGeometry.stopOffset(width, index, colors.length);
             int rightColor = colors[index];
             int leftColor = colors[index - 1];
-            quadBuffer.addVertex(matrix, x + segmentEnd, y, 0.0F)
+            quadBuffer.addVertex(matrix, right, y, 0.0F)
                .setColor(rightColor);
-            quadBuffer.addVertex(
-                  matrix, x + segmentWidth * (index - 1), y, 0.0F
-               )
+            quadBuffer.addVertex(matrix, left, y, 0.0F)
                .setColor(leftColor);
-            quadBuffer.addVertex(
-                  matrix, x + segmentWidth * (index - 1), y + height, 0.0F
-               )
+            quadBuffer.addVertex(matrix, left, bottom, 0.0F)
                .setColor(leftColor);
-            quadBuffer.addVertex(
-                  matrix, x + segmentEnd, y + height, 0.0F
-               )
+            quadBuffer.addVertex(matrix, right, bottom, 0.0F)
                .setColor(rightColor);
+            left = right;
          }
       }
    }
@@ -234,10 +232,12 @@ public final class GuiDrawUtils implements ClientAccess {
    ) {
       int packedColor = color.hashCode();
       if (color.getAlpha() != 0) {
-         VertexGeometry.appendLine(lineBuffer, poseStack.last(), left, bottom, 0.0F, right, bottom, 0.0F, lineWidth, packedColor);
-         VertexGeometry.appendLine(lineBuffer, poseStack.last(), right, bottom, 0.0F, right, top, 0.0F, lineWidth, packedColor);
-         VertexGeometry.appendLine(lineBuffer, poseStack.last(), right, top, 0.0F, left, top, 0.0F, lineWidth, packedColor);
-         VertexGeometry.appendLine(lineBuffer, poseStack.last(), left, top, 0.0F, left, bottom, 0.0F, lineWidth, packedColor);
+         PoseStack.Pose pose = poseStack.last();
+         float width = lineWidth;
+         VertexGeometry.appendLine(lineBuffer, pose, left, bottom, 0.0F, right, bottom, 0.0F, width, packedColor);
+         VertexGeometry.appendLine(lineBuffer, pose, right, bottom, 0.0F, right, top, 0.0F, width, packedColor);
+         VertexGeometry.appendLine(lineBuffer, pose, right, top, 0.0F, left, top, 0.0F, width, packedColor);
+         VertexGeometry.appendLine(lineBuffer, pose, left, top, 0.0F, left, bottom, 0.0F, width, packedColor);
       }
    }
 
@@ -274,22 +274,11 @@ public final class GuiDrawUtils implements ClientAccess {
       PoseStack poseStack, float left, float top, float right, float bottom, int color
    ) {
       if (ARGB.alpha(color) != 0) {
-         quadBuffer.addVertex(
-               poseStack.last().pose(), left, bottom, 0.0F
-            )
-            .setColor(color);
-         quadBuffer.addVertex(
-               poseStack.last().pose(), right, bottom, 0.0F
-            )
-            .setColor(color);
-         quadBuffer.addVertex(
-               poseStack.last().pose(), right, top, 0.0F
-            )
-            .setColor(color);
-         quadBuffer.addVertex(
-               poseStack.last().pose(), left, top, 0.0F
-            )
-            .setColor(color);
+         Matrix4f matrix = poseStack.last().pose();
+         quadBuffer.addVertex(matrix, left, bottom, 0.0F).setColor(color);
+         quadBuffer.addVertex(matrix, right, bottom, 0.0F).setColor(color);
+         quadBuffer.addVertex(matrix, right, top, 0.0F).setColor(color);
+         quadBuffer.addVertex(matrix, left, top, 0.0F).setColor(color);
       }
    }
 
@@ -319,6 +308,16 @@ public final class GuiDrawUtils implements ClientAccess {
       fillGradientRect(
          poseStack.last().pose(), x, y, width, height, leftColor, rightColor, rightColor, leftColor
       );
+   }
+
+   /** Submit a self-contained GUI batch; partial geometry must not escape a failed producer. */
+   public static void flushBatch(Runnable produce) {
+      flush(true);
+      RenderType previousRenderType = MeshDrawContext.getRenderType();
+      RenderFailureCleanup.run(produce,
+         quadBuffer::discardPending, lineBuffer::discardPending, AtlasTextRenderer::discardPending,
+         () -> MeshDrawContext.setRenderType(previousRenderType));
+      flush(true);
    }
 
    public static void flush(boolean flushText) {

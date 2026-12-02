@@ -30,15 +30,13 @@ import java.util.ArrayList;
 
 public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends SettingComponent<E> implements KeyboardSettingControl {
    private final ArrayList<EnumOptionRow<E>> optionRows = new ArrayList<>();
-   private final InterpolatedFloat selectionOffsetAnimation = new InterpolatedFloat(
-      () -> 2.0F
-         * this.getUiModule().animSpeedSetting.getValue(),
-      true
+   // Animate the logical row index, not pixels, so font/row-height changes
+   // cannot leave the highlight using geometry from the previous frame.
+   private final InterpolatedFloat selectionIndexAnimation = new InterpolatedFloat(
+      () -> this.getUiModule().getAnimationSpeed(), true, 130L
    );
    private final ClampedInterpolatedFloat fillAnimation = new ClampedInterpolatedFloat(
-      () -> 2.0F
-         * UIModule.INSTANCE.animSpeedSetting.getValue(),
-      true
+      () -> this.getUiModule().getAnimationSpeed(), true, 110L
    );
    private boolean expanded = false;
    private int componentYOffset;
@@ -65,9 +63,7 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
    @Override
    public int getHeight() {
       if (this.isUnavailable()) {
-         InterpolatedFloat selectionAnimation = this.selectionOffsetAnimation;
-         float selectionOffset = -this.getBaseHeight();
-         selectionAnimation.setValue(selectionOffset);
+         this.selectionIndexAnimation.setValue(-1.0F);
          return 0;
       } else {
          return this.expanded
@@ -111,6 +107,7 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
    @Override
    public void init() {
       this.refreshSelection();
+      this.selectionIndexAnimation.setValue(this.selectedIndex);
       this.refreshOptionOffsets();
    }
 
@@ -125,27 +122,23 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
    @Override
    public void render(PoseStack poseStack, double mouseX, double mouseY) {
       if (this.isUnavailable()) {
-         this.fillAnimation.reset();
+         this.fillAnimation.setValue(false);
          return;
       }
 
-      super.render(poseStack, mouseX, mouseY);
-      this.refreshSelection();
-      this.refreshOptionOffsets();
       if (this.refinedRow()) {
+         this.refreshSelection();
+         this.refreshOptionOffsets();
          this.renderRefinedRow(poseStack, mouseX, mouseY);
          return;
       }
+      super.render(poseStack, mouseX, mouseY);
+      this.refreshSelection();
+      this.refreshOptionOffsets();
       this.fillAnimation
          .setTarget(true);
       if (this.expanded && this.selectedIndex >= 0) {
-         this.selectionOffsetAnimation
-            .setTarget(
-               this.selectedIndex
-                  * this.getBaseHeight()
-            );
-         float selectionOffset = this.selectionOffsetAnimation
-            .updateAndGet();
+         float selectionOffset = this.sampleSelectionOffset();
          float firstRowY = this.panel
                   .getY()
                + this.componentYOffset
@@ -173,10 +166,7 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
             this.getUiModule().colorSetting.getValue()
          );
       } else {
-         this.selectionOffsetAnimation
-            .setTarget(
-               -this.getBaseHeight()
-            );
+         this.selectionIndexAnimation.setValue(this.selectedIndex);
       }
 
       int edgeInset = this.expanded ? 1 : 0;
@@ -211,8 +201,7 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
          this.getUiModule().colorSetting.getValue()
       );
       if (this.expanded) {
-         this.optionRows
-            .forEach(row -> row.render(poseStack, mouseX, mouseY));
+         this.renderOptions(poseStack, mouseX, mouseY);
          if (UIModule.INSTANCE.lineSetting.getValue()) {
             GuiDrawUtils.drawRectOutline(
                poseStack,
@@ -274,6 +263,16 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
       this.selectedIndex = EnumDropdownGeometry.selectedIndex(this.selectableValues, this.setting.getValue());
    }
 
+   private float sampleSelectionOffset() {
+      if (this.selectedIndex < 0 || this.selectionIndexAnimation.targetValue < 0) {
+         this.selectionIndexAnimation.setValue(this.selectedIndex);
+      } else {
+         this.selectionIndexAnimation.setTarget(this.selectedIndex);
+      }
+      return EnumDropdownGeometry.selectionOffset(this.selectionIndexAnimation.updateAndGet(),
+         this.selectableValueCount, this.getBaseHeight());
+   }
+
    private void refreshOptionOffsets() {
       int rowHeight = this.getBaseHeight();
       if (rowHeight == this.optionRowHeight) return;
@@ -287,26 +286,63 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
       float x = this.panel.getX(), y = this.panel.getY() + this.componentYOffset;
       float w = this.panel.getWidth(), h = this.getBaseHeight();
       Color accent = this.getUiModule().colorSetting.getValue();
+      FontRenderer font = FontRenderer.INSTANCE;
+      float textWidth = Math.max(0F, w - 33F);
+      float textY = y + this.getTextYOffset();
+      Color textColor = this.getUiModule().textColorSetting.getValue();
+      String name = this.setting.getName() + ":";
+      float nameWidth = StudioControlStyle.measureTextOrNaN(name);
+      float valueBudget = EnumDropdownGeometry.valueBudget(textWidth, nameWidth);
+      String fullValue = EnumJsonConverter.getName(this.setting.getValue());
+      String value = StudioControlStyle.fitText(fullValue, valueBudget);
+      float valueWidth = value.isEmpty() ? 0F : StudioControlStyle.measureTextOrNaN(value);
+      // A transient invalid measurement cannot establish safe text alignment.
+      if (!Float.isFinite(valueWidth) || valueWidth > valueBudget) {
+         value = "";
+         valueWidth = 0F;
+      }
+      String label = StudioControlStyle.fitText(name,
+         EnumDropdownGeometry.labelWidth(textWidth, valueWidth));
+      this.renderWithLabelTooltip(pose, mouseX, mouseY,
+         SettingTooltipText.truncatedPair(name, label, fullValue, value));
       float hover = StudioControlGeometry.clampProgress(this.getHoverAnimationValue());
       StudioControlStyle.softRect(pose, x + 5, y + 1, w - 10, h - 2,
-         dev.schizo.client.render.ColorUtils.withAlpha(Color.WHITE, Math.round(12 + 18 * hover)));
-      FontRenderer font = FontRenderer.INSTANCE;
-      String label = this.setting.getName() + ": " + EnumJsonConverter.getName(this.setting.getValue());
-      font.drawWithoutShadow(pose, StudioControlStyle.fitText(label, w - 33), x + 9,
-         y + this.getTextYOffset(), this.getUiModule().textColorSetting.getValue());
+         dev.schizo.client.render.ColorUtils.withAlphaArgb(Color.WHITE, Math.round(12 + 18 * hover)));
+      if (!label.isEmpty()) font.drawWithoutShadow(pose, label, x + 9, textY, textColor);
+      if (!value.isEmpty()) font.drawWithoutShadow(pose, value,
+         x + 9 + Math.max(0F, textWidth - valueWidth), textY, textColor);
       String arrow = this.expanded ? "-" : "+";
       font.drawWithoutShadow(pose, arrow, x + w - 9 - font.getWidth(arrow), y + this.getTextYOffset(), accent);
       if (this.expanded) {
-         this.selectionOffsetAnimation.setTarget(this.selectedIndex * h);
-         float offset = Math.max(0, Math.min(Math.max(0, this.selectableValueCount - 1) * h, this.selectionOffsetAnimation.updateAndGet()));
+         float offset = this.sampleSelectionOffset();
          if (this.selectedIndex >= 0) {
             StudioControlStyle.softRect(pose, x + 7, y + h + offset + 1, w - 14, h - 2,
-               dev.schizo.client.render.ColorUtils.withAlpha(accent, 60));
+               dev.schizo.client.render.ColorUtils.withAlphaArgb(accent, 60));
             GuiDrawUtils.fillRect(pose, x + 7, y + h + offset + 3, x + 9, y + 2 * h + offset - 3, accent);
          }
-         for (EnumOptionRow<E> row : this.optionRows) row.render(pose, mouseX, mouseY);
+         this.renderOptions(pose, mouseX, mouseY);
       } else {
-         this.selectionOffsetAnimation.setValue(this.selectedIndex * h);
+         this.selectionIndexAnimation.setValue(this.selectedIndex);
+      }
+   }
+
+   /** The category panel already clips the animated module body; avoid submitting invisible option text. */
+   private void renderOptions(PoseStack pose, double mouseX, double mouseY) {
+      if (this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel
+         && this.parentCloseState instanceof ModuleComponent module) {
+         int clipTop = Math.max(this.panel.getHeaderHeight(), module.getYOffset() + module.getBaseHeight());
+         int clipBottom = Math.min(this.panel.getVisibleHeight(), module.getYOffset() + module.getHeight());
+         int rowHeight = this.getBaseHeight();
+         for (EnumOptionRow<E> row : this.optionRows) {
+            if (EnumDropdownGeometry.optionOutsideClip(this.componentYOffset, row.getYOffset(),
+               rowHeight, clipTop, clipBottom)) {
+               row.resetClippedHover();
+               continue;
+            }
+            row.render(pose, mouseX, mouseY);
+         }
+      } else {
+         for (EnumOptionRow<E> row : this.optionRows) row.render(pose, mouseX, mouseY);
       }
    }
 
@@ -339,7 +375,7 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
          if (EnumDropdownGeometry.expandHeader(button, this.refinedRow(), mouseX - this.getX(), this.panel.getWidth())) {
             this.expanded = !this.expanded;
             this.refreshSelection();
-            this.selectionOffsetAnimation.setValue(Math.max(0, this.selectedIndex) * this.getBaseHeight());
+            this.selectionIndexAnimation.setValue(this.selectedIndex);
             this.getPanel().updateLayout();
          } else if (button == 0) {
             E next = this.nextValue();
@@ -375,7 +411,7 @@ public class EnumSettingComponent<E extends Enum<E> & NamedEntry> extends Settin
       if (action == KeyboardSettingControl.Action.SECONDARY) {
          this.expanded = !this.expanded;
          this.refreshSelection();
-         this.selectionOffsetAnimation.setValue(Math.max(0, this.selectedIndex) * this.getBaseHeight());
+         this.selectionIndexAnimation.setValue(this.selectedIndex);
          this.panel.updateLayout();
          return true;
       }

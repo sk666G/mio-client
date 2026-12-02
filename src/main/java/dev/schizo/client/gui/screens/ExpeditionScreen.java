@@ -392,7 +392,7 @@ public final class ExpeditionScreen extends StudioScreen {
       StudioScreenTheme theme = StudioScreenTheme.current();
       if (this.privacyAtRefresh != dev.schizo.client.utils.CoordinatePrivacy.isEnabled()) this.refresh();
       graphics.fill(0, 0, this.width, this.height, theme.backdrop());
-      dev.schizo.client.render.ClientEmblem.draw(graphics,this.left,this.titleY-2,12,dev.schizo.client.render.ClientEmblem.RED);
+      dev.schizo.client.render.ClientEmblem.draw(graphics,this.left,this.titleY-2,12,dev.schizo.client.render.ClientEmblem.PRIMARY);
       graphics.drawString(this.font, this.fit("Expedition / " + TABS[this.tab], Math.max(0,this.panelWidth-16)), this.left+16, this.titleY, theme.accent());
       int visible = Math.min(this.visibleRows, this.rows.size() - this.offset);
       for (int i = 0; i < visible; i++) {

@@ -14,6 +14,12 @@ public final class HudWidgetDrag {
    private HudWidgetDrag() {
    }
 
+   /** Ignore subpixel pointer jitter when selecting a widget. */
+   public static boolean hasMoved(double startX, double startY, double x, double y) {
+      return Double.isFinite(startX) && Double.isFinite(startY) && Double.isFinite(x) && Double.isFinite(y)
+         && Math.max(Math.abs(x - startX), Math.abs(y - startY)) >= 1D;
+   }
+
    public static float clampCoordinate(
       double pointer,
       double grabOffset,

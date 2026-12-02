@@ -34,9 +34,7 @@ public class StringSettingComponent extends SettingComponent<String> implements 
    private long blinkStarted;
    private boolean selecting;
    private double lastSelectionX = Double.NaN;
-   private String measuredText;
-   private Object measuredFont;
-   private int measuredCaret = -1, measuredStart = -1, measuredEnd = -1;
+   private final TextEditorGeometry.PrefixWidths prefixWidths = new TextEditorGeometry.PrefixWidths();
    private float totalWidth, caretWidth, startWidth, endWidth;
 
    public StringSettingComponent(Panel panel, CloseState closeState, Setting<String> setting) {
@@ -79,12 +77,22 @@ public class StringSettingComponent extends SettingComponent<String> implements 
             this.cancelInput();
          }
          case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> this.commitDraft();
-         case GLFW.GLFW_KEY_BACKSPACE -> { this.draft.backspace(); this.editError = ""; }
-         case GLFW.GLFW_KEY_DELETE -> { this.draft.delete(); this.editError = ""; }
+         case GLFW.GLFW_KEY_BACKSPACE -> {
+            if (ctrl) this.draft.backspaceWord(); else this.draft.backspace();
+            this.editError = "";
+         }
+         case GLFW.GLFW_KEY_DELETE -> {
+            if (ctrl) this.draft.deleteWord(); else this.draft.delete();
+            this.editError = "";
+         }
          case GLFW.GLFW_KEY_HOME -> this.draft.home(shift);
          case GLFW.GLFW_KEY_END -> this.draft.end(shift);
-         case GLFW.GLFW_KEY_RIGHT -> this.draft.right(shift);
-         case GLFW.GLFW_KEY_LEFT -> this.draft.left(shift);
+         case GLFW.GLFW_KEY_RIGHT -> {
+            if (ctrl) this.draft.wordRight(shift); else this.draft.right(shift);
+         }
+         case GLFW.GLFW_KEY_LEFT -> {
+            if (ctrl) this.draft.wordLeft(shift); else this.draft.left(shift);
+         }
          default -> { return; }
       }
       this.resetBlink();
@@ -124,28 +132,29 @@ public class StringSettingComponent extends SettingComponent<String> implements 
    private void measureDraft() {
       FontRenderer font = FontRenderer.INSTANCE;
       String text = this.draft.text();
-      Object identity = font.measurementIdentity();
-      boolean stale = identity == null || identity != this.measuredFont || !text.equals(this.measuredText);
-      if (stale) {
-         this.totalWidth = TextEditorGeometry.width(text, text.length(), font::getWidth);
-         this.measuredText = text;
-         this.measuredFont = identity;
-      }
-      int caret = this.draft.caret(), start = this.draft.selectionStart(), end = this.draft.selectionEnd();
-      if (stale || caret != this.measuredCaret) this.caretWidth = TextEditorGeometry.width(text, caret, font::getWidth);
-      if (stale || start != this.measuredStart) this.startWidth = TextEditorGeometry.width(text, start, font::getWidth);
-      if (stale || end != this.measuredEnd) this.endWidth = TextEditorGeometry.width(text, end, font::getWidth);
-      this.measuredCaret = caret;
-      this.measuredStart = start;
-      this.measuredEnd = end;
+      // Vanilla font identity can survive resource reloads; reuse only a stable atlas token.
+      Object identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
+      this.prefixWidths.begin(text, identity);
+      this.totalWidth = this.prefixWidths.width(text.length(), font::getWidth);
+      this.caretWidth = this.prefixWidths.width(this.draft.caret(), font::getWidth);
+      this.startWidth = this.prefixWidths.width(this.draft.selectionStart(), font::getWidth);
+      this.endWidth = this.prefixWidths.width(this.draft.selectionEnd(), font::getWidth);
       this.scroll = TextEditorGeometry.scroll(this.scroll, this.caretWidth, this.totalWidth, this.availableWidth());
    }
 
    private void moveCaret(double mouseX, boolean extend) {
       this.measureDraft();
-      this.draft.moveTo(TextEditorGeometry.caretAt(this.draft.text(), mouseX - this.textLeft() + this.scroll,
-         FontRenderer.INSTANCE::getWidth), extend);
+      int caret = TextEditorGeometry.caretAt(this.draft.text(), mouseX - this.textLeft() + this.scroll,
+         FontRenderer.INSTANCE::getWidth, -1);
+      // A failed measurement must preserve both caret and selection anchor.
+      if (caret < 0) return;
+      this.draft.moveTo(caret, extend);
       this.resetBlink();
+   }
+
+   @Override
+   protected boolean canSkipClippedRender() {
+      return this.getClass() == StringSettingComponent.class && !this.editing && !this.selecting;
    }
 
    @Override
@@ -213,7 +222,7 @@ public class StringSettingComponent extends SettingComponent<String> implements 
    @Override
    public void update(double mouseX, double mouseY) {
       if (this.isUnavailable() || !this.selecting || !this.editing || this.draft == null) return;
-      if (!Double.isFinite(mouseX) || (mouseX == -1 && mouseY == -1)) return;
+      if (!TextEditorGeometry.validPointer(mouseX, mouseY)) return;
       if (mouseX == this.lastSelectionX && mouseX >= this.textLeft() && mouseX <= this.textLeft() + this.availableWidth()) return;
       this.lastSelectionX = mouseX;
       this.moveCaret(mouseX, true);
@@ -224,7 +233,13 @@ public class StringSettingComponent extends SettingComponent<String> implements 
       if (button != 0) return;
       boolean wasSelecting = this.selecting;
       this.selecting = false;
-      if (wasSelecting && this.editing && this.draft != null && !this.isUnavailable()) this.moveCaret(mouseX, true);
+      // Release terminates capture; don't advance scrolling selection a second time
+      // unless the pointer actually moved since the last sampled position.
+      if (wasSelecting && this.editing && this.draft != null && !this.isUnavailable()
+         && TextEditorGeometry.shouldSampleRelease(mouseX, mouseY, this.lastSelectionX)) {
+         this.moveCaret(mouseX, true);
+      }
+      this.lastSelectionX = Double.NaN;
    }
 
    @Override
@@ -234,8 +249,7 @@ public class StringSettingComponent extends SettingComponent<String> implements 
       this.editError = "";
       this.selecting = false;
       this.lastSelectionX = Double.NaN;
-      this.measuredText = null;
-      this.measuredFont = null;
+      this.prefixWidths.clear();
       this.scroll = 0;
    }
 

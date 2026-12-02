@@ -34,6 +34,14 @@ public class HudNotification {
       return TimeUnit.NANOSECONDS.toMillis(this.endTimeNanos - this.startTimeNanos);
    }
 
+   /** A bounded entry/exit envelope; short lifetimes use overlapping fades rather than skipping exit. */
+   static float transitionProgress(long elapsed, long lifetime, long transition, float offset, boolean reducedMotion) {
+      if (lifetime <= 0L || elapsed < 0L || elapsed >= lifetime || !Float.isFinite(offset)) return 0F;
+      float progress = reducedMotion || transition <= 0L ? 1F
+         : (float)Math.min(1D, Math.min(elapsed / (double)transition, (lifetime - elapsed) / (double)transition));
+      return Math.max(0F, Math.min(1F, progress - Math.max(0F, offset)));
+   }
+
    public boolean isExpired() {
       return this.nanoTime.getAsLong() - this.endTimeNanos >= 0L;
    }

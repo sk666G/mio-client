@@ -101,10 +101,16 @@ jobs:
               return 1
             fi
 
-            python3 - "$run_dir/screenshots" <<'PY'
+            if [ "$pass" -eq 2 ]; then
+              grep -Fq 'Restarted ClickGUI applied persisted position, collapse and stacking order.' "$log"
+            fi
+
+            python3 - "$run_dir/screenshots" "$pass" <<'PY'
           import pathlib, struct, sys
           root = pathlib.Path(sys.argv[1])
           names = ["schizo-clickgui","schizo-studio-controls","schizo-health-center","schizo-command-palette","schizo-performance-center","schizo-hud-editor","schizo-expedition-discoveries","schizo-expedition-travel","schizo-expedition-profiles","schizo-expedition-compatibility","schizo-hud-layout-preview","schizo-hud-editor-reconnect"]
+          if sys.argv[2] == "2":
+              names.append("schizo-clickgui-restored-layout")
           for name in names:
               matches = list(root.glob(f"[0-9][0-9][0-9][0-9]_{name}.png"))
               if len(matches) != 1:
@@ -135,7 +141,7 @@ jobs:
           run_pass 1
           run_pass 2
 
-          printf '%s\n' 'Two client launches passed. The UI favorite and reduced motion setting survived restart.'
+          printf '%s\n' 'Two client launches passed. The UI favorite, reduced motion setting and applied floating panel layout survived restart.'
 
           # The run directory is isolated CI state. Preserve the module file while starting
           # with Safe Mode armed, then verify disarming takes effect in a new process.

@@ -10,10 +10,12 @@ final class HudTextWidthCache {
 
    float measure(String text, Object identity, ToDoubleFunction<String> measure) {
       if (identity != null && identity == this.fontIdentity && text.equals(this.text)) return this.width;
-      float measured = (float)measure.applyAsDouble(text);
-      if (identity == null || !Float.isFinite(measured) || measured < 0) {
+      double raw = measure.applyAsDouble(text);
+      boolean valid = Double.isFinite(raw) && raw >= 0D && raw <= Float.MAX_VALUE;
+      float measured = valid ? (float)raw : 0F;
+      if (identity == null || !valid) {
          this.clear();
-         return Float.isFinite(measured) && measured >= 0 ? measured : 0;
+         return measured;
       }
       this.text = text;
       this.fontIdentity = identity;

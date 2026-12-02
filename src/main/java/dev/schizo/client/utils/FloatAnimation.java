@@ -18,6 +18,17 @@ import java.util.Objects;
 import net.minecraft.util.Mth;
 
 public class FloatAnimation {
+   /** Built-in curves use primitive floats; legacy Function callbacks remain supported. */
+   @FunctionalInterface
+   public interface Curve extends Function<Float, Float> {
+      float sample(float progress);
+
+      @Override
+      default Float apply(Float progress) {
+         return this.sample(progress);
+      }
+   }
+
    private final LongSupplier nanoTime;
    private float startValue;
    private float targetValue;
@@ -47,6 +58,16 @@ public class FloatAnimation {
       this.lastEasing = null;
    }
 
+   /**
+    * For callers that always request a positive duration, skip computing that
+    * duration when the boolean target is unchanged. Reduced motion must still
+    * settle an active segment even if no sample is requested this frame.
+    */
+   public boolean needsTimedTarget(boolean targetState) {
+      return this.targetValue != (targetState ? 1F : 0F)
+         || (this.durationNanos > 0L && UiMotionPolicy.isReducedMotion());
+   }
+
    public void setTarget(boolean targetState, long newDurationMillis) {
       float decodedTarget = targetState ? 1.0F : 0.0F;
       this.setTarget(decodedTarget, newDurationMillis);
@@ -64,18 +85,34 @@ public class FloatAnimation {
    }
 
    public void setTarget(float newTargetValue, long newDurationMillis) {
+      this.retarget(newTargetValue, newDurationMillis, this.lastEasing);
+   }
+
+   /** Sample the old segment exactly once and return the new interpolation origin.
+    * An explicit curve lets elapsed-time wrappers establish the correct easing
+    * even if the old segment has not yet been rendered.
+    */
+   float retarget(float newTargetValue, long newDurationMillis, Function easing) {
       requireFinite(newTargetValue);
       if (newDurationMillis <= 0L || UiMotionPolicy.isReducedMotion()) {
          this.setValue(newTargetValue);
-         return;
+         return newTargetValue;
       }
       if (this.targetValue != newTargetValue) {
          long nowNanos = this.nanoTime.getAsLong();
-         this.startValue = this.valueAt(nowNanos, this.lastEasing);
+         float sampled = this.valueAt(nowNanos, easing);
+         // A rapid reversal can return to the still-displayed value. There is
+         // no segment to animate, and a settled control needs no clock reads.
+         if (Float.compare(sampled, newTargetValue) == 0) {
+            this.setValue(newTargetValue);
+            return newTargetValue;
+         }
+         this.startValue = sampled;
          this.targetValue = newTargetValue;
          this.startedAtNanos = nowNanos;
          this.durationNanos = TimeUnit.MILLISECONDS.toNanos(newDurationMillis);
       }
+      return this.startValue;
    }
 
    private boolean settleIfIdleOrReduced() {
@@ -100,8 +137,14 @@ public class FloatAnimation {
          return this.startValue;
       }
       if (easing != null) {
-         Object result = easing.apply(progress);
-         if (result instanceof Float fraction && Float.isFinite(fraction)) {
+         float fraction;
+         if (easing instanceof Curve curve) {
+            fraction = curve.sample(progress);
+         } else {
+            Object result = easing.apply(progress);
+            fraction = result instanceof Float number ? number : Float.NaN;
+         }
+         if (Float.isFinite(fraction)) {
             float eased = (float)this.interpolate(fraction);
             if (Float.isFinite(eased)) {
                this.lastEasing = easing;

@@ -30,8 +30,7 @@ public abstract class SettingComponent<T> extends AbstractComponent {
    protected final FloatAnimation textScrollAnimation = new FloatAnimation();
    protected final CloseState parentCloseState;
    protected final Setting<T> setting;
-   private boolean wasHoveredForTextScroll;
-   private long textScrollHoverStartedNanos;
+   private final HoverScrollDelay textScrollDelay = new HoverScrollDelay();
    public boolean editing;
    private boolean previouslyUnavailable;
 
@@ -58,8 +57,18 @@ public abstract class SettingComponent<T> extends AbstractComponent {
 
    @Override public void cancelInput() {
       this.editing=false;
+      this.resetTextScroll();
       var gui=this.getClickGui();
       if(gui!=null && gui.getEditingSetting()==this) gui.setEditingSetting(null);
+   }
+
+   /** Opt in only for controls whose rendering has no required hidden side effects. */
+   protected boolean canSkipClippedRender() { return false; }
+
+   protected void resetClippedHover() {
+      this.hovered = false;
+      this.hoverAnimation.setValue(0F);
+      this.resetTextScroll();
    }
 
    public Setting<T> getSetting() {
@@ -84,78 +93,55 @@ public abstract class SettingComponent<T> extends AbstractComponent {
       this.setting = setting;
    }
 
-   private void updateTextScroll(float textWidth) {
-      if (textWidth
-         <= this.panel
-               .getWidth()
-            - (4)) {
-         this.wasHoveredForTextScroll = false;
-         this.textScrollAnimation
-            .setValue(
-               0.0F
-            );
-      } else {
-         if (this.hovered) {
-            if (!this.wasHoveredForTextScroll) {
-               this.textScrollHoverStartedNanos = System.nanoTime();
-            }
-
-            if (System.nanoTime() - this.textScrollHoverStartedNanos > 750_000_000L) {
-               this.textScrollAnimation
-                  .setTarget(
-                     textWidth
-                        - (
-                           this.panel
-                                 .getWidth()
-                              - (4)
-                        ),
-                     500L
-                  );
-            }
-         } else {
-            this.textScrollAnimation
-               .setTarget(0.0F, 500L);
-         }
-
-         this.wasHoveredForTextScroll = this.hovered;
-      }
+   private void resetTextScroll() {
+      this.textScrollDelay.reset();
+      this.textScrollAnimation.setValue(0F);
    }
 
-   protected void renderWithTextScroll(
-      PoseStack poseStack, String text, Runnable renderer
-   ) {
+   private float updateTextScroll(float overflow) {
+      if (overflow <= 0F) {
+         this.resetTextScroll();
+         return 0F;
+      }
+      float target = this.textScrollDelay.ready(this.hovered) ? overflow : 0F;
+      float sampled = this.textScrollAnimation.getValue();
+      float bounded = MeasuredControlText.clampScroll(sampled, overflow);
+      if (bounded != sampled) this.textScrollAnimation.setValue(bounded);
+      this.textScrollAnimation.setTarget(target, dev.schizo.client.gui.UiMotionPolicy.durationMillis(
+         500L, this.getUiModule().getAnimationSpeed()));
+      return MeasuredControlText.clampScroll(this.textScrollAnimation.getValue(), overflow);
+   }
+
+   protected void renderWithTextScroll(PoseStack poseStack, String text, Runnable renderer) {
+      this.renderWithTextScroll(poseStack, text, 4, renderer);
+   }
+
+   /** The label begins four pixels from the left; reserve space for adjacent controls. */
+   protected void renderWithTextScroll(PoseStack poseStack, String text, int rightInset, Runnable renderer) {
+      int width = Math.max(0, this.panel.getWidth() - 4 - Math.max(4, rightInset));
+      if (width <= 0) {
+         this.resetTextScroll();
+         return;
+      }
+      float textWidth = StudioControlStyle.measureTextOrNaN(text);
+      float overflow = MeasuredControlText.scrollOverflow(textWidth, width);
+      float scroll = this.updateTextScroll(overflow);
+      // Only a valid measurement can prove that clipping is unnecessary.
+      if (Float.isFinite(textWidth) && overflow <= 0F) {
+         renderer.run();
+         return;
+      }
       poseStack.pushPose();
       try {
-         this.updateTextScroll(FontRenderer.INSTANCE.getWidth(text));
-         float scrollOffset = -this.textScrollAnimation.getValue();
-         boolean scissorRequired = scrollOffset != 0.0F && !(this instanceof EnumSettingComponent<?>);
-         if (scissorRequired) {
-            int clipY = this.panel.getY() + this.yOffset;
-            int clipHeight = this.getHeight();
-            if (this.parentCloseState instanceof ModuleComponent parentModule) {
-               clipY = this.panel.getY() + parentModule.getYOffset();
-               clipHeight = parentModule.getHeight();
-            }
-            GuiDrawUtils.flush();
-            ScissorStack.pushIntersection(
-               this.panel.getX() + this.getHorizontalPadding(),
-               clipY,
-               this.panel.getWidth() - this.getHorizontalPadding(),
-               clipHeight
-            );
-         }
-
+         GuiDrawUtils.flush();
+         ScissorStack.pushIntersection(this.panel.getX() + 4, this.panel.getY() + this.yOffset,
+            width, this.getBaseHeight());
          try {
-            poseStack.translate(scrollOffset, 0.0F, 0.0F);
+            if (scroll != 0F) poseStack.translate(-scroll, 0.0F, 0.0F);
             renderer.run();
          } finally {
-            if (scissorRequired) {
-               try {
-                  GuiDrawUtils.flush();
-               } finally {
-                  ScissorStack.pop();
-               }
-            }
+            try { GuiDrawUtils.flush(); }
+            finally { ScissorStack.pop(); }
          }
       } finally {
          poseStack.popPose();
@@ -164,9 +150,14 @@ public abstract class SettingComponent<T> extends AbstractComponent {
 
    @Override
    public void render(PoseStack poseStack, double mouseX, double mouseY) {
-      if (this.isMouseOver(mouseX, mouseY)
-         && this.parentCloseState instanceof ModuleComponent parentModule) {
-         String tooltip = null;
+      this.renderWithLabelTooltip(poseStack, mouseX, mouseY, null);
+   }
+
+   /** Supplement, rather than replace, existing descriptions and compatibility notices. */
+   protected void renderWithLabelTooltip(PoseStack poseStack, double mouseX, double mouseY, String fullLabel) {
+      boolean mouseOver = this.isMouseOver(mouseX, mouseY);
+      String tooltip = null;
+      if (mouseOver && this.parentCloseState instanceof ModuleComponent parentModule) {
          if (this.getUiModule().descriptionsSetting.getValue()
             && this.getUiModule().settingsSetting.getValue()) {
             String moduleConfigName = parentModule.getModule().getConfigName();
@@ -196,12 +187,15 @@ public abstract class SettingComponent<T> extends AbstractComponent {
             }
          }
 
-         if (tooltip != null && !tooltip.isBlank()) {
-            ClientContext.getClickGui().setTooltipText(tooltip);
+      }
+      if (mouseOver) {
+         tooltip = SettingTooltipText.withFullLabel(fullLabel, tooltip);
+         if (tooltip != null && !tooltip.isBlank() && this.getClickGui() != null) {
+            this.getClickGui().setTooltipText(tooltip);
          }
       }
 
-      super.render(poseStack, mouseX, mouseY);
+      this.renderWithHover(poseStack, mouseX, mouseY, mouseOver);
    }
 
    @Override

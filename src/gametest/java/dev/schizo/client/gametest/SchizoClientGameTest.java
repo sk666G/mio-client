@@ -247,9 +247,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                   || !layout.order().equals(java.util.List.of("RENDER", "CLIENT"))) {
                   throw new IllegalStateException("Floating category layout was not restored after restart");
                }
-               // Restore default layout before the existing GUI interaction checks.
-               layout.clear();
-               ClientContext.configurationManager.save();
+               // Keep the loaded layout until the actual ClickGUI has initialized.
             }
          });
 
@@ -293,17 +291,50 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             verifyMeshDrawOwnership();
             verifyGuiFlushRecovery();
             verifyProjectionRestoration();
+            dev.schizo.client.render.ShaderRuntimeAcceptance.verify();
          });
 
          context.getInput().pressKey(GLFW.GLFW_KEY_RIGHT_SHIFT);
          context.waitForScreen(ClickGuiScreen.class);
          context.waitTicks(3);
          awaitClientScreenEntry(context);
+         if ("2".equals(restartPass)) {
+            context.runOnClient(minecraft -> {
+               var gui = (ClickGuiScreen)minecraft.screen;
+               var layout = dev.schizo.client.config.FloatingPanelPreferences.GLOBAL;
+               var categories = gui.getPanels().stream()
+                  .filter(p -> p instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel)
+                  .map(p -> (dev.schizo.client.gui.panels.ModuleCategoryPanel)p).toList();
+               var client = categories.stream().filter(p -> p.category.name().equals("CLIENT")).findFirst().orElseThrow();
+               var render = categories.stream().filter(p -> p.category.name().equals("RENDER")).findFirst().orElseThrow();
+               double scale = dev.schizo.client.render.GuiScaleUtils.calculateScaleMultiplier(gui.getGuiScale());
+               double spanX = Math.max(0, minecraft.getWindow().getGuiScaledWidth() / scale - client.getWidth());
+               double spanY = Math.max(0, gui.panelPositionBottom(client) - client.getHeaderHeight());
+               var expected = new dev.schizo.client.config.FloatingPanelPreferences.Position(0.25, 0.75);
+               if (client.getX() != expected.restoreX(spanX) || client.getY() != expected.restoreY(spanY)
+                  || client.isExpanded() || categories.indexOf(render) >= categories.indexOf(client)) {
+                  throw new IllegalStateException("Restarted ClickGUI did not apply saved position, collapse or stacking order");
+               }
+               if (!expected.equals(layout.get("CLIENT")) || !layout.isCollapsed("CLIENT")
+                  || !layout.order().equals(java.util.List.of("RENDER", "CLIENT"))) {
+                  throw new IllegalStateException("Opening the restored ClickGUI rewrote the saved layout");
+               }
+               dev.schizo.client.ClientAccess.logger.info("Restarted ClickGUI applied persisted position, collapse and stacking order.");
+            });
+            context.takeScreenshot("schizo-clickgui-restored-layout");
+            context.runOnClient(minecraft -> {
+               dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.clear();
+               ((ClickGuiScreen)minecraft.screen).reflowPanelPositions();
+               ClientContext.configurationManager.save();
+            });
+            context.waitTicks(2);
+         }
          context.takeScreenshot("schizo-clickgui");
          verifyFloatingScaleGeometry(context);
          verifyFloatingWindowResize(context);
          verifyFloatingScrollReachability(context);
          verifyFontLifecycle(context);
+         verifyKeyboardFocusCancellation(context);
 
          context.runOnClient(minecraft -> {
             ClickGuiScreen studio = (ClickGuiScreen)minecraft.screen;
@@ -328,6 +359,39 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                throw new IllegalStateException("Floating category selection or drag release failed");
             }
             if (studio.isSearchVisible()) throw new IllegalStateException("Idle GUI displays permanent search chrome");
+            // A saved bottom-edge category must move above temporary search without rewriting its layout.
+            var prefs = dev.schizo.client.config.FloatingPanelPreferences.GLOBAL;
+            var savedLayout = prefs.toJson().deepCopy();
+            var bottomPanel = studio.getPanels().stream()
+               .filter(p -> p instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel)
+               .map(p -> (dev.schizo.client.gui.panels.ModuleCategoryPanel)p).findFirst().orElseThrow();
+            try {
+               String id = bottomPanel.category.name();
+               prefs.put(id, new dev.schizo.client.config.FloatingPanelPreferences.Position(0.5, 1.0));
+               prefs.setCollapsed(id, false);
+               studio.reflowPanelPositions();
+               int idleY = bottomPanel.getY();
+               var bottomLayout = prefs.toJson().deepCopy();
+               studio.openSearch();
+               if (bottomPanel.getY() >= idleY || bottomPanel.getHeight() <= bottomPanel.getHeaderHeight()
+                  || bottomPanel.getY() + bottomPanel.getHeight() > studio.panelBottom()) {
+                  throw new IllegalStateException("Temporary search obscures the bottom-edge category");
+               }
+               if (!bottomLayout.equals(prefs.toJson())) {
+                  throw new IllegalStateException("Opening search rewrote saved floating layout");
+               }
+               studio.getSearchBox().setValue("Crosshair");
+               studio.setFocused(null);
+               studio.getSearchBox().setValue("");
+               if (studio.isSearchVisible() || bottomPanel.getY() != idleY || !bottomLayout.equals(prefs.toJson())) {
+                  throw new IllegalStateException("Closing search did not restore idle floating geometry");
+               }
+            } finally {
+               studio.setFocused(null);
+               studio.getSearchBox().setValue("");
+               prefs.fromJson(savedLayout);
+               studio.reflowPanelPositions();
+            }
             studio.openSearch();
             var searchClick = new MouseButtonEvent(studio.searchBarX() * scale,
                studio.searchBarY() * scale, new MouseButtonInfo(0, 0));
@@ -339,6 +403,52 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             studio.getSearchBox().setValue("Crosshair");
             if (!"Render".equalsIgnoreCase(studio.getSelectedPanelName())) {
                throw new IllegalStateException("Studio search failed to select the matching category");
+            }
+            // Event modifiers are authoritative even for queued/synthetic mouse input.
+            var search = studio.getSearchBox();
+            search.moveCursorToEnd(false);
+            int end = search.getCursorPosition();
+            var shiftedClick = new MouseButtonEvent((studio.searchBarX() - 3) * scale,
+               studio.searchBarY() * scale, new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, GLFW.GLFW_MOD_SHIFT));
+            studio.mouseClicked(shiftedClick, false);
+            studio.mouseReleased(shiftedClick);
+            var selection = (dev.schizo.mixin.EditBoxSelectionAccessor)search;
+            if (search.getCursorPosition() != 0 || selection.schizo$getSelectionAnchor() != end
+               || !search.getValue().equals("Crosshair")) {
+               throw new IllegalStateException("Shift-click did not extend the search selection");
+            }
+            var plainClick = new MouseButtonEvent(shiftedClick.x(), shiftedClick.y(),
+               new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, 0));
+            studio.mouseClicked(plainClick, false);
+            studio.mouseReleased(plainClick);
+            if (search.getCursorPosition() != 0 || selection.schizo$getSelectionAnchor() != 0) {
+               throw new IllegalStateException("Plain search click did not collapse selection");
+            }
+            search.setValue("Crosshai");
+            search.moveCursorToEnd(false);
+            int prefixEnd = search.getCursorPosition();
+            search.moveCursorTo(2, true);
+            var tab = new net.minecraft.client.input.KeyEvent(GLFW.GLFW_KEY_TAB, 0, 0);
+            studio.keyPressed(tab);
+            studio.keyReleased(tab);
+            if (!search.getValue().equals("Crosshai") || search.getCursorPosition() != 2
+               || selection.schizo$getSelectionAnchor() != prefixEnd) {
+               throw new IllegalStateException("Tab completion replaced an active search selection");
+            }
+            search.moveCursorTo(2, false);
+            studio.keyPressed(tab);
+            studio.keyReleased(tab);
+            if (!search.getValue().equals("Crosshai") || search.getCursorPosition() != 2
+               || selection.schizo$getSelectionAnchor() != 2) {
+               throw new IllegalStateException("Tab completion interrupted a middle-of-query edit");
+            }
+            search.moveCursorToEnd(false);
+            studio.keyPressed(tab);
+            studio.keyReleased(tab);
+            if (!search.getValue().equalsIgnoreCase("Crosshair")
+               || search.getCursorPosition() != search.getValue().length()
+               || selection.schizo$getSelectionAnchor() != search.getCursorPosition()) {
+               throw new IllegalStateException("Tab failed to complete the query at an unselected end caret");
             }
             studio.getSearchBox().setValue("crossahir");
             if (!"Render".equalsIgnoreCase(studio.getSelectedPanelName())) {
@@ -895,6 +1005,45 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
       dev.schizo.client.gui.panels.Panel panel,
       dev.schizo.client.gui.components.ModuleComponent first,
       dev.schizo.client.gui.components.ModuleComponent last) {}
+
+   /** Exercise the same cancellation hook used for native focus loss, without requiring an OS focus switch. */
+   private static void verifyKeyboardFocusCancellation(ClientGameTestContext context) {
+      context.runOnClient(minecraft -> {
+         var gui = (ClickGuiScreen)minecraft.screen;
+         var tab = new net.minecraft.client.input.KeyEvent(GLFW.GLFW_KEY_TAB, 0, 0);
+         gui.keyPressed(tab);
+         gui.keyReleased(tab);
+         dev.schizo.client.gui.components.ModuleComponent focused = null;
+         for (var panel : gui.getPanels()) {
+            for (var child : panel.getRegistry()) {
+               if (child instanceof dev.schizo.client.gui.components.ModuleComponent row
+                  && gui.isKeyboardFocused(row)) focused = row;
+            }
+         }
+         if (focused == null) throw new IllegalStateException("Tab did not establish module keyboard ownership");
+         try {
+            var cancel = ClickGuiScreen.class.getDeclaredMethod("cancelTransientInput");
+            cancel.setAccessible(true);
+            cancel.invoke(gui);
+            if (gui.isKeyboardFocused(focused)) {
+               throw new IllegalStateException("Transient input cancellation retained module keyboard ownership");
+            }
+            gui.keyPressed(tab);
+            gui.keyReleased(tab);
+            boolean reacquired = false;
+            for (var panel : gui.getPanels()) {
+               for (var child : panel.getRegistry()) {
+                  if (child instanceof dev.schizo.client.gui.components.ModuleComponent row
+                     && gui.isKeyboardFocused(row)) reacquired = true;
+               }
+            }
+            if (!reacquired) throw new IllegalStateException("Tab failed to reacquire focus after cancellation");
+            cancel.invoke(gui);
+         } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Could not exercise the transient input cancellation hook", failure);
+         }
+      });
+   }
 
    /** Prove clipped rows remain reachable by wheel input and the keyboard reveal path. */
    private static void verifyFloatingScrollReachability(ClientGameTestContext context) {

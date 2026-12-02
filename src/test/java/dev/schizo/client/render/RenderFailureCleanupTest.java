@@ -22,6 +22,27 @@ class RenderFailureCleanupTest {
    }
 
    @Test
+   void producerFailureDiscardsPartialGeometryAndPreservesOriginalError() {
+      List<String> calls = new ArrayList<>();
+      var failure = new IllegalStateException("partial draw");
+      var cleanupFailure = new AssertionError("quad discard");
+      assertSame(failure, assertThrows(IllegalStateException.class, () ->
+         RenderFailureCleanup.run(() -> { calls.add("produce"); throw failure; },
+            () -> { calls.add("quad"); throw cleanupFailure; },
+            () -> calls.add("line"), () -> calls.add("text"), () -> calls.add("restore"))));
+      assertEquals(List.of("produce", "quad", "line", "text", "restore"), calls);
+      assertArrayEquals(new Throwable[]{cleanupFailure}, failure.getSuppressed());
+   }
+
+   @Test
+   void successfulProducerDoesNotDiscardItsGeometry() {
+      List<String> calls = new ArrayList<>();
+      RenderFailureCleanup.run(() -> calls.add("produce"),
+         () -> { throw new AssertionError("Successful batch discarded"); });
+      assertEquals(List.of("produce"), calls);
+   }
+
+   @Test
    void failedGlyphBeginDiscardsPartialStateAndAllowsRetry() {
       GlyphBatchOwner<Object> owner = new GlyphBatchOwner<>();
       Object atlas = new Object();

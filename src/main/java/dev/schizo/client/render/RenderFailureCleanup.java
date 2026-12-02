@@ -4,6 +4,15 @@ package dev.schizo.client.render;
 final class RenderFailureCleanup {
    private RenderFailureCleanup() {}
 
+   static void run(Runnable produce, Runnable... cleanup) {
+      try {
+         produce.run();
+      } catch (RuntimeException | Error failure) {
+         suppress(failure, cleanup);
+         throw failure;
+      }
+   }
+
    static void suppress(Throwable primary, Runnable... actions) {
       for (Runnable action : actions) {
          try {

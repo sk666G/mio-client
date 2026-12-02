@@ -26,6 +26,7 @@ public class KeybindComponent extends AbstractComponent implements KeyboardSetti
    private final ModuleComponent moduleRow;
    private final Setting<Keybind> bindingSetting;
    private boolean listening;
+   private final KeybindLabelCache keybindLabel = new KeybindLabelCache();
    private static final Color KEY_SURFACE = new Color(24, 24, 27, 245);
    private static final Color KEY_EDGE = new Color(66, 66, 70, 235);
    private Keybind conflictBinding;
@@ -141,6 +142,16 @@ public class KeybindComponent extends AbstractComponent implements KeyboardSetti
       return this.conflictText;
    }
 
+   boolean canSkipClippedRender() {
+      return this.getClass() == KeybindComponent.class && !this.listening;
+   }
+
+   void resetClippedHover() {
+      this.hovered = false;
+      this.hoverAnimation.setValue(0F);
+      if (!this.captureAvailable()) this.cancelInput();
+   }
+
    @Override
    public void render(PoseStack stack, double mouseX, double mouseY) {
       if (!captureAvailable()) { cancelInput(); return; }
@@ -155,7 +166,8 @@ public class KeybindComponent extends AbstractComponent implements KeyboardSetti
          this.listening ? accent : KEY_EDGE);
       FontRenderer font = FontRenderer.INSTANCE;
       String label = this.listening ? "Press key / mouse" :
-         (this.bindingSetting == null ? binding.mode().getName() : this.bindingSetting.getName()) + ": " + binding.getDisplayName();
+         this.keybindLabel.format(binding,
+            this.bindingSetting == null ? binding.mode().getName() : this.bindingSetting.getName(), false);
       font.drawWithoutShadow(stack, StudioControlStyle.fitText(label, w - 12),
          x + 6, y + this.getTextYOffset(), this.getUiModule().textColorSetting.getValue());
       if (this.hovered || this.listening) {

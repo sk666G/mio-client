@@ -20,6 +20,67 @@ class HudToolbarTest {
       }
    }
 
+   @Test void directHitMatchesReferenceScanIncludingFractionalBoundaries() {
+      for (int width : new int[]{240,320,427,640,1920}) {
+         var layout = HudToolbar.layout(width,400,true);
+         for (double y = layout.y()-0.5; y <= layout.y()+layout.height()+0.5; y += 0.5) {
+            for (double x = layout.x()-0.5; x <= layout.x()+layout.width()+0.5; x += 0.5) {
+               HudToolbar.Action expected = null;
+               if (layout.contains(x,y)) {
+                  for (var action : HudToolbar.ACTIONS) {
+                     if (layout.cell(action).contains(x,y)) { expected = action; break; }
+                  }
+               }
+               assertEquals(expected, layout.hit(x,y));
+            }
+         }
+         assertNull(layout.hit(Double.NaN,layout.y()));
+         assertNull(layout.hit(layout.x(),Double.POSITIVE_INFINITY));
+      }
+   }
+
+   @Test void disabledCellsStayReadableAcrossSupportedDarkSurfaces() {
+      for (int panel = 0; panel <= 96; panel += 4) {
+         for (int row = 0; row <= 96; row += 4) {
+            int p = 0xff000000 | panel * 0x010101;
+            int r = 0xff000000 | row * 0x010101;
+            var theme = new StudioScreenTheme(0xff000000, p, r, r, r, 0xffa855f7);
+            int surface = HudToolbar.disabledSurface(theme);
+            int label = HudToolbar.disabledLabelColor(surface);
+            assertTrue(StudioScreenTheme.contrast(label, surface) >= 4.5);
+            assertNotEquals(0xffeeeeef, label);
+            assertEquals(0xff, surface >>> 24);
+            assertTrue((surface & 255) >= Math.min(panel, row));
+            assertTrue((surface & 255) <= Math.max(panel, row));
+         }
+      }
+      var theme = new StudioScreenTheme(0xff000000, 0xff13141a, 0xff21222a,
+         0xff303139, 0xff382545, 0xffa855f7);
+      assertNotEquals(theme.panel(), HudToolbar.disabledSurface(theme));
+      assertNotEquals(theme.row(), HudToolbar.disabledSurface(theme));
+      assertEquals(0xffb8b9c7, HudToolbar.disabledLabelColor(HudToolbar.disabledSurface(theme)));
+   }
+
+   @Test void headerPrioritizesSelectionAndScaleBeforeOptionalHints() {
+      java.util.function.ToIntFunction<String> measure = value -> value.length() * 6;
+      String full = HudToolbar.headerTitle(1, 125, 300, measure);
+      assertEquals("HUD TOOLS | 1 selected | 125%", full);
+      assertEquals("1 selected | 125%", HudToolbar.headerTitle(1, 125, 110, measure));
+      assertEquals("HUD TOOLS | 0 selected", HudToolbar.headerTitle(0, null, 300, measure));
+      assertEquals("F6: tools | T: hide", HudToolbar.headerHint(false, 300, measure.applyAsInt(full), measure));
+      assertEquals("F6 / T", HudToolbar.headerHint(false, 100, 50, measure));
+      assertEquals("", HudToolbar.headerHint(false, 100, 90, measure));
+      assertEquals("Enter / Esc", HudToolbar.headerHint(true, 130, 50, measure));
+      for (int available = 1; available <= 480; available++) {
+         for (int titleWidth = 0; titleWidth <= available; titleWidth++) {
+            for (boolean focused : new boolean[]{false, true}) {
+               String hint = HudToolbar.headerHint(focused, available, titleWidth, measure);
+               if (!hint.isEmpty()) assertTrue(titleWidth + 8 + measure.applyAsInt(hint) <= available);
+            }
+         }
+      }
+   }
+
    @Test void reservesToolbarSpaceInPanelCoordinates() {
       for (int width : new int[]{180,240,320,427,640,1920}) {
          for (int height : new int[]{140,180,240,400,1080}) {
@@ -55,6 +116,19 @@ class HudToolbarTest {
       assertFalse(HudToolbar.Action.POSITION.enabled(0,true,true));
       assertTrue(HudToolbar.Action.POSITION.enabled(1,false,false));
       assertFalse(HudToolbar.Action.POSITION.enabled(2,true,true));
+   }
+
+   @Test void verticalNavigationFollowsVisualRows() {
+      assertEquals(7, HudToolbar.nextEnabledRow(2,1,16,5,i->true));
+      assertEquals(2, HudToolbar.nextEnabledRow(7,-1,16,5,i->true));
+      assertEquals(15, HudToolbar.nextEnabledRow(12,1,16,5,i->true));
+      assertEquals(0, HudToolbar.nextEnabledRow(15,1,16,5,i->true));
+      assertEquals(6, HudToolbar.nextEnabledRow(2,1,16,5,i->i==2||i==6||i==8));
+      assertEquals(12, HudToolbar.nextEnabledRow(2,1,16,5,i->i==2||i==12));
+      assertEquals(2, HudToolbar.nextEnabledRow(2,1,16,5,i->i==2));
+      assertEquals(-1, HudToolbar.nextEnabledRow(2,1,16,5,i->false));
+      assertEquals(3, HudToolbar.nextEnabledRow(2,1,16,5,i->i==3));
+      assertEquals(-1, HudToolbar.nextEnabledRow(2,1,16,0,i->true));
    }
 
    @Test void keyboardTraversalSkipsDisabledAndWraps() {

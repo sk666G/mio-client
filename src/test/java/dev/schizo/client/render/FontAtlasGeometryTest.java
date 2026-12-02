@@ -32,6 +32,39 @@ class FontAtlasGeometryTest {
    }
 
    @Test
+   void packedGlyphDimensionsMatchLegacyOutwardRoundedFontMetrics() {
+      List<Character> characters = List.of('A', 'W', 'i', ' ', '?', '\u0416', '\u4e2d', '\u3042');
+      var image = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+      var graphics = image.createGraphics();
+      try {
+         graphics.setRenderingHint(java.awt.RenderingHints.KEY_FRACTIONALMETRICS,
+            java.awt.RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+         graphics.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
+            java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+         graphics.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
+            java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+         for (int style : new int[]{Font.PLAIN, Font.BOLD, Font.ITALIC, Font.BOLD | Font.ITALIC}) {
+            for (int size : new int[]{12, 24, 32, 40}) {
+               Font font = new Font("Dialog", style, size);
+               graphics.setFont(font);
+               var metrics = graphics.getFontMetrics();
+               var atlas = new FontAtlas(font);
+               atlas.buildAtlas(characters);
+               for (char character : characters) {
+                  var bounds = metrics.getStringBounds(Character.toString(character), graphics);
+                  var glyph = atlas.resolveGlyph(character);
+                  assertEquals(FontAtlasAllocation.alignDimension((long)bounds.getBounds().width + 8), glyph.width());
+                  assertEquals(FontAtlasAllocation.alignDimension(bounds.getBounds().height), glyph.height());
+               }
+            }
+         }
+      } finally {
+         graphics.dispose();
+         image.flush();
+      }
+   }
+
+   @Test
    void emptyRebuildClearsGeometryAndResetsDimensions() {
       FontAtlas atlas = new FontAtlas(new Font("Dialog", Font.PLAIN, 32));
       atlas.buildAtlas(List.of('A', '?'));

@@ -88,7 +88,12 @@ public abstract class AbstractComponent implements ClientAccess, GuiElement {
 
    @Override
    public void render(PoseStack stack, double mouseX, double mouseY) {
-      if (this.isMouseOver(mouseX, mouseY)) {
+      this.renderWithHover(stack, mouseX, mouseY, this.isMouseOver(mouseX, mouseY));
+   }
+
+   /** Reuse one pointer sample for sound, cursor and hover animation within this draw. */
+   protected final void renderWithHover(PoseStack stack, double mouseX, double mouseY, boolean mouseOver) {
+      if (mouseOver) {
          if (!this.hovered
             && this.getUiModule().hoverSetting.getValue()
             && !this.hasFlag(ComponentFlag.SILENT)
@@ -116,11 +121,10 @@ public abstract class AbstractComponent implements ClientAccess, GuiElement {
          this.hovered = false;
       }
 
-      this.hoverAnimation
-         .setTarget(
-            this.isMouseOver(mouseX, mouseY), dev.schizo.client.gui.UiMotionPolicy.durationMillis(65L,
-               this.getUiModule().getAnimationSpeed())
-         );
+      if (this.hoverAnimation.needsTimedTarget(mouseOver)) {
+         this.hoverAnimation.setTarget(mouseOver, dev.schizo.client.gui.UiMotionPolicy.durationMillis(
+            65L, this.getUiModule().getAnimationSpeed()));
+      }
       GuiElement.super.render(stack, mouseX, mouseY);
    }
 

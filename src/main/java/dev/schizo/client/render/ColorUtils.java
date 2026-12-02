@@ -184,6 +184,19 @@ public final class ColorUtils {
       }
    }
 
+   /** Allocation-free equivalent of blend for a normalized animation weight. */
+   public static int blendArgb(Color first, Color second, float weight) {
+      float p = Float.isFinite(weight) ? Math.max(0F, Math.min(1F, weight)) : 0F;
+      if (p == 0F) return second.getRGB();
+      if (p == 1F) return first.getRGB();
+      float inverse = 1F - p;
+      int r = (int)(first.getRed() * p + second.getRed() * inverse);
+      int g = (int)(first.getGreen() * p + second.getGreen() * inverse);
+      int b = (int)(first.getBlue() * p + second.getBlue() * inverse);
+      int alpha = (int)(first.getAlpha() * p + second.getAlpha() * inverse);
+      return alpha << 24 | r << 16 | g << 8 | b;
+   }
+
    public static Color withAlpha(Color color, float alpha) {
       return withAlpha(color, Math.round(alpha * 255.0F));
    }
@@ -238,6 +251,16 @@ public final class ColorUtils {
       hex.append(toHexComponent(color.getGreen()));
       hex.append(toHexComponent(color.getBlue()));
       return (includeHash ? "#" : "") + hex;
+   }
+
+   /** Packed equivalent of withAlpha(color, alpha).getRGB(), without allocating a Color. */
+   /** Multiply existing opacity using the original normalized-alpha rounding. */
+   public static int scaledAlphaArgb(Color color, float scale) {
+      return withAlphaArgb(color, Math.round(color.getAlpha() / 255.0F * scale * 255.0F));
+   }
+
+   public static int withAlphaArgb(Color color, int alpha) {
+      return (color.getRGB() & 0x00FFFFFF) | (Mth.clamp(alpha, 0, 255) << 24);
    }
 
    public static Color withAlpha(Color color, int alpha) {

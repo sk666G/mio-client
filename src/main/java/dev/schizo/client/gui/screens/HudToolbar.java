@@ -60,16 +60,22 @@ final class HudToolbar {
 
    record Layout(boolean visible, int x, int y, int width, int height, int columns, int cellWidth) {
       boolean contains(double px, double py) {
-         return visible && new Cell(x, y, width, height).contains(px, py);
+         return visible && px >= x && py >= y && px < (double)x + width && py < (double)y + height;
       }
       Cell cell(Action action) {
          int i = action.ordinal();
          return new Cell(x + PAD + i % columns * (cellWidth + GAP), y + HEADER + i / columns * (BUTTON_HEIGHT + GAP), cellWidth, BUTTON_HEIGHT);
       }
       Action hit(double px, double py) {
-         if (!contains(px, py)) return null;
-         for (Action action : ACTIONS) if (cell(action).contains(px, py)) return action;
-         return null;
+         if (!contains(px, py) || columns <= 0 || cellWidth <= 0) return null;
+         double localX = px - x - PAD, localY = py - y - HEADER;
+         if (localX < 0 || localY < 0) return null;
+         int strideX = cellWidth + GAP, strideY = BUTTON_HEIGHT + GAP;
+         int column = (int)(localX / strideX), row = (int)(localY / strideY);
+         if (column >= columns || localX - (double)column * strideX >= cellWidth
+            || localY - (double)row * strideY >= BUTTON_HEIGHT) return null;
+         long index = (long)row * columns + column;
+         return index < ACTIONS.length ? ACTIONS[(int)index] : null;
       }
    }
 
@@ -83,6 +89,35 @@ final class HudToolbar {
       int width = 2 * PAD + columns * cellWidth + (columns - 1) * GAP;
       if (height > viewportHeight / 2) return new Layout(false, 0, 0, 0, 0, 1, 0);
       return new Layout(true, (viewportWidth - width) / 2, viewportHeight - height - 8, width, height, columns, cellWidth);
+   }
+
+   /** Disabled controls retain a quiet cell surface rather than disappearing into the panel. */
+   static int disabledSurface(StudioScreenTheme theme) {
+      return StudioScreenTheme.blend(theme.panel(), theme.row(), 0.4);
+   }
+
+   /** Keep muted labels readable on the full range of supported dark workspace palettes. */
+   static int disabledLabelColor(int surface) {
+      int muted = 0xffb8b9c7;
+      return StudioScreenTheme.contrast(muted, surface) >= 4.5 ? muted : 0xffdddddf;
+   }
+
+   /** Selection and scale take priority over optional keyboard hints in narrow windows. */
+   static String headerTitle(int selected, Integer scalePercent, int available,
+                             java.util.function.ToIntFunction<String> measure) {
+      String status = selected + " selected" + (scalePercent == null ? "" : " | " + scalePercent + "%");
+      String full = "HUD TOOLS | " + status;
+      return measure.applyAsInt(full) <= available ? full : status;
+   }
+
+   /** The caller passes the measured width of the final displayed title. */
+   static String headerHint(boolean keyboardFocused, int available, int titleWidth,
+                            java.util.function.ToIntFunction<String> measure) {
+      int remaining = Math.max(0, available - titleWidth - 8);
+      String full = keyboardFocused ? "Enter: run | Esc: leave" : "F6: tools | T: hide";
+      if (measure.applyAsInt(full) <= remaining) return full;
+      String compact = keyboardFocused ? "Enter / Esc" : "F6 / T";
+      return measure.applyAsInt(compact) <= remaining ? compact : "";
    }
 
    /** Panel coordinates use Schizo's scaled space; the toolbar uses vanilla GUI space. */
@@ -102,6 +137,32 @@ final class HudToolbar {
          if(enabled.test(index)) return index;
       }
       return -1;
+   }
+
+   /** Move by visual rows, keeping the column when possible and skipping disabled cells. */
+   static int nextEnabledRow(int current, int direction, int count, int columns,
+                             java.util.function.IntPredicate enabled) {
+      if (count <= 0 || columns <= 0) return -1;
+      if (current < 0 || current >= count) return nextEnabled(current, direction, count, enabled);
+      int rows = 1 + (count - 1) / columns;
+      int row = current / columns, column = current % columns;
+      int step = direction < 0 ? -1 : 1;
+      for (int visited = 1; visited < rows; visited++) {
+         int targetRow = Math.floorMod(row + step * visited, rows);
+         int start = targetRow * columns;
+         int length = Math.min(columns, count - start);
+         int best = -1, distance = Integer.MAX_VALUE;
+         for (int c = 0; c < length; c++) {
+            int candidate = start + c;
+            int offset = Math.abs(c - column);
+            if (offset < distance && enabled.test(candidate)) {
+               best = candidate;
+               distance = offset;
+            }
+         }
+         if (best >= 0) return best;
+      }
+      return enabled.test(current) ? current : nextEnabled(current, direction, count, enabled);
    }
 
    private HudToolbar() {}

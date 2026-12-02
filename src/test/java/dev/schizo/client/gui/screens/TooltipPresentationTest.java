@@ -25,6 +25,35 @@ class TooltipPresentationTest {
       assertEquals(0F, presentation.opacity("Module", 500_000_000L, false, true));
    }
 
+   @Test void animationSpeedScalesFadeWithoutChangingHoverDelay() {
+      var presentation = new TooltipPresentation();
+      long start = 1_000_000_000L;
+      assertEquals(0F, presentation.opacity("Help", start, false, false, 2F));
+      assertEquals(0F, presentation.opacity("Help", start + 179_000_000L, false, false, 2F));
+      assertEquals(1F, presentation.opacity("Help", start + 235_000_000L, false, false, 2F));
+      presentation.reset();
+      presentation.opacity("Help", start, false, false, 0.5F);
+      assertEquals(0.97F, presentation.opacity("Help", start + 290_000_000L, false, false, 0.5F), 0.0001F);
+      assertEquals(1F, presentation.opacity("Help", start + 400_000_000L, false, false, 0.5F));
+      presentation.reset();
+      presentation.opacity("Help", start, false, false, Float.NaN);
+      assertEquals(1F, presentation.opacity("Help", start + 290_000_000L, false, false, Float.NaN));
+   }
+
+   @Test void changingSpeedOrMotionPolicyCannotDimAnAlreadyRevealedTooltip() {
+      var presentation = new TooltipPresentation();
+      long start = 1_000_000_000L;
+      presentation.opacity("Help", start, false, false, 2F);
+      float revealed = presentation.opacity("Help", start + 210_000_000L, false, false, 2F);
+      assertTrue(revealed > TooltipPresentation.MIN_VISIBLE_OPACITY);
+      assertEquals(revealed, presentation.opacity("Help", start + 211_000_000L, false, false, 0.25F));
+      assertEquals(1F, presentation.opacity("Help", start + 212_000_000L, false, true, 0.25F));
+      assertEquals(1F, presentation.opacity("Help", start + 213_000_000L, false, false, 0.25F));
+      assertEquals(0F, presentation.opacity("Other", start + 214_000_000L, false, false));
+      assertEquals(TooltipPresentation.MIN_VISIBLE_OPACITY,
+         presentation.opacity("Other", start + 394_000_000L, false, false));
+   }
+
    @Test void reducedMotionSkipsFadeButPreservesHoverDelay() {
       var presentation = new TooltipPresentation();
       assertEquals(0F, presentation.opacity("Help", 10L, false, true));

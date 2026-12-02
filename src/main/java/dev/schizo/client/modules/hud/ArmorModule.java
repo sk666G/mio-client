@@ -52,6 +52,7 @@ public class ArmorModule extends HudWidgetModule {
    private final Setting<Boolean> percentageSetting;
    private final Setting<Boolean> barColorSetting;
    private final Setting<Boolean> animationSetting;
+   private final Setting<Boolean> fixedSlotsSetting;
    private final FloatAnimation[] durabilityAnimations = {
       new FloatAnimation(), new FloatAnimation(), new FloatAnimation(), new FloatAnimation()
    };
@@ -131,7 +132,8 @@ public class ArmorModule extends HudWidgetModule {
          GuiGraphics graphicsForHeight = event.getGuiGraphics();
          int screenHeight = graphicsForHeight.guiHeight();
 
-         int xOffset = 15;
+         int occupiedBefore = 0;
+         boolean fixedSlots = this.fixedSlotsSetting.getValue();
          RenderUtils.clearColor(
             PostProcessShaderPass.postTarget()
          );
@@ -149,6 +151,7 @@ public class ArmorModule extends HudWidgetModule {
          for (int armorIndex = 3; armorIndex >= 0; armorIndex--) {
             ItemStack stack = armorStacks.get(armorIndex);
             if (!stack.isEmpty()) {
+               int xOffset = armorSlotOffset(armorIndex, occupiedBefore, fixedSlots);
 
                int bottomOffset = this.getArmorBottomOffset();
                PoseStack itemPoses = event.getPoseStack();
@@ -221,7 +224,7 @@ public class ArmorModule extends HudWidgetModule {
                   }
                }
 
-               xOffset += 18;
+               occupiedBefore++;
             } else {
                this.durabilityInitialized[armorIndex] = false;
             }
@@ -251,6 +254,14 @@ public class ArmorModule extends HudWidgetModule {
       }
    }
 
+   /**
+    * Optional fixed equipment positions, adapted from the fixed slot layout of
+    * BlackOut's ArmorHudPlus (OLEPOSSU). Preserve Schizo's existing slot order.
+    */
+   static int armorSlotOffset(int armorIndex, int occupiedBefore, boolean fixedSlots) {
+      return 15 + 18 * (fixedSlots ? 3 - armorIndex : occupiedBefore);
+   }
+
    static String formatDurabilityText(int durability, boolean percentage) {
       String value = Integer.toString(durability);
       return percentage ? value + "%" : value;
@@ -271,6 +282,7 @@ public class ArmorModule extends HudWidgetModule {
       super("Armor", new String[0]);
 
       this.barSetting = this.add(new BooleanSetting("Bar", true));
+      this.fixedSlotsSetting = this.add(new BooleanSetting("FixedSlots", false));
       this.durabilitySetting = this.add(new BooleanSetting("Durability", true).markVisibilityDependency());
       this.animationSetting = this.add(new BooleanSetting("Animation", false).dependsOn(this.durabilitySetting));
       this.percentageSetting = this.add(new BooleanSetting("Percentage", true).dependsOn(new Setting<?>[]{this.durabilitySetting}));

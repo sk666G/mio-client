@@ -11,7 +11,10 @@ package dev.schizo.client.gui.components;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.schizo.client.ClientAccess;
+import dev.schizo.client.ClientContext;
 import dev.schizo.client.gui.CloseState;
+import dev.schizo.client.gui.ScissorStack;
+import org.lwjgl.glfw.GLFW;
 import dev.schizo.client.gui.GuiElement;
 import dev.schizo.client.gui.panels.Panel;
 import dev.schizo.client.gui.screens.ClientScreen;
@@ -29,6 +32,8 @@ import dev.schizo.client.utils.InterpolatedFloat;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 
@@ -48,7 +53,9 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    private String storedHex = "";
    private static final Color HEX_SURFACE = new Color(32, 32, 35, 245);
    private Color hexOriginal;
-   private String hexDraft = "";
+   private LegacyTextDraft hexDraft;
+   private TextEditorGeometry.PrefixWidths hexWidths;
+   private float hexScroll;
    private String hexError = "";
    private static final int[] HUE_COLORS = {
       0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF,
@@ -74,9 +81,36 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    private void beginHexEdit() {
       this.getClickGui().setEditingSetting(this);
       this.hexOriginal = this.storedColor();
-      this.hexDraft = ColorPickerInput.format(this.hexOriginal, this.setting.opaqueColor);
+      this.hexDraft = new LegacyTextDraft(ColorPickerInput.format(this.hexOriginal, this.setting.opaqueColor));
+      this.hexDraft.selectAll();
+      this.hexWidths = new TextEditorGeometry.PrefixWidths();
+      this.hexScroll = 0;
       this.hexError = "";
       this.editing = true;
+   }
+
+   private static boolean modifier(int left, int right) {
+      long window = ClientAccess.schizoMinecraft.getWindow().handle();
+      return GLFW.glfwGetKey(window, left) == GLFW.GLFW_PRESS || GLFW.glfwGetKey(window, right) == GLFW.GLFW_PRESS;
+   }
+
+   private void prepareHexWidths(FontRenderer font) {
+      this.hexWidths.begin(this.hexDraft.text(),
+         font.isCustomRendererAvailable() ? font.measurementIdentity() : null);
+   }
+
+   private void moveHexCaret(double mouseX, boolean extend) {
+      if (this.hexDraft == null || !Double.isFinite(mouseX)) return;
+      float left = this.panel.getX() + 8;
+      float width = Math.max(0, this.panel.getWidth() - 16);
+      FontRenderer font = FontRenderer.INSTANCE;
+      this.prepareHexWidths(font);
+      float caret = this.hexWidths.width(this.hexDraft.caret(), font::getWidth);
+      float total = this.hexWidths.width(this.hexDraft.text().length(), font::getWidth);
+      this.hexScroll = TextEditorGeometry.scroll(this.hexScroll, caret, total, Math.max(0, width - 1));
+      int offset = TextEditorGeometry.caretAt(this.hexDraft.text(), mouseX - left + this.hexScroll,
+         FontRenderer.INSTANCE::getWidth, -1);
+      if (offset >= 0) this.hexDraft.moveTo(offset, extend);
    }
 
    private void commitHexEdit() {
@@ -84,7 +118,8 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          this.hexError = "Color changed externally. Escape and reopen.";
          return;
       }
-      Color color = ColorPickerInput.parse(this.hexDraft, this.hexOriginal.getAlpha(), this.setting.opaqueColor);
+      if (this.hexDraft == null || this.hexOriginal == null) return;
+      Color color = ColorPickerInput.parse(this.hexDraft.text(), this.hexOriginal.getAlpha(), this.setting.opaqueColor);
       if (color == null) {
          this.hexError = "Use #RGB, #RRGGBB or #AARRGGBB.";
          return;
@@ -93,12 +128,20 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       this.updateHsbFromColor(this.storedColor());
       this.cancelInput();
    }
-   protected final InterpolatedFloat saturationMarkerX = new InterpolatedFloat(0.35F, true);
-   protected final InterpolatedFloat brightnessMarkerY = new InterpolatedFloat(0.35F, true);
-   protected final InterpolatedFloat hueMarkerX = new InterpolatedFloat(0.35F, true);
-   protected final InterpolatedFloat alphaMarkerX = new InterpolatedFloat(0.35F, true);
-   private final ClampedInterpolatedFloat markerContrast = new ClampedInterpolatedFloat(0.35F, false);
-   private final ClampedInterpolatedFloat markerExpansion = new ClampedInterpolatedFloat(0.35F, true);
+   // Marker animations store fractions rather than pixels, keeping them aligned after resizing.
+   protected final InterpolatedFloat saturationMarkerX = new InterpolatedFloat(() -> this.getUiModule().getAnimationSpeed(), true, 110L);
+   protected final InterpolatedFloat brightnessMarkerY = new InterpolatedFloat(() -> this.getUiModule().getAnimationSpeed(), true, 110L);
+   protected final InterpolatedFloat hueMarkerX = new InterpolatedFloat(() -> this.getUiModule().getAnimationSpeed(), true, 110L);
+   protected final InterpolatedFloat alphaMarkerX = new InterpolatedFloat(() -> this.getUiModule().getAnimationSpeed(), true, 110L);
+   private final ClampedInterpolatedFloat markerExpansion = new ClampedInterpolatedFloat(() -> this.getUiModule().getAnimationSpeed(), true, 110L);
+   private boolean markersInitialized;
+
+   private float markerOffset(InterpolatedFloat animation, float fraction, int size, boolean dragging) {
+      float target = StudioControlGeometry.clampProgress(fraction);
+      if (!this.markersInitialized || dragging) animation.setValue(target);
+      else animation.setTarget(target);
+      return ColorPickerInput.markerOffset(animation.updateAndGet(), size);
+   }
 
    public ColorSettingComponent(Panel panel, CloseState parent, Setting<Color> setting) {
       super(panel, parent, (ColorSetting)setting);
@@ -114,6 +157,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    @Override
    public void init() {
       this.updateHsbFromColor(this.storedColor());
+      this.markersInitialized = false;
       this.controls.forEach(GuiElement::init);
    }
 
@@ -142,26 +186,40 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          return;
       }
       if (this.editing) {
+         if (this.hexDraft == null) return;
+         boolean control = modifier(GLFW.GLFW_KEY_LEFT_CONTROL, GLFW.GLFW_KEY_RIGHT_CONTROL);
+         boolean shift = modifier(GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_KEY_RIGHT_SHIFT);
          switch (keyCode) {
-            case 256 -> this.cancelInput();
-            case 257, 335 -> this.commitHexEdit();
-            case 259 -> {
-               if (!this.hexDraft.isEmpty()) this.hexDraft = this.hexDraft.substring(0, this.hexDraft.length() - 1);
-               this.hexError = "";
+            case GLFW.GLFW_KEY_ESCAPE -> {
+               ClientContext.getClickGui().suppressEscapeClose();
+               this.cancelInput();
             }
-            case 65, 86 -> {
-               long window = ClientAccess.schizoMinecraft.getWindow().handle();
-               boolean control = org.lwjgl.glfw.GLFW.glfwGetKey(window, 341) == 1
-                  || org.lwjgl.glfw.GLFW.glfwGetKey(window, 345) == 1;
-               if (control && keyCode == 65) this.hexDraft = "";
-               if (control && keyCode == 86) {
-                  String pasted = ClientAccess.schizoMinecraft.keyboardHandler.getClipboard().strip();
-                  if (ColorPickerInput.parse(pasted, this.hexOriginal.getAlpha(), this.setting.opaqueColor) != null) {
-                     this.hexDraft = pasted;
-                     this.hexError = "";
-                  } else this.hexError = "Invalid hexadecimal color.";
-               }
+            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> this.commitHexEdit();
+            case GLFW.GLFW_KEY_A -> { if (control) { this.hexDraft.selectAll(); this.hexError = ""; } else return; }
+            case GLFW.GLFW_KEY_C -> {
+               if (control && this.hexDraft.hasSelection()) ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(this.hexDraft.selectedText());
+               else return;
             }
+            case GLFW.GLFW_KEY_X -> {
+               if (control && this.hexDraft.hasSelection()) {
+                  ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(this.hexDraft.selectedText());
+                  this.hexDraft.delete();
+                  this.hexError = "";
+               } else return;
+            }
+            case GLFW.GLFW_KEY_V -> {
+               if (!control) return;
+               String pasted = ClientAccess.schizoMinecraft.keyboardHandler.getClipboard();
+               if (ColorPickerInput.insertDraft(this.hexDraft, pasted)) this.hexError = "";
+               else this.hexError = "Invalid hexadecimal color.";
+            }
+            case GLFW.GLFW_KEY_BACKSPACE -> { this.hexDraft.backspace(); this.hexError = ""; }
+            case GLFW.GLFW_KEY_DELETE -> { this.hexDraft.delete(); this.hexError = ""; }
+            case GLFW.GLFW_KEY_HOME -> { this.hexDraft.home(shift); this.hexError = ""; }
+            case GLFW.GLFW_KEY_END -> { this.hexDraft.end(shift); this.hexError = ""; }
+            case GLFW.GLFW_KEY_LEFT -> { this.hexDraft.left(shift); this.hexError = ""; }
+            case GLFW.GLFW_KEY_RIGHT -> { this.hexDraft.right(shift); this.hexError = ""; }
+            default -> { return; }
          }
          return;
       }
@@ -191,17 +249,11 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       return ColorUtils.withAlpha(this.getUiModule().colorSetting.getValue(), 255);
    }
 
-   private void renderPreviewCheckerboard(PoseStack poses) {
-      int x = (int)this.getPickerX() + this.panel.getWidth() - 11;
-      int y = (int)this.getPickerY() + 2;
-      int light = 0xFFFFFFFF;
-      int dark = 0xFFAAAAAA;
-      for (int row = 0; row < 2; row++) {
-         for (int column = 0; column < 2; column++) {
-            int color = (row + column) % 2 == 0 ? light : dark;
-            GuiDrawUtils.fillRect(poses, x + column * 4, y + row * 4, x + column * 4 + 4, y + row * 4 + 4, color);
-         }
-      }
+   private void renderPreviewCheckerboard(PoseStack poses, int x, int y) {
+      int size = ColorPickerInput.PREVIEW_SIZE, half = size / 2;
+      GuiDrawUtils.fillRect(poses, x, y, x + size, y + size, 0xFFFFFFFF);
+      GuiDrawUtils.fillRect(poses, x + half, y, x + size, y + half, 0xFFAAAAAA);
+      GuiDrawUtils.fillRect(poses, x, y + half, x + half, y + size, 0xFFAAAAAA);
    }
 
    private int squareY() {
@@ -226,18 +278,18 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    private int controlsY() { return this.hexY() + this.getBaseHeight() + CONTROL_GAP; }
 
    private void renderAlphaSlider(PoseStack poses, int x, int y, int width, Color color, float alpha) {
+      if (width <= 0) return;
       int cell = 4;
+      // One opaque base plus one dark tile per column, rather than two tiles per column.
+      GuiDrawUtils.fillRect(poses, x, y, x + width, y + SLIDER_HEIGHT, 0xFFFFFFFF);
       for (int left = 0; left < width; left += cell) {
-         for (int top = 0; top < SLIDER_HEIGHT; top += cell) {
-            int checker = ((left / cell + top / cell) & 1) == 0 ? 0xFFFFFFFF : 0xFF999999;
-            GuiDrawUtils.fillRect(poses, x + left, y + top, Math.min(x + width, x + left + cell),
-               Math.min(y + SLIDER_HEIGHT, y + top + cell), checker);
-         }
+         int top = (left / cell & 1) == 0 ? cell : 0;
+         GuiDrawUtils.fillRect(poses, x + left, y + top, x + Math.min(width, left + cell),
+            y + Math.min(SLIDER_HEIGHT, top + cell), 0xFF999999);
       }
       int rgb = color.getRGB() & 0x00FFFFFF;
       GuiDrawUtils.fillHorizontalGradient(poses, x, y, width, SLIDER_HEIGHT, rgb | 0xFF000000, rgb);
-      this.alphaMarkerX.setTarget((width - 1) * (1.0F - alpha));
-      float markerX = x + this.alphaMarkerX.updateAndGet();
+      float markerX = x + this.markerOffset(this.alphaMarkerX, 1.0F - alpha, width, this.draggingAlpha);
       Color outline = this.draggingAlpha ? Color.WHITE : this.getAccentColor();
       GuiDrawUtils.fillRect(poses, markerX - 1.0F, y - 1.0F, markerX + 2.0F, y + SLIDER_HEIGHT + 1.0F, outline);
       GuiDrawUtils.fillRect(poses, markerX, y, markerX + 1.0F, y + SLIDER_HEIGHT, Color.WHITE);
@@ -249,34 +301,64 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          if (!(control instanceof ColorActionButton)) {
             controlY += this.getBaseHeight() + 3;
          }
+         if (control instanceof ModeControl mode) mode.refreshMode();
          control.setYOffset(controlY - this.panel.getY());
          control.update(mouseX, mouseY);
       }
    }
 
+   private boolean hasDragCapture() {
+      return this.draggingSaturationBrightness || this.draggingHue || this.draggingAlpha;
+   }
+
+   @Override
+   protected boolean canSkipClippedRender() {
+      // Active input must retain its lifecycle even while the row is clipped.
+      return this.getClass() == ColorSettingComponent.class
+         && ColorPickerInput.canCull(this.editing, this.hasDragCapture());
+   }
+
+   @Override
+   protected void resetClippedHover() {
+      super.resetClippedHover();
+      this.markersInitialized = false;
+      for (GuiElement control : this.controls) {
+         if (control instanceof SettingComponent<?> row) row.resetClippedHover();
+         else if (control instanceof ColorActionButton action) {
+            action.hovered = false;
+            action.hoverAnimation.setValue(0F);
+         }
+      }
+   }
+
    @Override
    public void render(PoseStack poses, double mouseX, double mouseY) {
-      super.render(poses, mouseX, mouseY);
-      if (this.isUnavailable() || !this.expanded) {
-         this.saturationMarkerX.setValue(0.0F);
-         this.brightnessMarkerY.setValue(0.0F);
-         this.hueMarkerX.setValue(0.0F);
-         this.alphaMarkerX.setValue(0.0F);
-      }
       if (this.isUnavailable()) {
+         this.resetClippedHover();
          return;
       }
+      if (!this.expanded) this.markersInitialized = false;
+      String name = this.setting.getName();
+      String label = StudioControlStyle.fitText(name, this.panel.getWidth() - 22);
+      boolean headerHovered = this.isHeaderHovered(mouseX, mouseY) && this.visiblePointer(mouseX, mouseY);
+      this.renderWithLabelTooltip(poses, mouseX, mouseY,
+         SettingTooltipText.truncatedLabel(name, label, headerHovered));
 
       this.refreshStoredColor();
-      String label = StudioControlStyle.fitText(this.setting.getName(), this.panel.getWidth() - 22);
+      if (this.expanded && this.parentCloseState.isOpen() && this.hasDragCapture()) {
+         ClientScreen.cursor = CursorType.POINTER;
+         this.applyPointer(mouseX, mouseY);
+      }
       FontRenderer.INSTANCE.drawWithoutShadow(poses, label, this.panel.getX() + 4,
          this.getPickerY() + this.getTextYOffset(), this.getUiModule().textColorSetting.getValue());
-      float previewX = this.getPickerX() + this.panel.getWidth() - 11;
-      float previewY = this.getPickerY() + 2;
+      int previewSize = ColorPickerInput.PREVIEW_SIZE;
+      int previewX = (int)this.getPickerX() + this.panel.getWidth() - previewSize - 3;
+      int previewY = (int)this.getPickerY() + ColorPickerInput.previewOffset(this.getBaseHeight());
       if (!this.setting.opaqueColor) {
-         this.renderPreviewCheckerboard(poses);
+         this.renderPreviewCheckerboard(poses, previewX, previewY);
       }
-      GuiDrawUtils.fillRect(poses, previewX, previewY, previewX + 8, previewY + 8, this.setting.getValue());
+      GuiDrawUtils.fillRect(poses, previewX, previewY, previewX + previewSize,
+         previewY + previewSize, this.setting.getValue());
       if (!this.expanded) {
          return;
       }
@@ -284,22 +366,19 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       int size = this.pickerSize();
       int squareX = (int)this.getPickerX() + 5;
       int squareY = this.squareY();
-      if (this.draggingSaturationBrightness || this.draggingHue || this.draggingAlpha) {
-         ClientScreen.cursor = CursorType.POINTER;
-         this.applyPointer(mouseX, mouseY);
-      }
       int alpha = this.storedColor().getAlpha();
 
       int hueColor = Color.HSBtoRGB(this.hsb[0], 1.0F, 1.0F);
-      GuiDrawUtils.fillRect(poses, squareX, squareY, squareX + size, squareY + size, hueColor);
-      GuiDrawUtils.fillGradientRect(poses.last().pose(), squareX, squareY, size, size,
-         0xFFFFFFFF, hueColor, 0xFF000000, 0xFF000000);
+      // Saturation and brightness are independent axes. A single four-corner
+      // quad interpolates over two triangles and does not reproduce HSB values.
+      // Compose white-to-hue with transparent-to-black to multiply by brightness.
+      GuiDrawUtils.fillHorizontalGradient(poses, squareX, squareY, size, size, 0xFFFFFFFF, hueColor);
+      GuiDrawUtils.fillVerticalGradient(poses, squareX, squareY, size, size, 0x00000000, 0xFF000000);
       Matrix4f matrix = poses.last().pose();
       int hueX = squareX;
       int hueY = this.hueY();
       GuiDrawUtils.fillHorizontalGradient(matrix, hueX, hueY, size, SLIDER_HEIGHT, HUE_COLORS);
-      this.hueMarkerX.setTarget(this.hsb[0] * Math.max(size - 1, 0));
-      float hueMarker = hueX + this.hueMarkerX.updateAndGet();
+      float hueMarker = hueX + this.markerOffset(this.hueMarkerX, this.hsb[0], size, this.draggingHue);
       Color hueOutline = this.draggingHue ? Color.WHITE : this.getAccentColor();
       GuiDrawUtils.fillRect(poses, hueMarker - 1.0F, hueY - 1.0F, hueMarker + 2.0F,
          hueY + SLIDER_HEIGHT + 1.0F, hueOutline);
@@ -310,16 +389,16 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          this.renderAlphaSlider(poses, hueX, this.alphaY(), size, selectedColor, alpha / 255.0F);
       }
 
-      this.saturationMarkerX.setTarget(this.hsb[1] * Math.max(size - 1, 0));
-      this.brightnessMarkerY.setTarget((1.0F - this.hsb[2]) * Math.max(size - 1, 0));
-      float markerX = squareX + this.saturationMarkerX.updateAndGet();
-      float markerY = squareY + this.brightnessMarkerY.updateAndGet();
-      this.markerExpansion.setTarget(this.draggingSaturationBrightness ? 1.0F : 0.0F);
+      float markerX = squareX + this.markerOffset(this.saturationMarkerX, this.hsb[1], size, this.draggingSaturationBrightness);
+      float markerY = squareY + this.markerOffset(this.brightnessMarkerY, 1.0F - this.hsb[2], size, this.draggingSaturationBrightness);
+      if (!this.markersInitialized) this.markerExpansion.setValue(this.draggingSaturationBrightness);
+      else this.markerExpansion.setTarget(this.draggingSaturationBrightness);
+      this.markersInitialized = true;
       float markerSize = 3.0F + this.markerExpansion.updateAndGet();
       float luminance = (0.2126F * selectedColor.getRed() + 0.7152F * selectedColor.getGreen()
          + 0.0722F * selectedColor.getBlue()) / 255.0F;
-      this.markerContrast.setTarget(luminance > 0.5F ? 1.0F : 0.0F);
-      int markerOutline = this.markerContrast.updateAndGet() > 0.5F ? Color.BLACK.getRGB() : Color.WHITE.getRGB();
+      // Contrast is a discrete legibility choice, not a transition.
+      int markerOutline = luminance > 0.5F ? Color.BLACK.getRGB() : Color.WHITE.getRGB();
       GuiDrawUtils.fillRect(poses, markerX - markerSize, markerY - markerSize,
          markerX + markerSize + 1.0F, markerY + markerSize + 1.0F, markerOutline);
       GuiDrawUtils.fillRect(poses, markerX - markerSize + 1.0F, markerY - markerSize + 1.0F,
@@ -332,10 +411,39 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          HEX_SURFACE);
       if (this.editing) GuiDrawUtils.drawRectOutline(poses, hexLeft, hexY,
          hexLeft + hexWidth - 1, hexY + this.getBaseHeight() - 1, this.hexError.isEmpty() ? this.getAccentColor() : Color.ORANGE);
-      String hex = this.editing ? this.hexDraft + "_" : this.storedHex;
-      FontRenderer.INSTANCE.drawWithoutShadow(poses, StudioControlStyle.fitText(hex, hexWidth - 6),
-         hexLeft + 3, hexY + this.getTextYOffset(), Color.WHITE);
-      if (inside(mouseX, mouseY, hexLeft, hexY, hexWidth, this.getBaseHeight())) {
+      if (this.editing && this.hexDraft != null) {
+         float textLeft = hexLeft + 3, available = Math.max(0, hexWidth - 6);
+         String draftText = this.hexDraft.text();
+         FontRenderer font = FontRenderer.INSTANCE;
+         this.prepareHexWidths(font);
+         float caret = this.hexWidths.width(this.hexDraft.caret(), font::getWidth);
+         float total = this.hexWidths.width(draftText.length(), font::getWidth);
+         this.hexScroll = TextEditorGeometry.scroll(this.hexScroll, caret, total, Math.max(0, available - 1));
+         GuiDrawUtils.flush();
+         ScissorStack.pushIntersection((int)textLeft, hexY, (int)available, this.getBaseHeight());
+         try {
+            float drawX = textLeft - this.hexScroll;
+            if (this.hexDraft.hasSelection()) {
+               float start = this.hexWidths.width(this.hexDraft.selectionStart(), font::getWidth);
+               float end = this.hexWidths.width(this.hexDraft.selectionEnd(), font::getWidth);
+               GuiDrawUtils.fillRect(poses, drawX + start, hexY + 2, drawX + end, hexY + this.getBaseHeight() - 2,
+                  ColorUtils.withAlpha(this.getAccentColor(), 115));
+               GuiDrawUtils.flush();
+            }
+            FontRenderer.INSTANCE.drawWithoutShadow(poses, draftText, drawX, hexY + this.getTextYOffset(), Color.WHITE);
+            GuiDrawUtils.flush();
+            GuiDrawUtils.fillRect(poses, drawX + caret, hexY + 2, drawX + caret + 1,
+               hexY + this.getBaseHeight() - 2, Color.WHITE);
+         } finally {
+            try { GuiDrawUtils.flush(); }
+            finally { ScissorStack.pop(); }
+         }
+      } else {
+         FontRenderer.INSTANCE.drawWithoutShadow(poses, StudioControlStyle.fitText(this.storedHex, hexWidth - 6),
+            hexLeft + 3, hexY + this.getTextYOffset(), Color.WHITE);
+      }
+      if (this.acceptsControlPointer(mouseX, mouseY)
+         && inside(mouseX, mouseY, hexLeft, hexY, hexWidth, this.getBaseHeight())) {
          ClientScreen.cursor = CursorType.INPUT;
          this.getClickGui().setTooltipText(this.hexError.isEmpty()
             ? "Stored color\n#RRGGBB or #AARRGGBB. Enter applies, Escape cancels."
@@ -346,18 +454,26 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    }
 
    private void applyPointer(double mouseX, double mouseY) {
+      if (!this.draggingSaturationBrightness && !this.draggingHue && !this.draggingAlpha) return;
       int size = this.pickerSize();
       float x = ColorPickerInput.fraction(mouseX, (int)this.getPickerX() + 5, size);
       float y = ColorPickerInput.fraction(mouseY, this.squareY(), size);
-      if (!Float.isFinite(x) || !Float.isFinite(y)) return;
-      int alpha = this.storedColor().getAlpha();
+      if (!Float.isFinite(x) || !Float.isFinite(y) || !TextEditorGeometry.validPointer(mouseX, mouseY)) return;
+      // A release can arrive after an external update without an intervening render.
+      this.refreshStoredColor();
+      Color stored = this.storedColor();
+      int alpha = stored.getAlpha();
       if (this.draggingSaturationBrightness) {
-         this.hsb[1] = x;
-         this.hsb[2] = 1 - y;
-      } else if (this.draggingHue) this.hsb[0] = x;
-      else if (this.draggingAlpha && !this.setting.opaqueColor) alpha = Math.round((1 - x) * 255);
-      else return;
-      Color rgb = this.draggingAlpha ? this.storedColor() : Color.getHSBColor(this.hsb[0], this.hsb[1], this.hsb[2]);
+         if (!ColorPickerInput.updateSaturationBrightness(this.hsb, x, 1 - y)) return;
+      } else if (this.draggingHue) {
+         if (!ColorPickerInput.updateHue(this.hsb, x)) return;
+      } else if (this.draggingAlpha && !this.setting.opaqueColor) {
+         int requested = Math.round((1 - x) * 255);
+         if (requested == alpha) return;
+         this.commitColor(ColorUtils.withAlpha(stored, requested));
+         return;
+      } else return;
+      Color rgb = Color.getHSBColor(this.hsb[0], this.hsb[1], this.hsb[2]);
       this.commitColor(ColorUtils.withAlpha(rgb, this.setting.opaqueColor ? 255 : alpha));
    }
 
@@ -372,9 +488,17 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          this.getPickerY(), this.getHeight(), top, bottom);
    }
 
+   /** Child actions share the same clip and open-state checks as the editor's click routing. */
+   boolean acceptsControlPointer(double mouseX, double mouseY) {
+      return !this.isUnavailable() && this.expanded && this.parentCloseState.isOpen()
+         && this.panel.isExpanded() && this.visiblePointer(mouseX, mouseY);
+   }
+
    @Override
    public boolean isMouseOver(double mouseX, double mouseY) {
-      return super.isMouseOver(mouseX, mouseY) || this.draggingHue || this.draggingSaturationBrightness || this.draggingAlpha;
+      return this.panel.isExpanded() && this.parentCloseState.isOpen() && this.setting.isVisible()
+         && (this.visiblePointer(mouseX, mouseY)
+            || this.expanded && this.hasDragCapture() && TextEditorGeometry.validPointer(mouseX, mouseY));
    }
 
    @Override
@@ -382,7 +506,9 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       if (this.isUnavailable()) {
          return;
       }
-      if (!this.visiblePointer(mouseX, mouseY) || !this.parentCloseState.isOpen()) return;
+      if (!this.panel.isExpanded() || !this.visiblePointer(mouseX, mouseY) || !this.parentCloseState.isOpen()) return;
+      // An active left-button gesture owns the picker until release or cancellation.
+      if (button == 0 && this.hasDragCapture()) return;
       if (this.isHeaderHovered(mouseX, mouseY) && (button == 1 || button == 0)) {
          this.expanded = !this.expanded;
          if (!this.expanded) this.cancelInput();
@@ -396,12 +522,15 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       }
       if (button == 0 && inside(mouseX, mouseY, this.panel.getX() + 5, this.hexY(), this.pickerSize(), this.getBaseHeight())) {
          if (!this.editing) this.beginHexEdit();
+         else this.moveHexCaret(mouseX, modifier(GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_KEY_RIGHT_SHIFT));
          return;
       }
       if (this.editing) this.cancelInput();
       this.updateControls(mouseX, mouseY);
       this.controls.forEach(control -> control.mouseClicked(mouseX, mouseY, button));
       if (button == 0) {
+         // Input may arrive after an external color update but before the next render.
+         this.refreshStoredColor();
          int left = (int)this.getPickerX() + 5;
          int top = this.squareY();
          int size = this.pickerSize();
@@ -433,11 +562,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          return;
       }
       if (this.editing) {
-         if (this.hexDraft.length() < 9 && ("0123456789abcdefABCDEF".indexOf(character) >= 0
-            || character == '#' && this.hexDraft.isEmpty())) {
-            this.hexDraft += character;
-            this.hexError = "";
-         }
+         if (this.hexDraft != null && ColorPickerInput.insertDraft(this.hexDraft, String.valueOf(character))) this.hexError = "";
          return;
       }
       this.controls.forEach(control -> control.charTyped(character));
@@ -450,8 +575,11 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       this.draggingSaturationBrightness=false;
       this.draggingHue=false;
       this.draggingAlpha=false;
+      this.markersInitialized = false;
       this.hexOriginal = null;
-      this.hexDraft = "";
+      this.hexDraft = null;
+      this.hexWidths = null;
+      this.hexScroll = 0;
       this.hexError = "";
       this.controls.forEach(GuiElement::cancelInput);
    }
@@ -465,9 +593,11 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       if (button == 0 && this.expanded && this.parentCloseState.isOpen()) this.applyPointer(mouseX, mouseY);
       this.controls.forEach(control -> control.mouseReleased(mouseX, mouseY, button));
       super.mouseReleased(mouseX, mouseY, button);
-      this.draggingSaturationBrightness = false;
-      this.draggingHue = false;
-      this.draggingAlpha = false;
+      if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+         this.draggingSaturationBrightness = false;
+         this.draggingHue = false;
+         this.draggingAlpha = false;
+      }
    }
 
    private void updateHsbFromColor(Color color) {
@@ -476,24 +606,46 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       this.storedHex = ColorPickerInput.format(color, this.setting.opaqueColor);
    }
 
-   private static class SyncControl extends BooleanSettingComponent {
-      SyncControl(ColorSettingComponent editor) {
-         super(editor.panel, editor, new BooleanSetting("Sync", ((ColorSetting)editor.setting).isSynced()));
-         this.setting.setChangeCallback(() -> ((ColorSetting)editor.setting).setSynced(this.setting.getValue()));
+   private static class ModeControl extends BooleanSettingComponent {
+      private final BooleanSupplier readMode;
+
+      ModeControl(ColorSettingComponent editor, String label, BooleanSupplier readMode, Consumer<Boolean> writeMode) {
+         super(editor.panel, editor, new BooleanSetting(label, readMode.getAsBoolean()));
+         this.readMode = readMode;
+         this.setting.setChangeCallback(() -> {
+            boolean requested = this.setting.getValue();
+            if (requested != this.readMode.getAsBoolean()) writeMode.accept(requested);
+         });
          this.addFlags(ComponentFlag.PADDING_SHIFT);
       }
 
       @Override
-      public void init() {
-         ColorSettingComponent editor = (ColorSettingComponent)this.parentCloseState;
-         this.setting.setValue(((ColorSetting)editor.getSetting()).isSynced());
+      public boolean isMouseOver(double mouseX, double mouseY) {
+         return ((ColorSettingComponent)this.parentCloseState).acceptsControlPointer(mouseX, mouseY)
+            && super.isMouseOver(mouseX, mouseY);
       }
 
+      void refreshMode() {
+         boolean actual = this.readMode.getAsBoolean();
+         if (this.setting.getValue() != actual) this.setting.setValue(actual);
+      }
+
+      @Override
+      public void init() {
+         this.refreshMode();
+      }
+   }
+
+   private static class SyncControl extends ModeControl {
+      SyncControl(ColorSettingComponent editor) {
+         super(editor, "Sync", ((ColorSetting)editor.setting)::isSynced,
+            ((ColorSetting)editor.setting)::setSynced);
+      }
    }
 
    private static class PasteControl extends ColorActionButton {
       PasteControl(int yOffset, ColorSettingComponent editor) {
-         super(yOffset, editor, "Paste", () -> {
+         super(yOffset, editor, "Paste", true, () -> {
             try {
                Color pasted = ColorPickerInput.parse(ClientAccess.schizoMinecraft.keyboardHandler.getClipboard(),
                   editor.storedColor().getAlpha(), editor.setting.opaqueColor);
@@ -534,7 +686,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
 
    private static class CopyControl extends ColorActionButton {
       CopyControl(int yOffset, ColorSettingComponent editor) {
-         super(yOffset, editor, "Copy", () -> {
+         super(yOffset, editor, "Copy", false, () -> {
             ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(ColorUtils.toHex(editor.getSelectedColor(), true));
             editor.copyTimer.reset();
          });
@@ -562,15 +714,12 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       }
    }
 
-   private static class RainbowControl extends BooleanSettingComponent {
+   private static class RainbowControl extends ModeControl {
       RainbowControl(ColorSettingComponent editor) {
-         super(editor.panel, editor, new BooleanSetting("Rainbow", ((ColorSetting)editor.setting).isRainbow()));
-         this.setting.setChangeCallback(() -> ((ColorSetting)editor.setting).setRainbow(this.setting.getValue()));
-         this.addFlags(ComponentFlag.PADDING_SHIFT);
+         super(editor, "Rainbow", ((ColorSetting)editor.setting)::isStoredRainbow,
+            ((ColorSetting)editor.setting)::setRainbow);
       }
-
    }
-
 
    @Override
    public boolean keyboardAction(KeyboardSettingControl.Action action) {

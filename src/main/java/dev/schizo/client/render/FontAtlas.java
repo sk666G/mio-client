@@ -37,6 +37,7 @@ public final class FontAtlas {
    public static final int SECONDARY_LAYOUT_VALUE = 1;
    public static final float LAYOUT_SCALE = 0.25F;
    private Char2ObjectOpenHashMap<Glyph> glyphs = new Char2ObjectOpenHashMap<>();
+   private final AtlasTextWidthCache textWidths = new AtlasTextWidthCache(512, this::getGlyphWidth);
    private final Font font;
    private int fontHeight = -1;
    private int atlasSize = -1;
@@ -67,6 +68,7 @@ public final class FontAtlas {
       }
       this.uploadedTexture = null;
       this.glyphs.clear();
+      this.textWidths.clear();
    }
 
    public void buildAtlas(Collection<Character> characters) {
@@ -82,6 +84,7 @@ public final class FontAtlas {
       }
       if (characters.isEmpty()) {
          this.glyphs = new Char2ObjectOpenHashMap<>();
+         this.textWidths.clear();
          this.fontHeight = 0;
          this.atlasSize = 2;
          return;
@@ -101,9 +104,10 @@ public final class FontAtlas {
          int cursorY = 0;
          int requiredSize = candidateSize;
          for (char character : characters) {
-            Rectangle2D bounds = metrics.getStringBounds(Character.toString(character), graphics);
-            int width = FontAtlasAllocation.alignDimension((long)bounds.getBounds().width + 8);
-            int height = FontAtlasAllocation.alignDimension(bounds.getBounds().height);
+            // Keep the same outward integer rounding, but obtain both extents from one rectangle.
+            java.awt.Rectangle bounds = metrics.getStringBounds(Character.toString(character), graphics).getBounds();
+            int width = FontAtlasAllocation.alignDimension((long)bounds.width + 8);
+            int height = FontAtlasAllocation.alignDimension(bounds.height);
             if (cursorX + width >= candidateSize) {
                cursorX = 0;
                cursorY = FontAtlasAllocation.alignDimension((long)cursorY + rowHeight + 2);
@@ -140,6 +144,7 @@ public final class FontAtlas {
       }
       // Publish only complete geometry; failed preparation retains the previous snapshot.
       this.glyphs = candidateGlyphs;
+      this.textWidths.clear();
       this.fontHeight = candidateHeight;
       this.atlasSize = candidateSize;
    }
@@ -172,11 +177,12 @@ public final class FontAtlas {
          configureGraphics(graphics);
          FontMetrics metrics = graphics.getFontMetrics();
          int padding = Math.max(1, 2 / scale);
+         int ascent = metrics.getAscent();
          CharIterator characters = this.glyphs.keySet().iterator();
          while (characters.hasNext()) {
             char character = characters.nextChar();
             Glyph glyph = this.glyphs.get(character);
-            graphics.drawString(Character.toString(character), glyph.x / scale + padding, glyph.y / scale + metrics.getAscent());
+            graphics.drawString(Character.toString(character), glyph.x / scale + padding, glyph.y / scale + ascent);
          }
       } catch (RuntimeException | Error failure) {
          image.flush();
@@ -235,11 +241,11 @@ public final class FontAtlas {
       // Native images belong exclusively to the texture after construction.
       // Record the candidate before registration: register can publish before throwing.
       this.uploadedTexture = replacement;
+      // Retire uploaded CPU pixels even if registration publishes the new atlas
+      // and then fails while retiring its predecessor.
       TexturePublication.register(replacement, () -> registeredTexture(manager),
-         texture -> manager.register(ATLAS_TEXTURE, texture), MipmapFontTexture::close);
-      // This atlas is sealed and rebuilt from configuration on reload; its CPU
-      // mip copies are not needed after successful upload and registration.
-      replacement.discardUploadedPixels();
+         texture -> manager.register(ATLAS_TEXTURE, texture), MipmapFontTexture::close,
+         MipmapFontTexture::discardUploadedPixels);
    }
 
    static NativeImage toNativeImage(BufferedImage image) {
@@ -281,11 +287,18 @@ public final class FontAtlas {
          return 0.0F;
       }
       float z = FontRenderer.getZOffset();
-      consumer.addVertex(poses.last(), x, y + glyph.height, z).setColor(argb).setUv(glyph.minimumUv.u, glyph.maximumUv.v);
-      consumer.addVertex(poses.last(), x + glyph.width, y + glyph.height, z).setColor(argb).setUv(glyph.maximumUv.u, glyph.maximumUv.v);
-      consumer.addVertex(poses.last(), x + glyph.width, y, z).setColor(argb).setUv(glyph.maximumUv.u, glyph.minimumUv.v);
-      consumer.addVertex(poses.last(), x, y, z).setColor(argb).setUv(glyph.minimumUv.u, glyph.minimumUv.v);
+      PoseStack.Pose pose = poses.last();
+      float right = x + glyph.width;
+      float bottom = y + glyph.height;
+      consumer.addVertex(pose, x, bottom, z).setColor(argb).setUv(glyph.minimumUv.u, glyph.maximumUv.v);
+      consumer.addVertex(pose, right, bottom, z).setColor(argb).setUv(glyph.maximumUv.u, glyph.maximumUv.v);
+      consumer.addVertex(pose, right, y, z).setColor(argb).setUv(glyph.maximumUv.u, glyph.minimumUv.v);
+      consumer.addVertex(pose, x, y, z).setColor(argb).setUv(glyph.minimumUv.u, glyph.minimumUv.v);
       return glyph.width - 8.0F;
+   }
+
+   int getTextWidth(String text) {
+      return this.textWidths.width(text);
    }
 
    public float getGlyphWidth(char character) {

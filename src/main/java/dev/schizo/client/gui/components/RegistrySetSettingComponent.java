@@ -36,19 +36,23 @@ public class RegistrySetSettingComponent<E> extends SettingComponent<java.util.S
    @Override
    public void render(PoseStack poseStack, double mouseX, double mouseY) {
       if (!this.isUnavailable()) {
-         super.render(poseStack, mouseX, mouseY);
          float x = this.panel.getX(), y = this.panel.getY() + this.yOffset;
          float w = this.panel.getWidth(), h = this.getHeight();
+         String name = this.setting.getName();
+         String count = "[" + this.setting.getValue().size() + "]";
+         float countWidth = StudioControlStyle.measureTextOrNaN(count);
+         boolean showCount = RegistrySetRowGeometry.showCount(w, countWidth);
+         String label = StudioControlStyle.fitText(name, RegistrySetRowGeometry.labelWidth(w, countWidth));
+         this.renderWithLabelTooltip(poseStack, mouseX, mouseY,
+            !showCount || !name.equals(label) ? name + " " + count : null);
          Color accent = this.getUiModule().colorSetting.getValue();
          FontRenderer font = FontRenderer.INSTANCE;
-         StudioControlStyle.softRect(poseStack, x + 3, y + 1, w - 6, h - 2,
-            dev.schizo.client.render.ColorUtils.withAlpha(Color.WHITE, 12));
-         String count = "[" + this.setting.getValue().size() + "]";
-         float countWidth = font.getWidth(count);
-         String label = StudioControlStyle.fitText(this.setting.getName(), Math.max(0, w - countWidth - 19));
-         font.drawWithoutShadow(poseStack, label, x + 6, y + this.getTextYOffset(),
-            this.getUiModule().textColorSetting.getValue());
-         if (countWidth <= w - 12) {
+         StudioControlStyle.softRect(poseStack, x + 3, y + 1, w - 6, h - 2, 0x0CFFFFFF);
+         if (!label.isEmpty()) {
+            font.drawWithoutShadow(poseStack, label, x + 6, y + this.getTextYOffset(),
+               this.getUiModule().textColorSetting.getValue());
+         }
+         if (showCount) {
             font.drawWithoutShadow(poseStack, count, x + w - 7 - countWidth, y + this.getTextYOffset(), accent);
          }
       }

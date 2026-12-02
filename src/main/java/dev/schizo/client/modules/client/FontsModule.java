@@ -104,13 +104,18 @@ public class FontsModule extends Module {
    private void flushQueuedDraws(PoseStack poseStack) {
       if (!this.queuedDraws.isEmpty()) {
          try {
-            GuiDrawUtils.flush(true);
-            for (QueuedDraw draw : this.queuedDraws) draw.render(poseStack);
+            GuiDrawUtils.flushBatch(() -> {
+               for (QueuedDraw draw : this.queuedDraws) draw.render(poseStack);
+            });
          } finally {
             this.queuedDraws.clear();
          }
-         GuiDrawUtils.flush(true);
       }
+   }
+
+   /** A failed chat render must not replay incomplete queued entries next frame. */
+   public void discardQueuedChat() {
+      this.queuedDraws.clear();
    }
 
    public void flushFocusedChat() {
@@ -120,6 +125,9 @@ public class FontsModule extends Module {
 
       try (var projection = GuiProjectionUtils.openGuiProjection()) {
          this.flushQueuedDraws(new PoseStack());
+      } finally {
+         // Acquisition can fail before the regular batch cleanup is entered.
+         this.queuedDraws.clear();
       }
    }
 
@@ -262,6 +270,11 @@ public class FontsModule extends Module {
       @Override
       public void render(PoseStack poseStack) {
          float chatScale = ((Double)ClientAccess.schizoMinecraft.options.chatScale().get()).floatValue();
+         if (!Float.isFinite(chatScale) || chatScale <= 0F) return;
+         if (chatScale == 1F) {
+            FontRenderer.INSTANCE.drawQueuedChat(poseStack, this.text, this.x, this.y, this.color, this.shadow);
+            return;
+         }
          poseStack.pushPose();
 
          try {

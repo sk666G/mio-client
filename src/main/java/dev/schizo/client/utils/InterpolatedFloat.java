@@ -24,7 +24,7 @@ public class InterpolatedFloat {
    protected Supplier speedSupplier;
    private FloatAnimation timedAnimation;
    private long baseDurationMillis;
-   private static final java.util.function.Function<Float, Float> EASE_OUT = p -> {
+   private static final FloatAnimation.Curve EASE_OUT = p -> {
       float inverse = 1.0F - p;
       return 1.0F - inverse * inverse * inverse;
    };
@@ -41,10 +41,11 @@ public class InterpolatedFloat {
             return;
          }
          if (this.targetValue != value) {
-            this.previousValue = this.sampleTimed();
             Object speed = this.speedSupplier.get();
             float multiplier = speed instanceof Number number ? number.floatValue() : 1.0F;
-            this.timedAnimation.setTarget(value, UiMotionPolicy.durationMillis(this.baseDurationMillis, multiplier));
+            this.previousValue = this.timedAnimation.retarget(value,
+               UiMotionPolicy.durationMillis(this.baseDurationMillis, multiplier),
+               this.easingEnabled ? EASE_OUT : null);
             this.targetValue = value;
          }
          return;
@@ -81,6 +82,13 @@ public class InterpolatedFloat {
 
    protected boolean usesElapsedTime() { return this.timedAnimation != null; }
 
+   /** Legacy fields are public: checking only the target can miss a newly queued transition. */
+   protected final boolean isLegacySettled() {
+      return Float.isFinite(this.currentValue)
+         && Float.compare(this.currentValue, this.previousValue) == 0
+         && Float.compare(this.currentValue, this.targetValue) == 0;
+   }
+
    private float sampleTimed() {
       return this.easingEnabled ? this.timedAnimation.getValue(EASE_OUT) : this.timedAnimation.getValue();
    }
@@ -95,6 +103,7 @@ public class InterpolatedFloat {
          if (this.currentValue == this.targetValue) this.previousValue = this.targetValue;
          return this.currentValue;
       }
+      if (this.isLegacySettled()) return this.currentValue;
       if (UiMotionPolicy.isReducedMotion()) {
          this.setValue(this.targetValue);
          return this.currentValue;

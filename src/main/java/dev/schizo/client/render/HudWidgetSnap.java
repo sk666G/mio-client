@@ -18,6 +18,8 @@ public final class HudWidgetSnap {
       TRAILING
    }
 
+   private static final Target[] GUIDE_ORDER = {Target.CENTER, Target.LEADING, Target.TRAILING};
+
    private HudWidgetSnap() {
    }
 
@@ -41,6 +43,24 @@ public final class HudWidgetSnap {
          return Target.TRAILING;
       }
       return Target.NONE;
+   }
+
+   /** Guides show only actual alignment, not a nearby but unaccepted snap candidate. */
+   public static Target alignedTarget(float position, float widgetSize, float screenSize, float margin) {
+      if (!Float.isFinite(position) || !Float.isFinite(widgetSize) || !Float.isFinite(screenSize)
+         || !Float.isFinite(margin) || widgetSize <= 0F || screenSize <= 0F) return Target.NONE;
+      for (Target target : GUIDE_ORDER) {
+         float candidate = position(target, widgetSize, screenSize, margin);
+         if (Float.isFinite(candidate) && candidate >= 0F && (double)candidate + widgetSize <= screenSize + 0.001D
+            && Math.abs(position - candidate) <= 0.01F) return target;
+      }
+      return Target.NONE;
+   }
+
+   public static float guideStart(float coordinate, float viewport, float thickness) {
+      if (!Float.isFinite(coordinate) || !Float.isFinite(viewport) || !Float.isFinite(thickness)
+         || thickness <= 0F || viewport < thickness) return Float.NaN;
+      return Math.clamp(coordinate, 0F, viewport - thickness);
    }
 
    public static float position(Target target, float widgetSize, float screenSize, float margin) {

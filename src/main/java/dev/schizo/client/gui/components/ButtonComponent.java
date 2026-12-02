@@ -19,11 +19,12 @@ import dev.schizo.client.gui.panels.Panel;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
 
 public class ButtonComponent extends AbstractComponent {
    private final Supplier<String> labelSupplier;
    private boolean hoverOffsetEnabled;
-   private final ButtonLabelLines labelLines=new ButtonLabelLines();
+   private final ButtonLabelLines<Component> labelLines = new ButtonLabelLines<>(Component::nullToEmpty);
 
    public ButtonComponent(Panel parentPanel, Supplier<String> labelSupplier) {
       super(parentPanel, 0);
@@ -74,12 +75,7 @@ public class ButtonComponent extends AbstractComponent {
 
    protected void renderButtonBackground(PoseStack poseStack) {
       Color buttonColor = this.getUiModule().buttonSetting.getValue();
-      buttonColor = ColorUtils.withAlpha(
-         buttonColor,
-         buttonColor.getAlpha()
-            / 255.0F
-            * 0.1F
-      );
+      int gradientStart = ColorUtils.scaledAlphaArgb(buttonColor, 0.1F);
       if (this.getUiModule().elementGradientSetting.getValue()
          )
        {
@@ -97,8 +93,8 @@ public class ButtonComponent extends AbstractComponent {
                - 1,
             this.getHeight()
                - 0.5F,
-            buttonColor.hashCode(),
-            ColorUtils.toArgb(buttonColor, 0)
+            gradientStart,
+            gradientStart & 0x00FFFFFF
          );
       } else {
          RenderUtils.INSTANCE

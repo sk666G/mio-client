@@ -268,6 +268,8 @@ public final class FontRenderer implements ClientAccess {
    /** Queued chat can outlive an atlas invalidation; use the vanilla backend
     * rather than trying to allocate a replacement during geometry submission. */
    public void drawQueuedChat(PoseStack poses, FormattedCharSequence text, float x, float y, int argb, boolean shadow) {
+      // Vanilla's legacy alpha normalization must not turn invisible queued text opaque.
+      if (text == null || ARGB.alpha(argb) == 0) return;
       if (this.isCustomRendererAvailable()) {
          this.renderer.draw(poses, text, x, y, argb, shadow);
       } else {

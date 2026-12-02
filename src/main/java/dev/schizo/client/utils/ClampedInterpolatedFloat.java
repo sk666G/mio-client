@@ -59,6 +59,7 @@ public class ClampedInterpolatedFloat extends InterpolatedFloat {
          super.updateAndGet();
          return this.getValue();
       }
+      if (this.isLegacySettled()) return this.getValue();
       if (UiMotionPolicy.isReducedMotion()) {
          this.setValue(this.targetValue);
          return this.getValue();

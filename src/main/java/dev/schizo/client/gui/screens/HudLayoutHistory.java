@@ -13,10 +13,12 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.BiPredicate;
 
 /** A bounded undo/redo history for immutable layout snapshots. */
 final class HudLayoutHistory<T> {
    private final int capacity;
+   private final BiPredicate<T, T> equivalent;
    private T pending;
    private boolean restoring;
    private Object scope = new Object();
@@ -38,10 +40,15 @@ final class HudLayoutHistory<T> {
    private final Deque<T> redoStates = new ArrayDeque<>();
 
    HudLayoutHistory(int capacity) {
+      this(capacity, Objects::equals);
+   }
+
+   HudLayoutHistory(int capacity, BiPredicate<T, T> equivalent) {
       if (capacity < 1) {
          throw new IllegalArgumentException("History capacity must be positive");
       }
       this.capacity = capacity;
+      this.equivalent = Objects.requireNonNull(equivalent, "equivalent");
    }
 
    boolean hasPendingEdit() {
@@ -58,7 +65,7 @@ final class HudLayoutHistory<T> {
 
    void finishEdit(T after) {
       this.requireNotRestoring();
-      if (this.pending != null && !this.pending.equals(after)) {
+      if (this.pending != null && !this.equivalent.test(this.pending, Objects.requireNonNull(after, "after"))) {
          this.record(this.pending);
       }
       this.pending = null;

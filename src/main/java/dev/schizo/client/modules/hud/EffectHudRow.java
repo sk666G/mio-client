@@ -27,44 +27,32 @@ public class EffectHudRow extends HudTextRow implements ClientAccess {
 
    public EffectHudRow(Holder<MobEffect> holder, Supplier<?> visibilitySupplier) {
       super(
-         () -> {
+         HudListWork.reuseLabel(() -> {
             LocalPlayer player = ClientAccess.schizoMinecraft.player;
             ClientLevel level = ClientAccess.schizoMinecraft.level;
             if (player == null || level == null) {
-               return Component.empty();
+               return "";
             }
             MobEffectInstance effectInstance = (MobEffectInstance)player.getActiveEffectsMap().get(holder);
             if (effectInstance == null) {
-               return Component.empty();
+               return "";
             }
             float durationScale = 1.0F;
             TickRateManager tickRateManager = level.tickRateManager();
             float tickRate = tickRateManager.tickrate();
             Component durationComponent = MobEffectUtil.formatDuration(effectInstance, durationScale, tickRate);
-            String durationText = durationComponent.getString();
-            if (durationText.startsWith("0")) {
-               durationText = durationText.substring(1);
-            }
-            String amplifierTextResult;
-            if (effectInstance.getAmplifier() == 0) {
-               amplifierTextResult = "";
-            } else {
-               int displayedLevel = effectInstance.getAmplifier() + 1;
-               amplifierTextResult = displayedLevel + " ";
-            }
-            Object[] formatArguments = new Object[4];
-            MobEffect effect = holder.value();
-            Component effectDisplayName = effect.getDisplayName();
-            formatArguments[0] = effectDisplayName.getString();
-            formatArguments[1] = amplifierTextResult;
-            formatArguments[2] = ChatFormatting.WHITE;
-            formatArguments[3] = durationText;
-            String formattedText = "%s %s%s%s".formatted(formatArguments);
-            return Component.literal(formattedText);
-         },
+            return formatLabel(holder.value().getDisplayName().getString(),
+               effectInstance.getAmplifier(), durationComponent.getString());
+         }, text -> text.isEmpty() ? Component.empty() : Component.literal(text)),
          visibilitySupplier
       );
       this.effectHolder = holder;
+   }
+
+   static String formatLabel(String name, int amplifier, String duration) {
+      String time = duration.startsWith("0") ? duration.substring(1) : duration;
+      String level = amplifier == 0 ? "" : (amplifier + 1) + " ";
+      return name + " " + level + ChatFormatting.WHITE + time;
    }
 
    public Holder<MobEffect> getEffectHolder() {

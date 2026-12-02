@@ -14,6 +14,11 @@ final class StudioControlStyle {
    private StudioControlStyle() {}
 
    static void softRect(PoseStack pose, float x, float y, float w, float h, Color color) {
+      softRect(pose, x, y, w, h, color.hashCode());
+   }
+
+   /** Same three-quad geometry without allocating a temporary alpha-adjusted Color. */
+   static void softRect(PoseStack pose, float x, float y, float w, float h, int color) {
       if (w <= 0 || h <= 0) return;
       float inset = Math.min(2.0F, Math.min(w, h) / 3.0F);
       GuiDrawUtils.fillRect(pose, x + inset, y, x + w - inset, y + h, color);
@@ -23,7 +28,8 @@ final class StudioControlStyle {
 
    static void toggle(PoseStack pose, float x, float y, float progress, Color accent) {
       float p = StudioControlGeometry.clampProgress(progress);
-      softRect(pose, x, y, 25, 10, ColorUtils.blend(accent, TRACK, p));
+      // Keep every animation frame on the packed-color path, including intermediate blends.
+      softRect(pose, x, y, 25, 10, ColorUtils.blendArgb(accent, TRACK, p));
       float thumb = StudioControlGeometry.thumbLeft(x + 2, 21, 6, p);
       softRect(pose, thumb, y + 2, 6, 6, THUMB);
    }
@@ -35,6 +41,18 @@ final class StudioControlStyle {
       softRect(pose, x, y, width * p, 2, accent);
       float thumbWidth = Math.min(4, width);
       softRect(pose, StudioControlGeometry.thumbLeft(x, width, thumbWidth, p), y - 1, thumbWidth, 4, THUMB);
+   }
+
+   static float measureText(String text) {
+      FontRenderer font = FontRenderer.INSTANCE;
+      Object identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
+      return LABELS.width(text, identity, font::getWidth);
+   }
+
+   static float measureTextOrNaN(String text) {
+      FontRenderer font = FontRenderer.INSTANCE;
+      Object identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
+      return LABELS.widthOrNaN(text, identity, font::getWidth);
    }
 
    static String fitText(String text,float width) {

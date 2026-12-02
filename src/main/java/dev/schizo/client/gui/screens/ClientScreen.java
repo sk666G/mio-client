@@ -80,12 +80,10 @@ public class ClientScreen extends Screen implements ClientAccess {
    protected final List<SnowflakeParticle> seasonalParticles = new ArrayList<>();
    private final boolean winterSeason;
    protected final InterpolatedFloat hoverMouseX = new InterpolatedFloat(
-      2.5F,
-      true
+      () -> this.getUiModule().getAnimationSpeed(), true, 80L
    );
    protected final InterpolatedFloat hoverMouseY = new InterpolatedFloat(
-      2.5F,
-      true
+      () -> this.getUiModule().getAnimationSpeed(), true, 80L
    );
    protected boolean panelDragging = false;
    private Panel pointerOwner;
@@ -93,12 +91,7 @@ public class ClientScreen extends Screen implements ClientAccess {
    protected float guiScale;
    protected boolean closing;
    protected String tooltipText = "";
-   private ScreenTooltipLayout.Wrapped cachedTooltip;
-   private String cachedTooltipText;
-   private Object cachedTooltipFont;
-   private float cachedTooltipMaxWidth;
-   private int cachedTooltipMaxLines;
-   private long cachedTooltipNanos;
+   private final TooltipLayoutCache tooltipLayoutCache = new TooltipLayoutCache();
    protected long lastHoverNanos = 0L;
    protected long transitionStartedNanos;
    private Screen parentScreen;
@@ -211,9 +204,7 @@ public class ClientScreen extends Screen implements ClientAccess {
 
    private void clearTooltipCache() {
       this.tooltipPresentation.reset();
-      this.cachedTooltip=null;
-      this.cachedTooltipText=null;
-      this.cachedTooltipFont=null;
+      this.tooltipLayoutCache.clear();
    }
 
    private ScreenTooltipLayout.Wrapped resolveTooltip(float lineHeight) {
@@ -222,17 +213,8 @@ public class ClientScreen extends Screen implements ClientAccess {
       int maxLines=(int)((GuiScaleUtils.getScaledHeight()-2*TOOLTIP_PAD)/lineHeight);
       Object fontToken=FontRenderer.INSTANCE.measurementIdentity();
       long now=System.nanoTime();
-      if(fontToken==null || this.cachedTooltip==null || this.cachedTooltipFont!=fontToken
-         || !this.tooltipText.equals(this.cachedTooltipText) || maxWidth!=this.cachedTooltipMaxWidth
-         || maxLines!=this.cachedTooltipMaxLines || now-this.cachedTooltipNanos>=500_000_000L) {
-         this.cachedTooltip=ScreenTooltipLayout.wrap(this.tooltipText,maxWidth,maxLines,FontRenderer.INSTANCE::getWidth);
-         this.cachedTooltipText=this.tooltipText;
-         this.cachedTooltipFont=fontToken;
-         this.cachedTooltipMaxWidth=maxWidth;
-         this.cachedTooltipMaxLines=maxLines;
-         this.cachedTooltipNanos=now;
-      }
-      return this.cachedTooltip;
+      return this.tooltipLayoutCache.resolve(this.tooltipText, maxWidth, maxLines, fontToken, now,
+         FontRenderer.INSTANCE::getWidth);
    }
 
    /** Custom dashboard content can contribute help before the shared tooltip pass. */
@@ -300,11 +282,8 @@ public class ClientScreen extends Screen implements ClientAccess {
    public boolean charTyped(CharacterEvent event) {
       if (this.closing) return true;
       if (this.activeKeybindCapture() != null) return true;
-      SettingComponent<?> editor = this.focusedSetting();
-      if (editor != null) {
-         editor.textTyped(event.codepointAsString());
-         return true;
-      }
+      if (EditorInputRouting.consume(this.ownedSetting(), this::validateFocusedSetting,
+         editor -> editor.textTyped(event.codepointAsString()))) return true;
       String characters = event.codepointAsString();
       for (int panelIndex = this.panels.size() - 1; panelIndex >= 0; panelIndex--) {
          Panel panel = this.panels.get(panelIndex);
@@ -475,11 +454,20 @@ public class ClientScreen extends Screen implements ClientAccess {
       }
    }
 
-   protected SettingComponent<?> focusedSetting() {
+   private SettingComponent<?> ownedSetting() {
       ClickGuiScreen clickGui = ClientContext.getClickGui();
       if (clickGui == null) return null;
       SettingComponent<?> editor = clickGui.getEditingSetting();
-      if (editor == null || !this.panels.contains(editor.getPanel())) return null;
+      return editor != null && this.panels.contains(editor.getPanel()) ? editor : null;
+   }
+
+   protected SettingComponent<?> focusedSetting() {
+      SettingComponent<?> editor = this.ownedSetting();
+      return editor == null ? null : this.validateFocusedSetting(editor);
+   }
+
+   private SettingComponent<?> validateFocusedSetting(SettingComponent<?> editor) {
+      ClickGuiScreen clickGui = ClientContext.getClickGui();
       if (!this.isPanelVisible(editor.getPanel())) {
          clickGui.setEditingSetting(null);
          return null;
@@ -529,14 +517,12 @@ public class ClientScreen extends Screen implements ClientAccess {
          }
          return true;
       }
-      SettingComponent<?> editor = this.focusedSetting();
-      if (editor != null) {
+      if (EditorInputRouting.consume(this.ownedSetting(), this::validateFocusedSetting, editor -> {
          editor.keyPressed(event.key());
-         if (!editor.editing && ClientContext.getClickGui().getEditingSetting()==editor) {
+         if (!editor.editing && ClientContext.getClickGui().getEditingSetting() == editor) {
             ClientContext.getClickGui().setEditingSetting(null);
          }
-         return true;
-      }
+      })) return true;
 
       for (int panelIndex = this.panels.size() - 1; panelIndex >= 0; panelIndex--) {
          Panel panel = this.panels.get(panelIndex);
@@ -677,7 +663,8 @@ public class ClientScreen extends Screen implements ClientAccess {
 
       this.prepareTooltip(mouseX,mouseY);
       float tooltipAlpha = this.tooltipPresentation.opacity(this.tooltipText, System.nanoTime(),
-         this.closing || this.panelDragging || this.hasPanelPointerCapture(), UiMotionPolicy.isReducedMotion());
+         this.closing || this.panelDragging || this.hasPanelPointerCapture(), UiMotionPolicy.isReducedMotion(),
+          uiModule.getAnimationSpeed());
       float lineHeight = Math.max(1F, FontRenderer.INSTANCE.getHeight() + 2F);
       var tooltip = tooltipAlpha > 0 ? this.resolveTooltip(lineHeight) : null;
       if (tooltip != null && !tooltip.lines().isEmpty()) {
@@ -687,12 +674,8 @@ public class ClientScreen extends Screen implements ClientAccess {
          float tooltipHeight = lineHeight * lines.size() + 2 * TOOLTIP_PAD;
          float viewportWidth = GuiScaleUtils.getScaledWidth();
          float viewportHeight = GuiScaleUtils.getScaledHeight();
-         float left = ScreenTooltipLayout.clampStart(
-            hoverX + 12 + tooltipWidth <= viewportWidth ? hoverX + 12 : hoverX - tooltipWidth - 8,
-            tooltipWidth, viewportWidth);
-         float top = ScreenTooltipLayout.clampStart(
-            hoverY + 10 + tooltipHeight <= viewportHeight ? hoverY + 10 : hoverY - tooltipHeight - 8,
-            tooltipHeight, viewportHeight);
+         float left = ScreenTooltipLayout.pointerStart(mouseX, hoverX, tooltipWidth, viewportWidth, 12F, 8F);
+         float top = ScreenTooltipLayout.pointerStart(mouseY, hoverY, tooltipHeight, viewportHeight, 10F, 8F);
          float right = left + tooltipWidth, bottom = top + tooltipHeight;
          Color accent = uiModule.colorSetting.getValue();
          poseStack.pushPose();

@@ -37,6 +37,11 @@ public class EnumOptionRow<E extends Enum<E> & NamedEntry> extends AbstractCompo
       this.enumComponent = enumComponent;
    }
 
+   void resetClippedHover() {
+      this.hovered = false;
+      this.hoverAnimation.setValue(0F);
+   }
+
    @Override
    public void render(PoseStack poseStack, double mouseX, double mouseY) {
       if(dev.schizo.client.utils.ExperimentalFeatures.isEnumConstantHidden(this.value)) return;
@@ -48,20 +53,18 @@ public class EnumOptionRow<E extends Enum<E> & NamedEntry> extends AbstractCompo
             this.getUiModule().textColorSetting.getValue());
          return;
       }
+      String fittedLabel = StudioControlStyle.fitText(this.label, this.panel.getWidth() - 8F);
+      if (fittedLabel.isEmpty()) return;
       FontRenderer.INSTANCE
          .drawWithShadow(
             poseStack,
-            this.label,
+            fittedLabel,
             this.getPanel()
                   .getX()
                + this.getPanel()
                      .getWidth()
                   / 2.0F
-               - FontRenderer.INSTANCE
-                     .getWidth(
-                        this.label
-                     )
-                  / 2.0F,
+               - StudioControlStyle.measureText(fittedLabel) / 2.0F,
             this.enumComponent
                      .getY()
                   + this.yOffset

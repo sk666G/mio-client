@@ -30,6 +30,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    public final ArrayList<GuiElement> children = new ArrayList<>();
@@ -109,13 +110,17 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    }
 
    public void updateLayout() {
+      this.updateLayout(this.sampleChildVisibility());
+   }
+
+   private void updateLayout(Predicate<GuiElement> visible) {
       int animatedScrollOffset = (int)this.displayedScrollOffset;
       int nextYOffset = this.getHeaderHeight()
          + 1
          + animatedScrollOffset;
 
       for (GuiElement child : this.children) {
-         if (!this.isChildVisible(child)) {
+         if (!visible.test(child)) {
             child.setYOffset(0);
          } else {
             child.setYOffset(nextYOffset);
@@ -123,26 +128,29 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          }
       }
 
-      int heightLimit = this.getHeightLimit();
       this.contentHeight = nextYOffset - animatedScrollOffset;
-      if (this.heightLimitDisabled && !this.isDocked()) {
-         this.height = this.contentHeight;
-      } else {
-         this.height = Math.min(
-            this.contentHeight, heightLimit
-         );
-      }
+      this.updateViewportBounds(visible);
+   }
+
+   /** Content geometry is already measured; a vertical move changes only the viewport. */
+   private void updateViewportBounds(Predicate<GuiElement> visible) {
+      this.height = PanelBounds.viewportHeight(this.contentHeight, this.getHeightLimit(),
+         this.heightLimitDisabled && !this.isDocked());
       this.recoverScrollOffset();
       float bounded = (float)PanelBounds.clampScroll(this.displayedScrollOffset, this.contentHeight, this.height);
       if (bounded != this.displayedScrollOffset) {
+         int shift = PanelBounds.scrollPixelDelta(this.displayedScrollOffset, bounded);
          this.displayedScrollOffset = bounded;
          this.scrollAnimation.setValue(bounded);
-         int shift = (int)bounded - animatedScrollOffset;
-         if (shift != 0) {
-            for (GuiElement child : this.children) {
-               if (this.isChildVisible(child)) child.setYOffset(child.getYOffset() + shift);
-            }
-         }
+         this.shiftVisibleRows(shift, visible);
+      }
+   }
+
+   /** Translate the freshly laid-out rows without measuring panel content a second time. */
+   private void shiftVisibleRows(int shift, Predicate<GuiElement> visible) {
+      if (shift == 0) return;
+      for (GuiElement child : this.children) {
+         if (visible.test(child)) child.setYOffset(child.getYOffset() + shift);
       }
    }
 
@@ -239,9 +247,13 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          double width = ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth() / guiScale;
          double height = ClientAccess.schizoMinecraft.getWindow().getGuiScaledHeight() / guiScale;
          if (ClientAccess.schizoMinecraft.screen instanceof dev.schizo.client.gui.screens.ClickGuiScreen clickGui) {
+            int previousY = this.y;
             this.setX(PanelBounds.clampPosition(mouseX - this.dragOffsetX, width, this.getWidth()));
-            this.setY(PanelBounds.clampPosition(mouseY - this.dragOffsetY, clickGui.panelBottom(), this.getHeaderHeight()));
-            this.updateLayout();
+            this.setY(PanelBounds.clampPosition(mouseY - this.dragOffsetY, clickGui.panelPositionBottom(this), this.getHeaderHeight()));
+            // The category prepass already laid out rows at the old Y. Only a
+            // vertical move can change its available viewport height.
+            if (!(this instanceof ModuleCategoryPanel)) this.updateLayout();
+            else if (this.y != previousY) this.updateViewportBounds(this.sampleChildVisibility());
          } else {
             this.placeWithinViewport(mouseX - this.dragOffsetX, mouseY - this.dragOffsetY, width, height);
          }
@@ -276,8 +288,8 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    public int getHeaderHeight() {
       UIModule ui = this.getUiModule();
       int standard = ui.styleSetting.getValue().getHeaderHeight();
-      if (!(this instanceof ModuleCategoryPanel) || this.isDocked() || !ui.compactSetting.getValue()) return standard;
-      return dev.schizo.client.gui.FloatingPanelDensity.headerHeight(standard, FontRenderer.INSTANCE.getHeight(), true);
+      boolean compact = this instanceof ModuleCategoryPanel && !this.isDocked() && ui.compactSetting.getValue();
+      return dev.schizo.client.gui.FloatingPanelDensity.headerHeight(standard, FontRenderer.INSTANCE.getHeight(), compact);
    }
 
    @Override
@@ -336,42 +348,15 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       return this.x;
    }
 
-   private void renderScrollFade(PoseStack poseStack, float fadeAmount, boolean top) {
-      float expansionValue = this.getExpansionValue();
-      if (expansionValue
-         < 1.0F) {
-         fadeAmount *= expansionValue;
-      }
-
-      Color uiColor = UIModule.INSTANCE.colorSetting.getValue();
-      int startColor = ColorUtils.toArgb(uiColor, 0);
-      int endColor = ColorUtils.toArgb(
-         uiColor,
-         0.3F
-            * fadeAmount
-      );
-      if (top) {
-         startColor = endColor;
-         endColor = ColorUtils.toArgb(uiColor, 0);
-      }
-
-      float fadeHeight = Math.min(10.0F, Math.max(0, this.getVisibleHeight() - this.getHeaderHeight()));
-      if (fadeAmount != 0.0F && fadeHeight > 0) {
-         GuiDrawUtils.fillVerticalGradient(
-            poseStack,
-            this.x,
-            top
-               ? this.y
-                  + this.getHeaderHeight()
-               : this.y
-                  + this.getVisibleHeight()
-                  - fadeHeight,
-            this.getWidth(),
-            fadeHeight,
-            startColor,
-            endColor
-         );
-      }
+   private void renderScrollFade(PoseStack poseStack, int alpha, boolean top,
+                                 int headerHeight, int visibleContent, int panelWidth, Color uiColor) {
+      if (alpha == 0) return;
+      int transparent = ColorUtils.toArgb(uiColor, 0);
+      int opaque = ColorUtils.toArgb(uiColor, alpha);
+      float fadeHeight = Math.min(10F, visibleContent);
+      GuiDrawUtils.fillVerticalGradient(poseStack, this.x,
+         top ? this.y + headerHeight : this.y + headerHeight + visibleContent - fadeHeight,
+         panelWidth, fadeHeight, top ? opaque : transparent, top ? transparent : opaque);
    }
 
    public void addChildren(GuiElement... children) {
@@ -394,113 +379,132 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       // Category heights are sampled before assigning any row positions.
       // Other panel types retain their existing update/draw contract.
       boolean coherentCategory = this instanceof ModuleCategoryPanel;
+      Predicate<GuiElement> visible = coherentCategory ? this.sampleChildVisibility() : null;
       if (coherentCategory) {
          if (this.expanded || expansionValue > 0) {
             for (GuiElement child : this.children) {
-               if (child instanceof ModuleComponent module && this.isChildVisible(child)) {
+               if (child instanceof ModuleComponent module && visible.test(child)) {
                   module.prepareFrameHeight();
                }
             }
          }
-         this.updateLayout();
+         this.updateLayout(visible);
       }
       this.recoverScrollOffset();
       this.scrollAnimation.setTarget((float)this.scrollOffset,
          dev.schizo.client.gui.UiMotionPolicy.durationMillis(140L, this.getUiModule().getAnimationSpeed()));
       float sampled = this.scrollAnimation.getValue();
       if (sampled != this.displayedScrollOffset) {
-         int previousPixel = (int)this.displayedScrollOffset;
-         this.displayedScrollOffset = sampled;
-         // Only a pixel change requires an extra layout before drawing.
-         if ((int)sampled != previousPixel) this.updateLayout();
+         float previous = this.displayedScrollOffset;
+         // Category geometry is current because updateLayout ran above.
+         // Keep the new sample within the measured viewport and reuse that layout.
+         float bounded = coherentCategory
+            ? (float)PanelBounds.clampScroll(sampled, this.contentHeight, this.height) : sampled;
+         this.displayedScrollOffset = bounded;
+         if (bounded != sampled) this.scrollAnimation.setValue(bounded);
+         int shift = PanelBounds.scrollPixelDelta(previous, bounded);
+         if (shift != 0) {
+            if (coherentCategory) this.shiftVisibleRows(shift, visible);
+            else this.updateLayout();
+         }
       }
    }
 
    /** Draw the already-sampled frame without advancing expansion or scrolling again. */
    protected final void renderPreparedFrame(PoseStack poseStack, double mouseX, double mouseY) {
-      Color uiColor = this.getUiModule().colorSetting.getValue();
+      UIModule ui = this.getUiModule();
+      int panelWidth = this.getWidth();
+      int headerHeight = this.getHeaderHeight();
+      boolean docked = this.isDocked();
+      boolean outline = ui.lineSetting.getValue();
+      boolean headerHovered = PanelBounds.containsHeader(this.x, this.y, panelWidth, headerHeight, mouseX, mouseY);
+      Color uiColor = ui.colorSetting.getValue();
       float expansionValue = this.getExpansionValue();
       boolean coherentCategory = this instanceof ModuleCategoryPanel;
       this.headerAlphaAnimation
          .setTarget(
             expansionValue
                   > 0.25F
-               || this.isMouseOverHeader(mouseX, mouseY),
-            200L
+               || headerHovered,
+            dev.schizo.client.gui.UiMotionPolicy.durationMillis(200L, ui.getAnimationSpeed())
          );
-      UIModule.StyleChoice style = this.getUiModule().styleSetting.getValue();
-      boolean schizoStyle = this.isDocked() || style == UIModule.StyleChoice.SCHIZO;
-      boolean refined = !this.isDocked() && this instanceof ModuleCategoryPanel;
-      Color headerSurface = refined ? this.getUiModule().backgroundSetting.getValue()
-         : schizoStyle ? this.getUiModule().buttonSetting.getValue() : uiColor;
-      float headerVerticalOffset = this.getUiModule().lineSetting.getValue()
+      float headerAlpha = PanelBounds.headerAlphaFactor(this.headerAlphaAnimation.getValue());
+      UIModule.StyleChoice style = ui.styleSetting.getValue();
+      boolean schizoStyle = docked || style == UIModule.StyleChoice.SCHIZO;
+      boolean refined = !docked && this instanceof ModuleCategoryPanel;
+      float foregroundAlpha = refined ? PanelBounds.floatingHeaderForeground(headerAlpha) : headerAlpha;
+      Color headerSurface = refined ? ui.backgroundSetting.getValue()
+         : schizoStyle ? ui.buttonSetting.getValue() : uiColor;
+      float headerVerticalOffset = outline
          ? 0.0F
          : 0.5F;
       GuiDrawUtils.fillRect(
          poseStack,
          this.x,
          this.y,
-         this.x + this.getWidth(),
-         this.y + this.getHeaderHeight() + headerVerticalOffset,
-         this.applyHeaderAlpha(headerSurface)
+         this.x + panelWidth,
+         this.y + headerHeight + headerVerticalOffset,
+         applyHeaderAlpha(headerSurface, headerAlpha)
       );
       if (refined) {
-         this.headerHoverAnimation.setTarget(this.isMouseOverHeader(mouseX, mouseY) || this.dragging,
-            dev.schizo.client.gui.UiMotionPolicy.durationMillis(120L, this.getUiModule().getAnimationSpeed()));
-         float hover = this.headerHoverAnimation.getValue();
-         if (hover > 0) GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + this.getWidth(),
-            this.y + this.getHeaderHeight(), ColorUtils.withAlpha(uiColor, Math.round(24 * hover)));
-         if (!this.getUiModule().lineSetting.getValue()) {
-            GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + this.getWidth(), this.y + 1,
-               this.applyHeaderAlpha(uiColor));
+         this.headerHoverAnimation.setTarget(headerHovered || this.dragging,
+            dev.schizo.client.gui.UiMotionPolicy.durationMillis(120L, ui.getAnimationSpeed()));
+         int hoverAlpha = Math.round(24 * this.headerHoverAnimation.getValue());
+         if (hoverAlpha > 0) GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + panelWidth,
+            this.y + headerHeight, ColorUtils.withAlpha(uiColor, hoverAlpha));
+         if (!outline) {
+            GuiDrawUtils.fillRect(poseStack, this.x, this.y, this.x + panelWidth, this.y + 1,
+               applyHeaderAlpha(uiColor, headerAlpha));
          }
-         float cx = this.x + this.getWidth() - 9, cy = this.y + this.getHeaderHeight() / 2.0F;
-         GuiDrawUtils.fillRect(poseStack, cx - 3, cy - 0.5F, cx + 3, cy + 0.5F, this.applyHeaderAlpha(Color.WHITE));
+         float cx = this.x + panelWidth - 9, cy = this.y + headerHeight / 2.0F;
+         Color indicatorColor = applyHeaderAlpha(Color.WHITE, foregroundAlpha);
+         GuiDrawUtils.fillRect(poseStack, cx - 3, cy - 0.5F, cx + 3, cy + 0.5F, indicatorColor);
          float vertical = 3.0F * (1.0F - expansionValue);
          if (vertical > 0.01F) GuiDrawUtils.fillRect(poseStack, cx - 0.5F, cy - vertical,
-            cx + 0.5F, cy + vertical, this.applyHeaderAlpha(Color.WHITE));
+            cx + 0.5F, cy + vertical, indicatorColor);
       } else if (schizoStyle) {
-         Color railColor = this.applyHeaderAlpha(uiColor);
+         Color railColor = applyHeaderAlpha(uiColor, headerAlpha);
          GuiDrawUtils.fillRect(
             poseStack,
             this.x,
             this.y,
             this.x + 2.0F,
-            this.y + this.getHeaderHeight(),
+            this.y + headerHeight,
             railColor
          );
          GuiDrawUtils.fillRect(
             poseStack,
             this.x + 2.0F,
-            this.y + this.getHeaderHeight() - 1.0F,
-            this.x + this.getWidth(),
-            this.y + this.getHeaderHeight(),
-            ColorUtils.withAlpha(railColor, this.isDocked() ? 35 : 90)
+            this.y + headerHeight - 1.0F,
+            this.x + panelWidth,
+            this.y + headerHeight,
+            ColorUtils.withAlpha(railColor, docked ? 35 : 90)
          );
       }
 
       FontRenderer headerFont = FontRenderer.INSTANCE;
       float titleInset = schizoStyle || refined ? 7.0F : 2.0F;
-      String title = HEADER_LABELS.fit(this.name, this.getWidth() - titleInset - (refined ? 16 : 3),
-         headerFont.measurementIdentity(), headerFont::getWidth);
+      String title = HEADER_LABELS.fit(this.name, panelWidth - titleInset - (refined ? 16 : 3),
+         headerFont.isCustomRendererAvailable() ? headerFont.measurementIdentity() : null, headerFont::getWidth);
       headerFont.drawWithShadow(
          poseStack,
          title,
          this.x + titleInset,
          this.y
-            + this.getHeaderHeight() / 2.0F
+            + headerHeight / 2.0F
             - FontRenderer.INSTANCE.getHeight() / 2.0F
             + headerVerticalOffset,
-         this.applyHeaderAlpha(this.isDocked() || refined ? Color.WHITE : schizoStyle ? uiColor : Color.white)
+         applyHeaderAlpha(docked || refined ? Color.WHITE : schizoStyle ? uiColor : Color.white, foregroundAlpha)
       );
-      int visibleContent = Math.max(0, this.getVisibleHeight() - this.getHeaderHeight());
+      int visibleContent = Math.max(0, PanelBounds.visibleHeight(headerHeight, this.height, expansionValue) - headerHeight);
+      int clipBottom = headerHeight + visibleContent;
       if (visibleContent > 0) {
          GuiDrawUtils.flush();
          ScissorStack.push(
             this.x - 1,
             this.y
-               + this.getHeaderHeight(),
-            this.getWidth() + 1,
+               + headerHeight,
+            panelWidth + 1,
             visibleContent
          );
       }
@@ -514,31 +518,36 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
                poseStack,
                this.x,
                this.y
-                  + this.getHeaderHeight(),
+                  + headerHeight,
                this.x
-                  + this.getWidth(),
+                  + panelWidth,
                this.y
                      + this.height
                   + 0.5F,
                backgroundColor
             );
-            this.children
-               .forEach(
-                  child -> {
-                     if (this.isChildVisible(child)) {
-                        if (coherentCategory && child instanceof ModuleComponent module) {
-                           module.updateFramePointer(mouseX, mouseY);
-                        } else {
-                           child.update(mouseX, mouseY);
-                        }
-                        int childYOffset = child.getYOffset();
-                        if (dev.schizo.client.gui.AnimatedRowClip.intersects(childYOffset, child.getHeight(),
-                           this.getHeaderHeight(), this.getHeaderHeight() + visibleContent)) {
-                           child.render(poseStack, mouseX, mouseY);
-                        }
-                     }
+            Predicate<GuiElement> childVisible = this.sampleChildVisibility();
+            for (GuiElement child : this.children) {
+               if (!childVisible.test(child)) {
+                  if (coherentCategory && child instanceof ModuleComponent module) module.clearFramePointer();
+                  continue;
+               }
+               if (coherentCategory && child instanceof ModuleComponent module) {
+                  boolean visible = dev.schizo.client.gui.AnimatedRowClip.intersects(
+                     child.getYOffset(), child.getHeight(), headerHeight, clipBottom);
+                  // The geometry prepass is authoritative. Open modules still
+                  // update captured controls when scrolled outside the viewport.
+                  module.updateFramePointer(mouseX, mouseY, visible);
+                  if (visible) child.render(poseStack, mouseX, mouseY);
+               } else {
+                  // Non-category children may establish geometry in update().
+                  child.update(mouseX, mouseY);
+                  if (dev.schizo.client.gui.AnimatedRowClip.intersects(
+                     child.getYOffset(), child.getHeight(), headerHeight, clipBottom)) {
+                     child.render(poseStack, mouseX, mouseY);
                   }
-               );
+               }
+            }
          }
       } finally {
          if (visibleContent > 0) {
@@ -550,64 +559,37 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
          }
       }
 
-      poseStack.pushPose();
-      try {
-         poseStack.translate(
-            0.0F,
-            0.0F,
-            500.0F
-         );
-         this.bottomScrollFadeAnimation
-            .setTarget(
-               this.displayedScrollOffset
-                  > Math.min(
-                     -this.contentHeight
-                        + this.height,
-                     0
-                  ),
-               200L
-            );
-         this.topScrollFadeAnimation
-            .setTarget(
-               this.displayedScrollOffset < 0, 200L
-            );
-         this.renderScrollFade(
-            poseStack,
-            this.bottomScrollFadeAnimation
-               .getValue(),
-            false
-         );
-         this.renderScrollFade(
-            poseStack,
-            this.topScrollFadeAnimation
-               .getValue(),
-            true
-         );
-         if (!this.isDocked() && UIModule.INSTANCE.lineSetting.getValue()) {
-            float outlineHeight = this.getVisibleHeight()
-               + 0.5F;
-            if (outlineHeight
-               <= this.getHeaderHeight()
-                  + (2)) {
-               outlineHeight = this.getHeaderHeight();
+      long fadeDuration = dev.schizo.client.gui.UiMotionPolicy.durationMillis(200L, ui.getAnimationSpeed());
+      this.bottomScrollFadeAnimation.setTarget(
+         this.displayedScrollOffset > Math.min(-this.contentHeight + this.height, 0), fadeDuration);
+      this.topScrollFadeAnimation.setTarget(this.displayedScrollOffset < 0, fadeDuration);
+      int bottomAlpha = PanelBounds.scrollFadeAlpha(this.bottomScrollFadeAnimation.getValue(), expansionValue, visibleContent);
+      int topAlpha = PanelBounds.scrollFadeAlpha(this.topScrollFadeAnimation.getValue(), expansionValue, visibleContent);
+      boolean drawOutline = !docked && outline;
+      boolean overlayDrawn = PanelBounds.hasOverlay(bottomAlpha, topAlpha, drawOutline);
+      // Advance the animations even when no geometry is visible. The idle
+      // overlay does not need a matrix copy, depth translation or buffer work.
+      if (overlayDrawn) {
+         poseStack.pushPose();
+         try {
+            poseStack.translate(0.0F, 0.0F, 500.0F);
+            this.renderScrollFade(poseStack, bottomAlpha, false, headerHeight, visibleContent, panelWidth, uiColor);
+            this.renderScrollFade(poseStack, topAlpha, true, headerHeight, visibleContent, panelWidth, uiColor);
+            if (drawOutline) {
+               float outlineHeight = headerHeight + visibleContent + 0.5F;
+               if (outlineHeight <= headerHeight + 2) outlineHeight = headerHeight;
+               GuiDrawUtils.drawRectOutline(poseStack, this.x - 1, this.y - 1,
+                  this.x + panelWidth, this.y + outlineHeight, this.applyHeaderAlpha(uiColor));
             }
-
-            GuiDrawUtils.drawRectOutline(
-               poseStack,
-               this.x - 1,
-               this.y - 1,
-               this.x
-                  + this.getWidth(),
-               this.y + outlineHeight,
-               this.applyHeaderAlpha(uiColor)
-            );
+         } finally {
+            poseStack.popPose();
          }
-      } finally {
-         poseStack.popPose();
       }
       // Keep the category's displayed row positions until the next layout pass.
       if (!coherentCategory) this.updateLayout();
-      GuiDrawUtils.flush();
+      // The body flush already submitted the header and all clipped geometry.
+      // Keep the final flush for collapsed panels and any newly drawn overlay.
+      if (!coherentCategory || visibleContent <= 0 || overlayDrawn) GuiDrawUtils.flush();
    }
 
    public boolean acceptsModuleInput(ModuleComponent module) {
@@ -620,6 +602,11 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       }
       GuiElement owner = setting.getParentCloseState() instanceof ModuleComponent module ? module : setting;
       return this.children.contains(owner) && this.isChildVisible(owner);
+   }
+
+   /** Sample per traversal, never retain a filter across input events or frames. */
+   protected Predicate<GuiElement> sampleChildVisibility() {
+      return this::isChildVisible;
    }
 
    protected boolean isChildVisible(GuiElement child) {
@@ -714,27 +701,16 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
    }
 
    protected Color applyHeaderAlpha(Color color) {
-      float alphaFactor = this.headerAlphaAnimation
-               .getValue()
-            * 0.5F
-         + 0.5F;
-      return ColorUtils.withAlpha(
-         color,
-         color.getAlpha()
-            / 255.0F
-            * alphaFactor
-      );
+      return applyHeaderAlpha(color, PanelBounds.headerAlphaFactor(this.headerAlphaAnimation.getValue()));
+   }
+
+   private static Color applyHeaderAlpha(Color color, float alphaFactor) {
+      int alpha = PanelBounds.headerAlpha(color.getAlpha(), alphaFactor);
+      return alpha == color.getAlpha() ? color : ColorUtils.withAlpha(color, alpha);
    }
 
    public boolean isMouseOverHeader(double mouseX, double mouseY) {
-      return mouseX >= this.x
-         && mouseX
-            <= this.x
-               + this.getWidth()
-         && mouseY >= this.y
-         && mouseY
-            <= this.y
-               + this.getHeaderHeight();
+      return PanelBounds.containsHeader(this.x, this.y, this.getWidth(), this.getHeaderHeight(), mouseX, mouseY);
    }
 
 }

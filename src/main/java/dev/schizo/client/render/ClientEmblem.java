@@ -1,65 +1,99 @@
 package dev.schizo.client.render;
 
-import java.util.Base64;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexFormat.Mode;
+import dev.schizo.mixin.TextureManagerAccessor;
+import java.io.IOException;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.resources.Identifier;
 
-/** Monochrome mask sampled from the supplied square-and-compasses logo.
- * No external textures, font or shader resources are required during startup.
- */
+/** Uploaded purple G image, not a reconstructed silhouette or font glyph. */
 public final class ClientEmblem {
-   public static final int WIDTH = 96;
-   public static final int HEIGHT = 101;
-   public static final int RED = 0xFFFF0000;
-   private static final byte[] MASK = Base64.getDecoder().decode(
-      "AAAAAAAAAAAAAAAAAAAAAAAH4AAAAAAAAAAAAAAP8AAAAAAAAAAAAAA4GAAAAAAAAAAAAAAwDAAAAAAAAAAAAABgBgAAAAAAAAAAAABgBgAAAAAAAAAAAABgBgAAAAAAAAAAAABgBgAAAAAAAAAAAABgBgAAAAAAAAAAAABgBgAAAAAAAAAAAAAwDAAAAAAAAAAAAAA4HAAAAAAAAAAAAADeewAAAAAAAAAAAADn54AAAAAAAAAAAAHwD4AAAAAAAAAAAAH+f4AAAAAAAAAAAAP+f8AAAAAAAAAAAAP+P8AAAAAAAAAAAAP8P+AAAAAAAAAAAAf8H+AAAAAAAAAAAAf4H/AAAAAAAAAAAA/wD/AAAAAAAAAAAA/wD/gAAAAAAAAAAB/gB/gAAAAAAAAAAB/gA/wAAAAAAAAAAD/AA/wAAAAAAAAAAD/AAf4AAAAAAAAAAH+AAf4AAAAAAAAAAH8AAP8AAAAAAAAAAP8AAP8AAAAAAAAAAP4AAH+AAAAAAAAAAf4AAD+AAAAAAAAAAfgAAB+AAAAAAAAAA+AAAAfAAAAAAAAAA8AAAAPAAAAAAAAAA4AAAAHgAAAAAAAAB4AAAADgAAAAAAAABwAAAABwAAAAAAAADgAAAABwAAAAAAAADgAAAAA4AAAAAAAAHAAAAAA4AAAAAAAAHAAP4AAcAAAAAAAAOAB//EAcAAAAAAAAOAHwD8AOAAAAAAAAcAPgA8AOAAAAAAAAcAfAAcAHAAAAAYAA4A/AAMAHAAOAA8AA4A+AAMADAAfAB+ABwB+AAEADgA/gD/ABwB+AAAABgA/wH/gDgB8AAAABwD/4P/wDgD8AAAAAwH/8f/4DAD8AAAAA4P/8P/8HAD8AAAAAYf/8Hf+GAD8AP/gAc/+4D//OAD8AD+AAM//gB//MAD+AB8AAO//gA//cAB+AB8AAG/fAAd/YAB+AB8AAHfuAAH+4AA/AB8AAbf4AAH+2AA/AB8AA7v4AAD93AAfgB8AB5nwAABtvgAPwD4AD9lgAAAbvwAD4HgAH82AAAAbP4AA/+AAP8yAAAAHf8AAAAAAf+YAAAAG/+AAAAAA//YAAAAG//AAAAAB//MAAAAM//gAAAAD//sAAAAM//wAAAAH/vGAAAAYb/4AAAAP/2GAAAAYH/8AAAAf/4DAAAAwH/+AAAA/34DAAAAgD3/AAAB/7wAAAAAABv/gAAD/9gAAAAAAAf/wAAH/+AAAAAAAAf/4AAP/+AAAAAAAAP/8AAf+8AAAAAAAAG/+AA//YAAAAAAAAB//AB//gAAAAAAAAB//gD/fgAAAAAAAAA9/wH/vAAAAAAAAAAb/4P/2AAAAAAAAAAH/8f/4AAAAAAAAAAH/+//4AAAAAAAAAAD3//7wAAAAAAAAAABv//9gAAAAAAAAAAAf//+AAAAAAAAAAAAf/9+AAAAAAAAAAAAPf+8AAAAAAAAAAAAG//YAAAAAAAAAAAAB//gAAAAAAAAAAAAB//gAAAAAAAAAAAAA9vAAAAAAAAAAAAAAb2AAAAAAAAAAAAAAH4AAAAAAAAAAAAAAH4AAAAAAAAAAAAAADwAAAAAAAAAAAAAABgAAAAAAAAAAAAAAAAAAAAAAA");
+   public static final int WIDTH = 186;
+   public static final int HEIGHT = 192;
+   public static final int PRIMARY = 0xFFA855F7;
+   @Deprecated public static final int RED = PRIMARY;
+   public static final String RESOURCE = "/assets/schizo/textures/gui/branding/purple_g.png";
+   private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("schizo", "textures/gui/branding/purple_g.png");
+
    private ClientEmblem() {}
 
-   static boolean ink(int x, int y) {
-      return (MASK[y * (WIDTH / 8) + x / 8] & (128 >>> (x % 8))) != 0;
+   private static final class Quad {
+      static final MeshBuffer BUFFER = MeshBuffer.create(1024)
+         .setFormat(Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
    }
 
-   // Eight sizes cover the usual startup, HUD and utility headers without an unbounded cache.
-   private static final java.util.Map<Integer, java.util.List<Run>> RUN_CACHE =
-      new java.util.LinkedHashMap<>(8, 0.75F, true);
-   record Run(int start, int end, int y) {}
+   // Load directly from the bundled resource so the first loading overlay does
+   // not depend on completion of Minecraft's initial resource-pack reload.
+   private static Object registered(TextureManager manager) {
+      return ((TextureManagerAccessor)manager).getAllTextures().get(TEXTURE);
+   }
 
-   static synchronized java.util.List<Run> runs(int height) {
-      if (height <= 0) return java.util.List.of();
-      var cached = RUN_CACHE.get(height);
-      if (cached != null) return cached;
-      int width = widthForHeight(height);
-      var result = new java.util.ArrayList<Run>();
-      for (int y = 0; y < height; y++) {
-         int sy = Math.min(HEIGHT - 1, (int)((y + 0.5) * HEIGHT / height));
-         for (int x = 0; x < width;) {
-            int sx = Math.min(WIDTH - 1, (int)((x + 0.5) * WIDTH / width));
-            if (!ink(sx, sy)) { x++; continue; }
-            int start = x++;
-            while (x < width && ink(Math.min(WIDTH - 1, (int)((x + 0.5) * WIDTH / width)), sy)) x++;
-            result.add(new Run(start, x, y));
-         }
+   private static void ensureTexture() {
+      RenderSystem.assertOnRenderThread();
+      TextureManager manager = Minecraft.getInstance().getTextureManager();
+      if (registered(manager) instanceof MipmapFontTexture) return;
+      NativeImage pixels;
+      try (var stream = ClientEmblem.class.getResourceAsStream(RESOURCE)) {
+         if (stream == null) throw new IOException("Missing " + RESOURCE);
+         pixels = NativeImage.read(stream);
+      } catch (IOException failure) {
+         throw new IllegalStateException("Could not decode bundled client logo", failure);
       }
-      var immutable = java.util.List.copyOf(result);
-      if (RUN_CACHE.size() >= 8) RUN_CACHE.remove(RUN_CACHE.keySet().iterator().next());
-      RUN_CACHE.put(height, immutable);
-      return immutable;
+      if (pixels.getWidth() != WIDTH || pixels.getHeight() != HEIGHT) {
+         pixels.close();
+         throw new IllegalStateException("Unexpected bundled client logo dimensions");
+      }
+      MipmapFontTexture texture;
+      try {
+         texture = new MipmapFontTexture(() -> "schizo uploaded client logo", new NativeImage[]{pixels});
+      } catch (RuntimeException | Error failure) {
+         try { pixels.close(); } catch (RuntimeException | Error cleanup) {
+            if (cleanup != failure) failure.addSuppressed(cleanup);
+         }
+         throw failure;
+      }
+      TexturePublication.register(texture, () -> registered(manager),
+         replacement -> manager.register(TEXTURE, replacement), MipmapFontTexture::close,
+         MipmapFontTexture::discardUploadedPixels);
    }
 
-   /** The same silhouette for custom HUD and menu rendering. */
-   public static void draw(com.mojang.blaze3d.vertex.PoseStack poses, float left, float top, int height, int color) {
-      var runs = runs(height);
-      for (int i = 0; i < runs.size(); i++) {
-         Run run = runs.get(i);
-         GuiDrawUtils.fillRect(poses, left + run.start(), top + run.y(), left + run.end(), top + run.y() + 1, color);
+   /** Honor existing callers' opacity without tinting the uploaded purple pixels. */
+   static int textureColor(int color) {
+      return color | 0x00FFFFFF;
+   }
+
+   public static void draw(PoseStack poses, float left, float top, int height, int color) {
+      if (height <= 0 || (color >>> 24) == 0) return;
+      ensureTexture();
+      GuiDrawUtils.flush();
+      var buffer = Quad.BUFFER;
+      var matrix = poses.last().pose();
+      float right = left + widthForHeight(height), bottom = top + height;
+      int tint = textureColor(color);
+      try {
+         buffer.addVertex(matrix, left, top, 0).setUv(0, 0).setColor(tint);
+         buffer.addVertex(matrix, left, bottom, 0).setUv(0, 1).setColor(tint);
+         buffer.addVertex(matrix, right, bottom, 0).setUv(1, 1).setColor(tint);
+         buffer.addVertex(matrix, right, top, 0).setUv(1, 0).setColor(tint);
+         buffer.draw(ClientRenderTypes.image(TEXTURE, true));
+      } catch (RuntimeException | Error failure) {
+         RenderFailureCleanup.suppress(failure, buffer::discardPending);
+         throw failure;
       }
    }
 
    public static void draw(GuiGraphics graphics, int left, int top, int height, int color) {
-      var runs = runs(height);
-      for (int i = 0; i < runs.size(); i++) {
-         Run run = runs.get(i);
-         graphics.fill(left + run.start(), top + run.y(), left + run.end(), top + run.y() + 1, color);
-      }
+      if (height <= 0 || (color >>> 24) == 0) return;
+      ensureTexture();
+      graphics.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, left, top, 0F, 0F,
+         widthForHeight(height), height, WIDTH, HEIGHT, WIDTH, HEIGHT, textureColor(color));
    }
 
    public static int widthForHeight(int height) {

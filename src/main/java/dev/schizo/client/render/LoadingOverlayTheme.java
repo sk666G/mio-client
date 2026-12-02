@@ -34,7 +34,7 @@ public enum LoadingOverlayTheme {
       @Override
       public List getColors() {
          Color animatedColor = ColorUtils.pulse(
-            new Color(139, 25, 43), new Color(231, 57, 77), 1500.0, 0.0
+            new Color(88, 28, 135), new Color(168, 85, 247), 1500.0, 0.0
          );
          return Collections.singletonList(animatedColor);
       }

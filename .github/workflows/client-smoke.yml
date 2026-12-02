@@ -11,7 +11,7 @@ permissions:
 jobs:
   client-launch-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Check out staging source
         uses: actions/checkout@v6
@@ -44,6 +44,32 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y xvfb
           fi
+
+      # Keep cold compilation and Loom setup out of the timed runtime smoke.
+      - name: Prepare Fabric client classes and launch configuration
+        timeout-minutes: 10
+        env:
+          ORG_GRADLE_JAVA_INSTALLATIONS_PATHS: ${{ env.JAVA_HOME_21_X64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2; do
+            set +e
+            timeout --signal=TERM --kill-after=15s 240s \
+              ./gradlew --no-daemon classes configureLaunch > client-smoke-prepare.out 2>&1
+            status=$?
+            set -e
+            if [ "$status" -eq 0 ]; then
+              tail -n 40 client-smoke-prepare.out
+              exit 0
+            fi
+            if [ "$attempt" -eq 2 ] || ! grep -Eiq '429|Too Many Requests|HTTP (500|502|503|504)|Received status code (500|502|503|504)|Connection reset|Connection timed out|Read timed out|Temporary failure|Could not GET .*maven|Could not GET .*gradle' client-smoke-prepare.out; then
+              tail -n 250 client-smoke-prepare.out >&2
+              exit "$status"
+            fi
+            printf '%s\n' 'Transient dependency/network failure during preparation; retrying.' >&2
+            sleep 15
+          done
 
       - name: Launch Fabric client and verify Schizo initialization
         env:
@@ -82,6 +108,7 @@ jobs:
             sleep $((attempt * 15))
           done
 
+          printf 'Client launch process exit status: %s\n' "$launch_status"
           printf '%s\n' '--- client smoke output tail ---'
           tail -n 250 client-smoke.out || true
 

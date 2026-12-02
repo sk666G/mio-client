@@ -19,7 +19,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 import java.util.Collections;
 import java.util.List;
-import net.minecraft.util.Mth;
 
 public class HudTextListRenderer extends HudWidgetRenderer {
 
@@ -39,16 +38,22 @@ public class HudTextListRenderer extends HudWidgetRenderer {
    public float[] calculateDimensions() {
       float height = 0.0F;
       float width = 0.0F;
+      int rowHeight = this.getHeight();
+      FontRenderer font = FontRenderer.INSTANCE;
+      Object identity = null;
+      boolean sampledIdentity = false;
       for (HudTextRow row : this.rows) {
          row.updateVisibility();
          if (row.getVisibility()
             != 0.0F) {
-            float easedVisibility = row.getVisibility();
-            easedVisibility = (float)Mth.clamp(
-               1.0D - Math.pow(1.0F - easedVisibility, 4.0D), 0.0, 1.0D
-            );
-            float textWidth = row.measureTextWidth(FontRenderer.INSTANCE);
-            height += this.getHeight() * easedVisibility + 1;
+            if (!sampledIdentity) {
+               // Vanilla font objects may survive resource reloads; cache only
+               // a stable custom atlas token, and never dynamic name substitution.
+               identity = font.isCustomRendererAvailable() ? font.measurementIdentity() : null;
+               sampledIdentity = true;
+            }
+            float textWidth = row.measureTextWidth(font, identity);
+            height += HudTextRow.rowAdvance(rowHeight, row.getEasedVisibility());
             if (textWidth > width) {
                width = textWidth;
             }
@@ -56,11 +61,12 @@ public class HudTextListRenderer extends HudWidgetRenderer {
       }
       if (!renderingHud && width == 0.0F) {
          width = 50.0F;
-         height = this.getHeight();
+         height = rowHeight;
       }
       HUDModule hudSettings = MixinModuleRegistry.gameHud;
-      width *= hudSettings.getTextScale();
-      height *= hudSettings.getTextScale();
+      float scale = hudSettings.getTextScale();
+      width *= scale;
+      height *= scale;
       this.dimensionBuffer[0] = width;
       this.dimensionBuffer[1] = height;
       return this.dimensionBuffer;
@@ -71,33 +77,30 @@ public class HudTextListRenderer extends HudWidgetRenderer {
       super.render(poses, mouseX, mouseY);
       HUDModule hudSettings = MixinModuleRegistry.gameHud;
       float scale = hudSettings.getTextScale();
-      float rowY = this.getContentY(
-         this.getHeight() * scale
-      );
+      int rowHeight = this.getHeight();
+      boolean smoothWidth = hudSettings.smoothWidthSetting.getValue();
+      boolean shadow = hudSettings.shouldDrawTextShadow();
+      var horizontalDirection = this.getHorizontalDirection();
+      var verticalDirection = this.getVerticalDirection();
+      float rowY = this.getContentY(rowHeight * scale);
+      float widgetX = this.getX();
       for (HudTextRow row : this.rows) {
-         float easedVisibility = row.getVisibility();
-         if (easedVisibility != 0.0F) {
+         float easedVisibility = row.getEasedVisibility();
+         if (row.getVisibility() != 0.0F) {
             poses.pushPose();
             try {
-               easedVisibility = (float)Mth.clamp(
-                  1.0D - Math.pow(1.0F - easedVisibility, 4.0D), 0.0, 1.0D
-               );
                Color rowColor = this.getRowColor(rowY, row);
-               float animatedWidth = row.widthAnimation
-                     .updateAndGet()
-                  * scale;
+               float animatedWidth = row.prepareRenderWidth(smoothWidth) * scale;
                float hiddenWidth = animatedWidth * (1.0F - easedVisibility);
                poses.translate(
-                  this.getContentX(animatedWidth)
-                     - hiddenWidth * this.getHorizontalDirection(),
+                  this.getContentX(animatedWidth, widgetX)
+                     - hiddenWidth * horizontalDirection,
                   rowY,
                   0.0F
                );
-               poses.scale(scale, scale, 1.0F);
-               row.renderRow(poses, 0.0F, 0.0F, rowColor, hudSettings.shouldDrawTextShadow());
-               rowY += (this.getHeight() * easedVisibility + 1)
-                  * this.getVerticalDirection()
-                  * scale;
+               if (scale != 1.0F) poses.scale(scale, scale, 1.0F);
+               row.renderRow(poses, 0.0F, 0.0F, rowColor, shadow);
+               rowY += HudTextRow.rowAdvance(rowHeight, easedVisibility) * verticalDirection * scale;
             } finally {
                poses.popPose();
             }

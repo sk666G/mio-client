@@ -23,6 +23,10 @@ public final class FormattedTextRenderer implements FormattedCharSink {
    private final PoseStack poses;
    private float cursorX;
    private float cursorY;
+   private Style lastStyle;
+   private int lastColor;
+   private boolean posePushed;
+   private boolean batchStarted;
 
    public FormattedTextRenderer(PoseStack poses, int baseColor, float brightness, FontAtlas atlas) {
       this.poses = poses;
@@ -31,8 +35,9 @@ public final class FormattedTextRenderer implements FormattedCharSink {
       this.atlas = atlas;
    }
 
-   @Override
-   public boolean accept(int index, Style style, int codePoint) {
+   /** Styles are immutable; consecutive glyphs commonly share the same instance. */
+   int colorForStyle(Style style) {
+      if (this.lastStyle == style && style != null) return this.lastColor;
       TextColor textColor = style.getColor();
       int color = textColor == null
          ? this.baseColor
@@ -40,6 +45,23 @@ public final class FormattedTextRenderer implements FormattedCharSink {
       if (this.brightness != 255) {
          color = ColorUtils.modulateRgb(color, this.brightness, this.brightness, this.brightness);
       }
+      this.lastStyle = style;
+      this.lastColor = color;
+      return color;
+   }
+
+   @Override
+   public boolean accept(int index, Style style, int codePoint) {
+      // Empty sequences never need a pose transform or ownership of glyph geometry.
+      if (!this.batchStarted) {
+         this.poses.pushPose();
+         this.posePushed = true;
+         this.poses.translate(FontRenderer.getTranslate(), FontRenderer.getShift(), 0.0F);
+         this.poses.scale(0.25F, 0.25F, 1.0F);
+         AtlasTextRenderer.beginGlyphBatch(this.atlas);
+         this.batchStarted = true;
+      }
+      int color = this.colorForStyle(style);
       this.cursorX += this.atlas.drawGlyph(
          this.poses, AtlasTextRenderer.glyphMesh, codePoint,
          this.cursorX, this.cursorY, color
@@ -53,20 +75,16 @@ public final class FormattedTextRenderer implements FormattedCharSink {
       }
       this.cursorX = x * 4.0F;
       this.cursorY = y * 4.0F;
-      this.poses.pushPose();
-      boolean batchStarted = false;
+      this.posePushed = false;
+      this.batchStarted = false;
       try {
-         this.poses.translate(FontRenderer.getTranslate(), FontRenderer.getShift(), 0.0F);
-         this.poses.scale(0.25F, 0.25F, 1.0F);
-         AtlasTextRenderer.beginGlyphBatch(this.atlas);
-         batchStarted = true;
          sequence.accept(this);
       } catch (RuntimeException | Error failure) {
-         if (batchStarted) AtlasTextRenderer.discardGlyphsAfterFailure(failure);
-         RenderFailureCleanup.suppress(failure, this.poses::popPose);
+         if (this.batchStarted) AtlasTextRenderer.discardGlyphsAfterFailure(failure);
+         if (this.posePushed) RenderFailureCleanup.suppress(failure, this.poses::popPose);
          throw failure;
       }
-      this.poses.popPose();
+      if (this.posePushed) this.poses.popPose();
       return (int)(this.cursorX / 4.0F);
    }
 }

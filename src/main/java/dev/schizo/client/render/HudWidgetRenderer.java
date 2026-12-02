@@ -66,10 +66,9 @@ public abstract class HudWidgetRenderer implements ClientAccess, GuiElement {
 
    public void setSelected(boolean selected) {
       if (this.selected != selected) {
-         this.selectionAnimation
-            .setTarget(
-               selected ? 1.0F : 0.0F, 250L
-            );
+         var ui = dev.schizo.client.modules.client.UIModule.INSTANCE;
+         this.selectionAnimation.setTarget(selected,
+            dev.schizo.client.gui.UiMotionPolicy.durationMillis(180L, ui == null ? 1F : ui.getAnimationSpeed()));
          this.selected = selected;
       }
    }
@@ -158,8 +157,8 @@ public abstract class HudWidgetRenderer implements ClientAccess, GuiElement {
    @Override
    public void render(PoseStack poses, double mouseX, double mouseY) {
       float[] size = this.getDimensions();
-      if (this.isMouseOver(mouseX, mouseY)
-         && !this.selected) {
+      boolean hovered = !renderingHud && this.isMouseOver(mouseX, mouseY);
+      if (hovered && !this.selected) {
          if (this.hoverDelay.hasElapsed(System.nanoTime())) {
             float labelX = this.getHorizontalDirection() == 1
                ? this.getX()
@@ -184,7 +183,7 @@ public abstract class HudWidgetRenderer implements ClientAccess, GuiElement {
       }
 
       if (!renderingHud) {
-         if (this.isMouseOver(mouseX, mouseY)) {
+         if (hovered) {
             ClientScreen.cursor = CursorType.POINTER;
          }
 
@@ -274,20 +273,10 @@ public abstract class HudWidgetRenderer implements ClientAccess, GuiElement {
    @Override
    public boolean isMouseOver(double mouseX, double mouseY) {
       float[] size = this.getDimensions();
-      return mouseX >= this.getX()
-         && mouseX
-            <= this.getX()
-               + Math.max(
-                  size[0],
-                  4.0F
-               )
-         && mouseY >= this.getY()
-         && mouseY
-            <= this.getY()
-               + Math.max(
-                  size[1],
-                  4.0F
-               );
+      float x = this.getX();
+      if (!(mouseX >= x && mouseX <= x + Math.max(size[0], 4.0F))) return false;
+      float y = this.getY();
+      return mouseY >= y && mouseY <= y + Math.max(size[1], 4.0F);
    }
 
    public void setX(float x, boolean screenCoordinates) {
@@ -320,19 +309,14 @@ public abstract class HudWidgetRenderer implements ClientAccess, GuiElement {
    }
 
    public float getContentX(float contentWidth) {
-      if (this.anchor == HudAnchor.TOP_CENTER) {
-         return this.getX()
-            + this.dimensions[0]
-               / 2.0F
-            - contentWidth
-               / 2.0F;
-      } else {
-         return this.getHorizontalDirection() == -1
-            ? this.getX()
-               + this.dimensions[0]
-               - contentWidth
-            : this.getX();
-      }
+      return this.getContentX(contentWidth, this.getX());
+   }
+
+   /** Reuse one viewport position across rows in the same rendering pass. */
+   protected float getContentX(float contentWidth, float widgetX) {
+      boolean centered = this.anchor == HudAnchor.TOP_CENTER;
+      return HudWidgetPosition.contentX(widgetX, this.dimensions[0], contentWidth,
+         centered, centered ? 1 : this.getHorizontalDirection());
    }
 
    public void setY(float y, boolean screenCoordinates) {

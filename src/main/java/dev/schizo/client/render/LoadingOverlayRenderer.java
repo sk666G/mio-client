@@ -2,9 +2,9 @@ package dev.schizo.client.render;
 
 import net.minecraft.client.gui.GuiGraphics;
 
-/** Minimal loading screen: opaque purple and the supplied red emblem only. */
+/** Minimal loading screen: opaque black and the supplied violet emblem only. */
 public final class LoadingOverlayRenderer {
-   public static final int BACKGROUND = 0xFF260B40;
+   public static final int BACKGROUND = 0xFF000000;
    private LoadingOverlayRenderer() {}
 
    // Retain the established call signature; startup appearance is intentionally static.
@@ -15,7 +15,7 @@ public final class LoadingOverlayRenderer {
       graphics.fill(0, 0, width, height, BACKGROUND);
       int size = emblemHeight(width, height);
       ClientEmblem.draw(graphics, (width - ClientEmblem.widthForHeight(size)) / 2,
-         (height - size) / 2, size, ClientEmblem.RED);
+         (height - size) / 2, size, ClientEmblem.PRIMARY);
    }
 
    static int emblemHeight(int width, int height) {

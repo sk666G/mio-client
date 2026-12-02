@@ -21,22 +21,41 @@ final class ClickGuiLayout {
       return (int)Math.clamp(coordinate, 0L, (long)Math.min(Integer.MAX_VALUE, Math.floor(span)));
    }
 
+   record DragPosition(int x, int y) {}
+
+   /** Resolve a release atomically, retaining the last displayed position on invalid input. */
+   static DragPosition releasePosition(int currentX, int currentY, double pointerX, double pointerY,
+                                       double scale, int offsetX, int offsetY, double spanX, double spanY) {
+      if (!Double.isFinite(scale) || scale <= 0D || !Double.isFinite(pointerX) || !Double.isFinite(pointerY)) {
+         return new DragPosition(clampCoordinate(currentX, spanX), clampCoordinate(currentY, spanY));
+      }
+      double x = pointerX / scale, y = pointerY / scale;
+      if (!Double.isFinite(x) || !Double.isFinite(y)) {
+         return new DragPosition(clampCoordinate(currentX, spanX), clampCoordinate(currentY, spanY));
+      }
+      // Subtract in double precision before narrowing so a huge pointer cannot wrap an integer.
+      return new DragPosition(clampCoordinate((long)(x < 0D ? Math.ceil(x) - offsetX : Math.floor(x) - offsetX), spanX),
+         clampCoordinate((long)(y < 0D ? Math.ceil(y) - offsetY : Math.floor(y) - offsetY), spanY));
+   }
+
    static float fitScale(
       float preferredScale,
       int viewportWidth,
       double baseMultiplier,
       int requiredWidth
    ) {
-      if (preferredScale <= 0.0F || viewportWidth <= 0 || baseMultiplier <= 0.0D || requiredWidth <= 0) {
-         return preferredScale;
-      }
+      // A corrupted/non-finite setting must never reach the pose-stack transform.
+      if (!Float.isFinite(preferredScale) || preferredScale <= 0.0F) return 1.0F;
+      if (viewportWidth <= 0 || !Double.isFinite(baseMultiplier)
+         || baseMultiplier <= 0.0D || requiredWidth <= 0) return preferredScale;
 
-      double availableAtPreferred = viewportWidth / (baseMultiplier * preferredScale);
-      if (availableAtPreferred >= requiredWidth) {
-         return preferredScale;
-      }
+      double availableAtPreferred = viewportWidth / baseMultiplier / preferredScale;
+      if (availableAtPreferred >= requiredWidth) return preferredScale;
 
-      float fitted = (float)(viewportWidth / (baseMultiplier * requiredWidth));
+      double fittedValue = viewportWidth / baseMultiplier / requiredWidth;
+      if (!Double.isFinite(fittedValue)) return preferredScale;
+      float fitted = (float)fittedValue;
+      if (!Float.isFinite(fitted)) return preferredScale;
       return Math.max(MIN_EFFECTIVE_SCALE, Math.min(preferredScale, fitted));
    }
 }

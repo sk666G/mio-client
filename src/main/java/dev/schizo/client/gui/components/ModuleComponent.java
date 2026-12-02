@@ -43,7 +43,6 @@ import dev.schizo.client.settings.Setting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 import java.util.ArrayList;
-import java.util.Locale;
 import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
@@ -56,9 +55,9 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
    );
    private final FloatAnimation enabledAnimation = new FloatAnimation();
    private boolean enabledAnimationInitialized;
-   private final FloatAnimation searchHighlightAnimation = new FloatAnimation();
+   private final KeybindLabelCache keybindStatus = new KeybindLabelCache();
+   private final SearchHighlight searchHighlight = new SearchHighlight();
    protected final Module module;
-   private int searchHighlightCycle = 0;
    private boolean copyShortcutHovered;
    private boolean requestedOpen;
    public float animatedHeight;
@@ -66,9 +65,9 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
    @Override
    public void setYOffset(int yOffset) {
       this.yOffset = yOffset;
-      int childY = this.yOffset
-         + this.getBaseHeight();
-      if (this.requestedOpen || this.animatedHeight > this.getBaseHeight()) {
+      int baseHeight = this.getBaseHeight();
+      int childY = this.yOffset + baseHeight;
+      if (this.requestedOpen || this.animatedHeight > baseHeight) {
          for (GuiElement child : this.children) {
             child.setYOffset(childY);
             childY += child.getHeight();
@@ -103,7 +102,10 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       if(wasOpen&&!open) this.cancelInput();
    }
 
-   @Override public void cancelInput() { this.children.forEach(child -> child.cancelInput()); }
+   @Override public void cancelInput() {
+      this.clearFramePointer();
+      this.children.forEach(child -> child.cancelInput());
+   }
 
    private boolean isFavoriteHandleHovered(double mouseX, double mouseY) {
       if (ClientContext.modulePreferencesRegistry == null || !this.isMouseOver(mouseX, mouseY)) return false;
@@ -119,16 +121,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
    }
 
    public void startSearchHighlight() {
-      this.searchHighlightAnimation
-         .setValue(
-            0.0F
-         );
-      this.searchHighlightAnimation
-         .setTarget(
-            1.0F,
-            150L
-         );
-      this.searchHighlightCycle = 1;
+      this.searchHighlight.start();
    }
 
    public boolean canFocusSetting(GuiElement child) {
@@ -261,12 +254,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          Color buttonColor = this.getUiModule()
             .buttonSetting
             .getValue();
-         buttonColor = ColorUtils.withAlpha(
-            buttonColor,
-            buttonColor.getAlpha()
-               / 255.0F
-               * 0.1F
-         );
+         int gradientStart = ColorUtils.scaledAlphaArgb(buttonColor, 0.1F);
          GuiDrawUtils.fillVerticalGradient(
             poseStack,
             this.panel
@@ -284,8 +272,8 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
                * enabledProgress,
             this.getBaseHeight()
                - 0.5F,
-            buttonColor.hashCode(),
-            ColorUtils.toArgb(buttonColor, 0)
+            gradientStart,
+            gradientStart & 0x00FFFFFF
          );
       } else {
          float right = this.panel
@@ -363,11 +351,11 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          int fillAlpha = Math.round(26.0F * hover + 35.0F * progress);
          if (fillAlpha > 0) {
             GuiDrawUtils.fillRect(poseStack, x + 2, y + 1, right - 2, y + baseHeight - 1,
-               ColorUtils.withAlpha(progress > 0.01F ? accent : Color.WHITE, fillAlpha));
+               ColorUtils.withAlphaArgb(progress > 0.01F ? accent : Color.WHITE, fillAlpha));
          }
          if (progress > 0.01F) {
             GuiDrawUtils.fillRect(poseStack, x + 2, y + 3, x + 4, y + baseHeight - 3,
-               ColorUtils.withAlpha(accent, Math.round(220.0F * progress)));
+               ColorUtils.withAlphaArgb(accent, Math.round(220.0F * progress)));
          }
          GuiDrawUtils.fillRect(poseStack, x + 8, y + baseHeight - 0.5F, right - 8, y + baseHeight,
             0x302E3038);
@@ -378,24 +366,26 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          float hover = Math.max(0.0F, Math.min(1.0F, this.getHoverAnimationValue()));
          Color accent = this.getUiModule().colorSetting.getValue();
          Color enabled = this.getUiModule().enabledSetting.getValue();
-         if (progress > 0.001F) {
-            int alpha = Math.round(enabled.getAlpha() * progress);
+         int alpha = Math.round(enabled.getAlpha() * progress);
+         if (progress > 0.001F && alpha > 0) {
             if (gradientEnabled) {
                GuiDrawUtils.fillHorizontalGradient(poseStack, x + 2, y + 1, width, baseHeight - 2,
-                  ColorUtils.withAlpha(enabled, alpha).getRGB(), ColorUtils.withAlpha(enabled, alpha / 4).getRGB());
+                  ColorUtils.withAlphaArgb(enabled, alpha), ColorUtils.withAlphaArgb(enabled, alpha / 4));
             } else {
                GuiDrawUtils.fillRect(poseStack, x + 2, y + 1, x + 2 + width,
-                  y + baseHeight - 1, ColorUtils.withAlpha(enabled, alpha));
+                  y + baseHeight - 1, ColorUtils.withAlphaArgb(enabled, alpha));
             }
          }
          // Composite hover over the activation surface so enabled rows remain responsive.
-         if (hover > 0.001F) {
+         int hoverAlpha = Math.round(accent.getAlpha() * 0.28F * hover);
+         if (hover > 0.001F && hoverAlpha > 0) {
             GuiDrawUtils.fillRect(poseStack, x + 2, y + 1, x + 2 + width, y + baseHeight - 1,
-               ColorUtils.withAlpha(accent, Math.round(accent.getAlpha() * 0.28F * hover)));
+               ColorUtils.withAlphaArgb(accent, hoverAlpha));
          }
-         if (progress > 0.001F) {
+         int railAlpha = Math.round(accent.getAlpha() * progress);
+         if (progress > 0.001F && railAlpha > 0) {
             GuiDrawUtils.fillRect(poseStack, x + 2, y + 2, x + 3.5F, y + baseHeight - 2,
-               ColorUtils.withAlpha(accent, Math.round(accent.getAlpha() * progress)));
+               ColorUtils.withAlphaArgb(accent, railAlpha));
          }
       } else {
          if (this.module.isToggled()
@@ -435,9 +425,8 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
 
       }
 
-      if (this.searchHighlightCycle > 0) {
-         float highlightProgress = this.searchHighlightAnimation
-            .getValue();
+      float highlightProgress = this.searchHighlight.sample(dev.schizo.client.gui.UiMotionPolicy.isReducedMotion());
+      if (highlightProgress > 0F) {
          GuiDrawUtils.fillRect(
             poseStack,
             this.panel
@@ -457,29 +446,9 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
                   + this.yOffset
                   + baseHeight
                - 0.5F,
-            ColorUtils.withAlpha(this.getUiModule().colorSetting.getValue(),
+            ColorUtils.withAlphaArgb(this.getUiModule().colorSetting.getValue(),
                Math.round(90.0F * Math.max(0.0F, Math.min(1.0F, highlightProgress))))
          );
-         if (highlightProgress
-               == 1.0F
-            || highlightProgress == 0.0F) {
-            this.searchHighlightAnimation
-               .setTarget(
-                  (
-                        highlightProgress
-                           + 1.0F
-                     )
-                     % 2.0F,
-                  150L
-               );
-         }
-
-         if (highlightProgress == 0.0F) {
-            this.searchHighlightCycle = (
-                  this.searchHighlightCycle + 1
-               )
-               % 4;
-         }
       }
 
       if (ClientContext.getClickGui().isKeyboardFocused(this)) {
@@ -500,16 +469,34 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       String name = this.module.getName();
       Color textColor = this.module.isToggled() ? this.getUiModule().enabledColorSetting.getValue()
          : this.getUiModule().textColorSetting.getValue();
-      String label = StudioControlStyle.fitText(name, labelWidth);
-      if (!label.isEmpty()) font.drawWithShadow(poseStack, label, textX, textY, textColor);
+      // Keep normal-size names whenever possible; a slight reduction can recover
+      // borderline labels without moving the favorite or expand hit targets.
+      float nameWidth = StudioControlStyle.measureTextOrNaN(name);
+      float nameScale = refined ? ModuleRowText.nameScale(nameWidth, labelWidth) : 1F;
+      String label = nameScale < 1F ? name : StudioControlStyle.fitText(name, labelWidth);
+      if (!label.isEmpty()) {
+         if (nameScale == 1F) {
+            font.drawWithShadow(poseStack, label, textX, textY, textColor);
+         } else {
+            float nameY = textY + (1F - nameScale) * font.getHeight() / 2F;
+            font.drawWithShadow(poseStack, label, textX, nameY, nameScale, textColor);
+         }
+      }
 
-      String status = this.module.isWip() ? "beta" : "";
-      if (this.getUiModule().bindsSetting.getValue() && this.module.getKeybind().code() != -1) {
-         status += (status.isEmpty() ? "" : " ") + "[" + this.module.getKeybind().getDisplayName().toUpperCase(Locale.ROOT) + "]";
+      String status = "";
+      if (label.equals(name)) {
+         boolean beta = this.module.isWip();
+         status = beta ? "beta" : "";
+         if (this.getUiModule().bindsSetting.getValue()) {
+            var binding = this.module.getKeybind();
+            if (binding.code() != -1) {
+               status = this.keybindStatus.format(binding, beta ? "beta " : "", true);
+            }
+         }
       }
       if (!status.isEmpty() && label.equals(name)) {
          float statusScale = font.isCustomRendererAvailable() ? 0.65F : 0.5F;
-         float labelPixels = font.getWidth(label);
+         float labelPixels = (Float.isFinite(nameWidth) ? nameWidth : StudioControlStyle.measureText(label)) * nameScale;
          float available = labelWidth - labelPixels - 3;
          String fitted = StudioControlStyle.fitText(status, available / statusScale);
          if (!fitted.isEmpty()) {
@@ -520,7 +507,7 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       }
       if (expandVisible) {
          String indicator = this.requestedOpen ? "-" : "+";
-         font.drawWithShadow(poseStack, indicator, right - 4 - font.getWidth(indicator), textY,
+         font.drawWithShadow(poseStack, indicator, right - 4 - StudioControlStyle.measureText(indicator), textY,
             this.getUiModule().textColorSetting.getValue());
       }
       if (favoriteVisible) {
@@ -529,59 +516,80 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          float left = ModuleRowText.favoriteLeft(right, expandVisible);
          Color color = favorite ? ColorUtils.getThemeColor()
             : ColorUtils.withAlpha(this.getUiModule().textColorSetting.getValue(), 125);
-         font.drawWithShadow(poseStack, glyph, left + (14 - font.getWidth(glyph)) / 2, textY, color);
+         font.drawWithShadow(poseStack, glyph, left + (14 - StudioControlStyle.measureText(glyph)) / 2, textY, color);
       }
 
-      poseStack.pushPose();
-      try {
-         if (this.getHeight() > baseHeight) {
-            GuiDrawUtils.flush();
-            ScissorStack.pushIntersection(
-               this.panel
-                  .getX(),
-               this.panel
-                     .getY()
-                  + this.yOffset
-                  + baseHeight,
-               this.panel
-                     .getWidth()
-                  - 1,
-               (int)this.animatedHeight - baseHeight
-            );
+      int bodyHeight = dev.schizo.client.gui.AnimatedRowClip.bodyHeight(this.animatedHeight, baseHeight);
+      if (bodyHeight > 0) {
+         boolean posePushed = false;
+         boolean clipPushed = false;
+         try {
+            boolean bodyHover = this.acceptsBodyPress(mouseX, mouseY);
+            double childMouseX = bodyHover ? mouseX : -1, childMouseY = bodyHover ? mouseY : -1;
+            int clipTop = Math.max(this.panel.getHeaderHeight(), this.yOffset + baseHeight);
+            int clipBottom = Math.min(this.panel.getVisibleHeight(), this.yOffset + baseHeight + bodyHeight);
+            boolean category = this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel;
+            for (GuiElement child : this.children) {
+               if (category) {
+                  if (child instanceof SettingComponent<?> settingRow
+                     && dev.schizo.client.gui.AnimatedRowClip.shouldCull(settingRow.canSkipClippedRender(),
+                        child.getYOffset(), child.getHeight(), clipTop, clipBottom, 2)) {
+                     settingRow.resetClippedHover();
+                     continue;
+                  }
+                  if (child instanceof KeybindComponent keybindRow
+                     && dev.schizo.client.gui.AnimatedRowClip.shouldCull(keybindRow.canSkipClippedRender(),
+                        child.getYOffset(), child.getHeight(), clipTop, clipBottom, 2)) {
+                     keybindRow.resetClippedHover();
+                     continue;
+                  }
+               }
+               // Fully culled bodies need neither a batch boundary nor a scissor scope.
+               // Active/side-effectful controls still enter the normal drawing path.
+               if (!clipPushed) {
+                  poseStack.pushPose();
+                  posePushed = true;
+                  GuiDrawUtils.flush();
+                  ScissorStack.pushIntersection(this.panel.getX(),
+                     this.panel.getY() + this.yOffset + baseHeight,
+                     this.panel.getWidth() - 1, bodyHeight);
+                  clipPushed = true;
+               }
+               child.render(poseStack, childMouseX, childMouseY);
+               if (ClientContext.getClickGui().isKeyboardSettingFocused(this, child) && child instanceof AbstractComponent row) {
+                  float left = this.panel.getX() + 3, top = this.panel.getY() + child.getYOffset() + 1;
+                  GuiDrawUtils.flush();
+                  GuiDrawUtils.drawRectOutline(poseStack, left, top, this.panel.getX() + this.panel.getWidth() - 4,
+                     top + row.getBaseHeight() - 2, Color.WHITE);
+               }
+            }
+         } finally {
             try {
-               boolean bodyHover = this.acceptsBodyPress(mouseX, mouseY);
-               double childMouseX = bodyHover ? mouseX : -1, childMouseY = bodyHover ? mouseY : -1;
-               for (GuiElement child : this.children) {
-                  child.render(poseStack, childMouseX, childMouseY);
-                  if (ClientContext.getClickGui().isKeyboardSettingFocused(this, child) && child instanceof AbstractComponent row) {
-                     float left = this.panel.getX() + 3, top = this.panel.getY() + child.getYOffset() + 1;
+               if (clipPushed) {
+                  try {
                      GuiDrawUtils.flush();
-                     GuiDrawUtils.drawRectOutline(poseStack, left, top, this.panel.getX() + this.panel.getWidth() - 4,
-                        top + row.getBaseHeight() - 2, Color.WHITE);
+                  } finally {
+                     ScissorStack.pop();
                   }
                }
             } finally {
-               try {
-                  GuiDrawUtils.flush();
-               } finally {
-                  ScissorStack.pop();
-               }
+               if (posePushed) poseStack.popPose();
             }
          }
-      } finally {
-         poseStack.popPose();
       }
       if (this.isFavoriteHandleHovered(mouseX, mouseY)) {
          boolean favorite = preferences != null && preferences.isFavorite(this.module);
          ClientContext.getClickGui().setTooltipText(
             favorite ? "Remove from favourites" : "Add to favourites"
          );
-      } else if (this.getUiModule().descriptionsSetting.getValue()
-         && this.isMouseOver(mouseX, mouseY)) {
-         ClientContext.getClickGui()
-            .setTooltipText(
-               this.module.getName() + "\n" + this.module.getDescription() + "\n" + this.module.getRuntimeStatus()
-            );
+      } else if (this.isMouseOver(mouseX, mouseY)) {
+         if (this.getUiModule().descriptionsSetting.getValue()) {
+            ClientContext.getClickGui().setTooltipText(
+               name + "\n" + this.module.getDescription() + "\n" + this.module.getRuntimeStatus());
+         } else if (refined && !label.equals(name)) {
+            // A clipped name must remain discoverable even with descriptions disabled.
+            ClientContext.getClickGui().setTooltipText(name);
+         }
       }
    }
 
@@ -626,8 +634,9 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
    }
 
    private boolean acceptsBodyPress(double mouseX, double mouseY) {
-      int top = this.panel.getY() + this.yOffset + this.getBaseHeight();
-      int bodyHeight = Math.max(0, this.getHeight() - this.getBaseHeight());
+      int baseHeight = this.getBaseHeight();
+      int top = this.panel.getY() + this.yOffset + baseHeight;
+      int bodyHeight = dev.schizo.client.gui.AnimatedRowClip.bodyHeight(this.animatedHeight, baseHeight);
       return this.requestedOpen && this.panel.isExpanded()
          && dev.schizo.client.gui.AnimatedRowClip.contains(mouseX, mouseY, this.panel.getX(),
             Math.max(0, this.panel.getWidth() - 1), top, bodyHeight,
@@ -661,17 +670,11 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
 
    /** Sample height before the category assigns row positions. */
    public void prepareFrameHeight() {
-      if (FontRenderer.INSTANCE
-         .isFontLoading()) {
-         this.heightAnimation
-            .setValue(
-               this.calculateTargetHeight()
-            );
+      int targetHeight = this.calculateTargetHeight();
+      if (FontRenderer.INSTANCE.isFontLoading()) {
+         this.heightAnimation.setValue(targetHeight);
       } else {
-         this.heightAnimation
-            .setTarget(
-               this.calculateTargetHeight()
-            );
+         this.heightAnimation.setTarget(targetHeight);
       }
 
       this.animatedHeight = this.heightAnimation.updateAndGet();
@@ -683,13 +686,20 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
       this.updateFramePointer(mouseX, mouseY);
    }
 
+   public void clearFramePointer() {
+      this.copyShortcutHovered = false;
+      this.hovered = false;
+   }
+
    public void updateFramePointer(double mouseX, double mouseY) {
-      this.copyShortcutHovered = super.isMouseOver(
-         mouseX, mouseY
-      );
+      this.updateFramePointer(mouseX, mouseY, true);
+   }
+
+   public void updateFramePointer(double mouseX, double mouseY, boolean visible) {
+      if (visible) this.copyShortcutHovered = super.isMouseOver(mouseX, mouseY);
+      else this.clearFramePointer();
       if (this.requestedOpen) {
-         this.children
-            .forEach(child -> child.update(mouseX, mouseY));
+         for (GuiElement child : this.children) child.update(mouseX, mouseY);
       }
    }
 

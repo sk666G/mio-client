@@ -10,6 +10,17 @@ final class ModuleRowText {
       return MeasuredControlText.fit(text, width, measure);
    }
 
+   /**
+    * Keep normal typography for fitting labels. Use only a modest reduction
+    * when it recovers the complete name; otherwise prefer a readable ellipsis.
+    */
+   static float nameScale(float measuredWidth, float availableWidth) {
+      if (!Float.isFinite(measuredWidth) || !Float.isFinite(availableWidth)
+         || measuredWidth <= 0F || availableWidth <= 0F || measuredWidth <= availableWidth) return 1F;
+      if (measuredWidth * 0.95F <= availableWidth) return 0.95F;
+      return measuredWidth * 0.9F <= availableWidth ? 0.9F : 1F;
+   }
+
    static float labelWidth(float rowWidth, boolean favorite, boolean expand) {
       return Math.max(0, rowWidth - 7 - 4 - (favorite ? 14 : 0) - (expand ? 10 : 0));
    }

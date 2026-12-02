@@ -47,6 +47,47 @@ final class LegacyTextDraft {
       else if (caret < text.length()) moveTo(text.offsetByCodePoints(caret, 1), extend);
    }
 
+   // Whitespace-delimited words, matching the native editor's token navigation.
+   private static boolean separator(int codePoint) {
+      return Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint);
+   }
+
+   private int previousWord() {
+      int position = caret;
+      while (position > 0 && separator(text.codePointBefore(position)))
+         position = text.offsetByCodePoints(position, -1);
+      while (position > 0 && !separator(text.codePointBefore(position)))
+         position = text.offsetByCodePoints(position, -1);
+      return position;
+   }
+
+   private int nextWord() {
+      int position = caret;
+      while (position < text.length() && !separator(text.codePointAt(position)))
+         position = text.offsetByCodePoints(position, 1);
+      while (position < text.length() && separator(text.codePointAt(position)))
+         position = text.offsetByCodePoints(position, 1);
+      return position;
+   }
+
+   void wordLeft(boolean extend) {
+      moveTo(!extend && hasSelection() ? selectionStart() : previousWord(), extend);
+   }
+
+   void wordRight(boolean extend) {
+      moveTo(!extend && hasSelection() ? selectionEnd() : nextWord(), extend);
+   }
+
+   void backspaceWord() {
+      if (!hasSelection()) anchor = previousWord();
+      if (hasSelection()) replaceSelection("");
+   }
+
+   void deleteWord() {
+      if (!hasSelection()) anchor = nextWord();
+      if (hasSelection()) replaceSelection("");
+   }
+
    void backspace() {
       if (hasSelection()) replaceSelection("");
       else if (caret > 0) { anchor = text.offsetByCodePoints(caret, -1); replaceSelection(""); }

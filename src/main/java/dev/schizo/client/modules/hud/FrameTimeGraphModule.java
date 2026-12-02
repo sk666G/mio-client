@@ -10,7 +10,6 @@
 package dev.schizo.client.modules.hud;
 
 import dev.schizo.client.ClientContext;
-import dev.schizo.client.render.ColorUtils;
 import dev.schizo.client.render.ClientRenderTypes;
 import dev.schizo.client.render.MeshBuffer;
 import dev.schizo.client.render.MeshDrawContext;
@@ -47,7 +46,7 @@ public class FrameTimeGraphModule extends HudWidgetModule {
 
       FrameTiming frameTiming = ClientContext.frameTiming;
       float initialFrameTime = frameTiming.getFrameTimeMillis();
-      if (!(initialFrameTime > 0.0F)) {
+      if (!Float.isFinite(initialFrameTime) || !(initialFrameTime > 0.0F)) {
          initialFrameTime = DEFAULT_FRAME_TIME_MILLIS;
       }
 
@@ -64,7 +63,10 @@ public class FrameTimeGraphModule extends HudWidgetModule {
 
    @Override
    public void renderContent(PoseStack poses) {
-      this.ensureSampleCapacity(this.widthSetting.getValue());
+      int width = this.widthSetting.getValue();
+      int height = this.heightSetting.getValue();
+      float ceiling = this.ceilingSetting.getValue();
+      this.ensureSampleCapacity(width);
 
       FrameTiming frameTiming = ClientContext.frameTiming;
       long currentFrameSequence = frameTiming.getFrameSequence();
@@ -81,56 +83,57 @@ public class FrameTimeGraphModule extends HudWidgetModule {
       buffer.begin(Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH);
 
       Color graphBaseColor = this.getHudColor(
-         this.getRenderer().getY() + this.heightSetting.getValue() / 2.0F
+         this.getRenderer().getY() + height / 2.0F
       );
-      int graphColor = ColorUtils.withAlpha(graphBaseColor, 255).hashCode();
-      int guideColor = ColorUtils.withAlpha(graphBaseColor, 72).hashCode();
+      int rgb = graphBaseColor.getRGB() & 0x00FFFFFF;
+      int graphColor = rgb | 0xFF000000;
+      int guideColor = rgb | (72 << 24);
 
       // A subtle 16.67 ms guide makes the 60 FPS frame budget easy to read.
-      float sixtyFpsY = this.getSampleY(DEFAULT_FRAME_TIME_MILLIS);
+      float sixtyFpsY = FrameTimeGraphGeometry.sampleY(DEFAULT_FRAME_TIME_MILLIS, height, ceiling);
       VertexGeometry.appendLine(
          buffer, poses.last(), 0.0F, sixtyFpsY, 0.0F,
-         this.widthSetting.getValue() - 1.0F, sixtyFpsY, 0.0F, 1.0F, guideColor
+         width - 1.0F, sixtyFpsY, 0.0F, 1.0F, guideColor
       );
 
       int targetFps = this.targetFpsSetting.getValue();
       if (targetFps != 60) {
          float targetFrameTime = 1000.0F / targetFps;
-         float targetY = this.getSampleY(targetFrameTime);
+         float targetY = FrameTimeGraphGeometry.sampleY(targetFrameTime, height, ceiling);
          int targetColor = (graphColor & 0x00FFFFFF) | (140 << 24);
          VertexGeometry.appendLine(
             buffer, poses.last(), 0.0F, targetY, 0.0F,
-            this.widthSetting.getValue() - 1.0F, targetY, 0.0F, 1.0F, targetColor
+            width - 1.0F, targetY, 0.0F, 1.0F, targetColor
          );
       }
 
       if (this.averageSetting.getValue()) {
-         float averageY = this.getSampleY(frameTiming.getAverageFrameTimeMillis());
+         float averageY = FrameTimeGraphGeometry.sampleY(frameTiming.getAverageFrameTimeMillis(), height, ceiling);
          int averageColor = (graphColor & 0x00FFFFFF) | (210 << 24);
          VertexGeometry.appendLine(
             buffer, poses.last(), 0.0F, averageY, 0.0F,
-            this.widthSetting.getValue() - 1.0F, averageY, 0.0F, 1.0F, averageColor
+            width - 1.0F, averageY, 0.0F, 1.0F, averageColor
          );
       }
 
+      int capacity = this.frameTimeSamples.length;
+      int firstX = FrameTimeGraphGeometry.firstSampleX(width, this.sampleCount);
+      int cursor = Math.floorMod(this.nextSampleIndex - this.sampleCount, capacity);
+      float previousY = FrameTimeGraphGeometry.sampleY(this.frameTimeSamples[cursor], height, ceiling);
       for (int sampleIndex = 1; sampleIndex < this.sampleCount; sampleIndex++) {
-         float previousY = this.getSampleY(this.getSample(sampleIndex - 1));
-         float currentY = this.getSampleY(this.getSample(sampleIndex));
+         cursor = FrameTimeGraphGeometry.nextIndex(cursor, capacity);
+         float currentY = FrameTimeGraphGeometry.sampleY(this.frameTimeSamples[cursor], height, ceiling);
          VertexGeometry.appendLine(
-            buffer, poses.last(), sampleIndex - 1, previousY, 0.0F, sampleIndex, currentY, 0.0F,
+            buffer, poses.last(), firstX + sampleIndex - 1, previousY, 0.0F, firstX + sampleIndex, currentY, 0.0F,
             1.0F, graphColor
          );
+         previousY = currentY;
       }
       buffer.draw(ClientRenderTypes.worldLines());
    }
 
-   private float getSample(int chronologicalIndex) {
-      int oldestSampleIndex = Math.floorMod(this.nextSampleIndex - this.sampleCount, this.frameTimeSamples.length);
-      return this.frameTimeSamples[(oldestSampleIndex + chronologicalIndex) % this.frameTimeSamples.length];
-   }
-
    private void appendSample(float frameTimeMillis) {
-      this.frameTimeSamples[this.nextSampleIndex] = Math.max(0.0F, frameTimeMillis);
+      this.frameTimeSamples[this.nextSampleIndex] = Float.isFinite(frameTimeMillis) ? Math.max(0F, frameTimeMillis) : DEFAULT_FRAME_TIME_MILLIS;
       this.nextSampleIndex = (this.nextSampleIndex + 1) % this.frameTimeSamples.length;
       if (this.sampleCount < this.frameTimeSamples.length) {
          this.sampleCount++;
@@ -161,13 +164,6 @@ public class FrameTimeGraphModule extends HudWidgetModule {
       }
 
       this.frameTimeSamples = resizedSamples;
-   }
-
-   private float getSampleY(float sample) {
-      int height = this.heightSetting.getValue();
-      float ceiling = this.ceilingSetting.getValue();
-      float clippedSample = Math.min(sample, ceiling);
-      return 1.0F + (height - 2) * (1.0F - clippedSample / ceiling);
    }
 
    public FrameTimeGraphModule() {
