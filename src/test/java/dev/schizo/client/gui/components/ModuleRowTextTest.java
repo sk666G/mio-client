@@ -12,6 +12,19 @@ class ModuleRowTextTest {
       assertEquals(0.0F, ModuleRowText.labelWidth(5, true, true));
    }
 
+   @Test void floatingRowsRemoveFavoriteSlotAndRecoverLabelWidth() {
+      assertFalse(ModuleRowText.showFavoriteControl(false, true));
+      assertFalse(ModuleRowText.showFavoriteControl(false, false));
+      assertTrue(ModuleRowText.showFavoriteControl(true, true));
+      assertFalse(ModuleRowText.showFavoriteControl(true, false));
+      assertEquals(5F, ModuleRowText.nameInset(true));
+      assertEquals(81F, ModuleRowText.labelWidth(100, false, true, true));
+      assertEquals(91F, ModuleRowText.labelWidth(100, false, false, true));
+      assertEquals(0F, ModuleRowText.labelWidth(5, false, true, true));
+      assertEquals(16F, ModuleRowText.labelWidth(100, false, true, true)
+         - ModuleRowText.labelWidth(100, true, true));
+   }
+
    @Test void onlyReduceTypographyWhenItRecoversTheEntireName() {
       assertEquals(1F, ModuleRowText.nameScale(65F, 65F));
       assertEquals(0.95F, ModuleRowText.nameScale(68F, 65F));

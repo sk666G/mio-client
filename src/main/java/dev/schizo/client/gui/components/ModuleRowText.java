@@ -21,8 +21,20 @@ final class ModuleRowText {
       return measuredWidth * 0.9F <= availableWidth ? 0.9F : 1F;
    }
 
+   static boolean showFavoriteControl(boolean docked, boolean preferencesAvailable) {
+      return docked && preferencesAvailable;
+   }
+
+   static float nameInset(boolean refined) {
+      return refined ? 5F : 7F;
+   }
+
    static float labelWidth(float rowWidth, boolean favorite, boolean expand) {
-      return Math.max(0, rowWidth - 7 - 4 - (favorite ? 14 : 0) - (expand ? 10 : 0));
+      return labelWidth(rowWidth, favorite, expand, false);
+   }
+
+   static float labelWidth(float rowWidth, boolean favorite, boolean expand, boolean refined) {
+      return Math.max(0, rowWidth - nameInset(refined) - 4 - (favorite ? 14 : 0) - (expand ? 10 : 0));
    }
 
    static float favoriteLeft(float right, boolean expand) {
