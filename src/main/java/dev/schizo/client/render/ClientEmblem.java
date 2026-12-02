@@ -90,10 +90,15 @@ public final class ClientEmblem {
    }
 
    public static void draw(GuiGraphics graphics, int left, int top, int height, int color) {
-      if (height <= 0 || (color >>> 24) == 0) return;
+      drawTinted(graphics, left, top, height, textureColor(color));
+   }
+
+   /** Explicit tint for loading branding; standard emblem callers preserve original colors. */
+   static void drawTinted(GuiGraphics graphics, int left, int top, int height, int tint) {
+      if (height <= 0 || (tint >>> 24) == 0) return;
       ensureTexture();
       graphics.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, left, top, 0F, 0F,
-         widthForHeight(height), height, WIDTH, HEIGHT, WIDTH, HEIGHT, textureColor(color));
+         widthForHeight(height), height, WIDTH, HEIGHT, WIDTH, HEIGHT, tint);
    }
 
    public static int widthForHeight(int height) {

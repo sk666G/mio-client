@@ -19,6 +19,7 @@ class ClientEmblemTest {
          assertEquals(0, image.getRGB(image.getWidth()-1, image.getHeight()-1) >>> 24);
          assertEquals(0xFFA855F7, ClientEmblem.PRIMARY);
          assertEquals(0xFF000000, LoadingOverlayRenderer.BACKGROUND);
+         assertEquals(0xFFFF0000, LoadingOverlayRenderer.EMBLEM_TINT);
          image.flush();
       }
    }
