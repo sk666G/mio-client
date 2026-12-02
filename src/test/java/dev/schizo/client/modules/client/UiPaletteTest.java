@@ -49,4 +49,19 @@ class UiPaletteTest {
       assertEquals(new Color(230, 230, 230, 255), UIModule.MIO_TEXT);
       assertEquals(new Color(192, 132, 252, 255), UIModule.MIO_ENABLED_TEXT);
    }
+
+   @Test
+   void zioRedPaletteMatchesReferenceConfiguration() {
+      UiPalette palette = UIModule.PaletteChoice.ZIO_RED.getPalette();
+      assertEquals(new Color(138, 0, 0, 130), palette.accent());
+      assertEquals(new Color(12, 12, 12, 180), palette.background());
+      assertEquals(new Color(255, 0, 0, 255), palette.button());
+      assertEquals(new Color(93, 0, 0, 90), palette.enabled());
+      assertEquals(new Color(0, 0, 0, 122), palette.tint());
+      assertEquals(new Color(128, 0, 0, 87), palette.gradient());
+      assertEquals(new Color(159, 0, 0, 255), UIModule.ZIO_RED_TEXT);
+      assertEquals(new Color(126, 0, 0, 255), UIModule.ZIO_RED_ENABLED_TEXT);
+      assertEquals(UiPaletteMigration.Action.KEEP,
+         UiPaletteMigration.resolve(UIModule.PaletteChoice.ZIO_RED, palette));
+   }
 }

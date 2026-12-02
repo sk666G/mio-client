@@ -58,6 +58,8 @@ public final class UIModule extends Module {
    public static UIModule INSTANCE;
    static final Color MIO_TEXT = new Color(230, 230, 230, 255);
    static final Color MIO_ENABLED_TEXT = new Color(192, 132, 252, 255);
+   static final Color ZIO_RED_TEXT = new Color(159, 0, 0, 255);
+   static final Color ZIO_RED_ENABLED_TEXT = new Color(126, 0, 0, 255);
    private final AtomicBoolean panelResetPending = new AtomicBoolean(false);
    private final Setting<Boolean> resetSetting;
    public final Setting<StyleChoice> styleSetting;
@@ -232,7 +234,10 @@ public final class UIModule extends Module {
       try {
          var steps = new ArrayList<PaletteTransaction.Step>(10);
          this.appendPaletteSteps(steps, palette);
-         if ((this.paletteSetting.getValue() == PaletteChoice.MIO || this.paletteSetting.getValue() == PaletteChoice.SCHIZO)) {
+         if (this.paletteSetting.getValue() == PaletteChoice.ZIO_RED) {
+            steps.add(colorStep(this.textColorSetting, ZIO_RED_TEXT));
+            steps.add(colorStep(this.enabledColorSetting, ZIO_RED_ENABLED_TEXT));
+         } else if (this.paletteSetting.getValue() == PaletteChoice.MIO || this.paletteSetting.getValue() == PaletteChoice.SCHIZO) {
             steps.add(colorStep(this.textColorSetting, MIO_TEXT));
             steps.add(colorStep(this.enabledColorSetting, MIO_ENABLED_TEXT));
          }
@@ -557,7 +562,15 @@ public final class UIModule extends Module {
          new Color(15, 8, 22, 155),
          new Color(125, 70, 170, 28)
       )),
-      CUSTOM("Custom", null);
+      CUSTOM("Custom", null),
+      ZIO_RED("Zio Red", new UiPalette(
+         new Color(138, 0, 0, 130),
+         new Color(12, 12, 12, 180),
+         new Color(255, 0, 0, 255),
+         new Color(93, 0, 0, 90),
+         new Color(0, 0, 0, 122),
+         new Color(128, 0, 0, 87)
+      ));
 
       private final String displayName;
       private final UiPalette palette;
