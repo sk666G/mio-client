@@ -43,4 +43,16 @@ class LegacySocialMigrationTest {
       assertThrows(IllegalArgumentException.class,
          () -> LegacySocialMigration.parseFriends("{\"friends\":[\"Alice\",\" \" ]}"));
    }
+   @Test
+   void buildsDetachedMigrationWithoutMutatingExistingRoles() {
+      var original = ConfigJson.parseObject("{\"socials\":[{\"name\":\"Alice\",\"role\":\"enemy\"},{\"name\":\"Bob\",\"role\":\"friend\"}]}");
+      var before = original.deepCopy();
+      var migrated = LegacySocialMigration.mergeFriends(original, List.of("ALICE", "雪", "alice"));
+      assertEquals(before, original);
+      var entries = migrated.getAsJsonArray("socials");
+      assertEquals(3, entries.size());
+      assertEquals("Bob", entries.get(0).getAsJsonObject().get("name").getAsString());
+      assertEquals("alice", entries.get(2).getAsJsonObject().get("name").getAsString());
+      assertEquals("friend", entries.get(2).getAsJsonObject().get("role").getAsString());
+   }
 }

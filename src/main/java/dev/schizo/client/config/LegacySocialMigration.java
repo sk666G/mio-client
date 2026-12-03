@@ -23,6 +23,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -33,7 +35,7 @@ public final class LegacySocialMigration implements ClientAccess {
    public static void migrate() throws IOException {
       Path friendsPath = ConfigurationManager.ROOT_DIRECTORY.resolve("friends.json");
       Path socialsPath = ConfigurationManager.ROOT_DIRECTORY.resolve("socials.json");
-      if (!Files.exists(friendsPath, LinkOption.NOFOLLOW_LINKS)) {
+      if (Files.notExists(friendsPath, LinkOption.NOFOLLOW_LINKS)) {
          return;
       }
       if (Files.isSymbolicLink(friendsPath)
@@ -41,7 +43,7 @@ public final class LegacySocialMigration implements ClientAccess {
          ClientAccess.logger.warn("Skipping legacy friends migration because {} is not a regular file", friendsPath);
          return;
       }
-      if (Files.exists(socialsPath, LinkOption.NOFOLLOW_LINKS)) {
+      if (!Files.notExists(socialsPath, LinkOption.NOFOLLOW_LINKS)) {
          if (Files.isSymbolicLink(socialsPath)
             || !Files.isRegularFile(socialsPath, LinkOption.NOFOLLOW_LINKS)) {
             ClientAccess.logger.warn(
@@ -58,18 +60,53 @@ public final class LegacySocialMigration implements ClientAccess {
       );
       List<String> friendNames = parseFriends(friendsText);
       SocialRegistry registry = ClientContext.socialRegistry;
-      for (String name : friendNames) {
-         registry.addFriend(name);
-      }
-
+      // Do not touch the live registry until the normal configuration load reads
+      // the published file. A failed migration must leave live roles unchanged.
+      JsonObject socials = mergeFriends(registry.toJson().getAsJsonObject(), friendNames);
+      registry.validateForLoad(socials);
       Gson gson = ClientAccess.gson;
-      JsonElement socials = registry.toJson();
       commitMigration(friendsPath, socialsPath, gson.toJson(socials));
    }
 
    static void commitMigration(Path friendsPath, Path socialsPath, String serializedSocials) throws IOException {
-      FileUtils.writeUtf8CreateNew(socialsPath, serializedSocials);
-      Files.delete(friendsPath);
+      Path parent = socialsPath.toAbsolutePath().normalize().getParent();
+      if (parent == null || !Files.isDirectory(parent, LinkOption.NOFOLLOW_LINKS)) {
+         throw new IOException("Social migration parent is not a real directory");
+      }
+      ConfigJson.parseObject(serializedSocials);
+      Path staged = Files.createTempFile(parent, ".social-migration-", ".tmp");
+      Throwable primaryFailure = null;
+      try {
+         Files.writeString(staged, serializedSocials, StandardCharsets.UTF_8,
+            StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS);
+         FileUtils.forceStagedFile(staged);
+         // A create-only hard link publishes a complete file, or fails without
+         // deleting the legacy source. Do not copy directly into a visible target.
+         Files.createLink(socialsPath, staged);
+         Files.delete(friendsPath);
+      } catch (IOException | RuntimeException | Error failure) {
+         primaryFailure = failure;
+         throw failure;
+      } finally {
+         ConfigurationBackupManager.cleanupTemporary(staged, primaryFailure);
+      }
+   }
+
+   static JsonObject mergeFriends(JsonObject current, List<String> friends) {
+      JsonObject detached = current.deepCopy();
+      JsonArray socials = detached.getAsJsonArray("socials");
+      for (String name : friends) {
+         for (int i = socials.size() - 1; i >= 0; i--) {
+            if (socials.get(i).getAsJsonObject().get("name").getAsString().equalsIgnoreCase(name)) {
+               socials.remove(i);
+            }
+         }
+         JsonObject entry = new JsonObject();
+         entry.addProperty("name", name);
+         entry.addProperty("role", "friend");
+         socials.add(entry);
+      }
+      return detached;
    }
 
    static List<String> parseFriends(String serialized) {

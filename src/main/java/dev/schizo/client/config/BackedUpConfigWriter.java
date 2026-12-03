@@ -2,7 +2,12 @@ package dev.schizo.client.config;
 
 import dev.schizo.client.utils.FileUtils;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.Objects;
 
 /** Prevents replacing live configuration when its required pre-save backup failed. */
@@ -39,16 +44,46 @@ public final class BackedUpConfigWriter {
       }
       validateUtf8Size(serializedJson, maximumBytes);
 
-      try {
-         backup.run();
-      } catch (IOException | IllegalArgumentException backupFailure) {
-         throw new IOException(
-            "Refusing to replace configuration because its pre-save backup failed",
-            backupFailure
-         );
+      Path destination = target.toAbsolutePath().normalize();
+      Path parent = destination.getParent();
+      if (parent == null || !Files.isDirectory(parent, LinkOption.NOFOLLOW_LINKS)) {
+         throw new IOException("Configuration parent is not a real directory");
       }
+      requireSafeDestination(destination);
+      Path staged = Files.createTempFile(parent, ".config-save-", ".tmp");
+      Throwable primaryFailure = null;
+      try {
+         // Complete and force the replacement before creating or rotating any backups.
+         try (var writer = Files.newBufferedWriter(staged, StandardCharsets.UTF_8,
+            StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS)) {
+            writer.write(serializedJson);
+         }
+         FileUtils.forceStagedFile(staged);
+         try {
+            backup.run();
+         } catch (IOException | IllegalArgumentException backupFailure) {
+            throw new IOException(
+               "Refusing to replace configuration because its pre-save backup failed",
+               backupFailure
+            );
+         }
+         requireSafeDestination(destination);
+         // A non-atomic fallback can leave the destination missing on I/O failure.
+         Files.move(staged, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+      } catch (IOException | RuntimeException | Error failure) {
+         primaryFailure = failure;
+         throw failure;
+      } finally {
+         ConfigurationBackupManager.cleanupTemporary(staged, primaryFailure);
+      }
+   }
 
-      FileUtils.writeUtf8Atomically(target, serializedJson);
+   private static void requireSafeDestination(Path target) throws IOException {
+      if (!Files.isDirectory(target.getParent(), LinkOption.NOFOLLOW_LINKS)
+         || (!Files.notExists(target, LinkOption.NOFOLLOW_LINKS)
+            && !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS))) {
+         throw new IOException("Configuration destination is not a safe regular file");
+      }
    }
 
    // Validate exactly what the strict UTF-8 writer will encode, without allocating a second
