@@ -45,13 +45,16 @@ public abstract class AbstractItemListComponent<T> extends AbstractComponent {
          stack.translate(this.panel.getX() + 1, this.panel.getY() + this.yOffset, 0.0F);
          this.clampScrollOffset();
          int scrollOffset = ItemListLayout.visibleOffset(this.scrollPosition, this.entries.size());
+         int hoveredEntry = this.isMouseOver(mouseX, mouseY)
+            ? ItemListLayout.entryAt(mouseY - this.panel.getY() - this.yOffset, scrollOffset, this.entries.size())
+            : -1;
          GuiDrawUtils.flush();
 
          for (int row = 0; row < 8 && scrollOffset + row < this.entries.size(); row++) {
             T entry = this.entries.get(scrollOffset + row);
             Color textColor = Color.white;
             String label = this.getEntryLabel(entry);
-            int hoverTextOffset = this.isRowHovered(mouseX, mouseY, row) ? 0 : 1;
+            int hoverTextOffset = hoveredEntry == scrollOffset + row ? 0 : 1;
             GuiDrawUtils.drawItem(stack, this.getEntryIcon(entry), 1.0F, 16 * row, 0.0F);
             FontRenderer.INSTANCE.drawWithShadow(
                stack,
@@ -70,9 +73,10 @@ public abstract class AbstractItemListComponent<T> extends AbstractComponent {
    public void mouseClicked(double mouseX, double mouseY, int button) {
       super.mouseClicked(mouseX, mouseY, button);
       this.selection = null;
-      if (this.isMouseOver(mouseX, mouseY)) {
+      if (button == 0 && this.isMouseOver(mouseX, mouseY)) {
          this.clampScrollOffset();
-         int index = ItemListLayout.entryAt(mouseY - this.panel.getY() - this.yOffset, ItemListLayout.visibleOffset(this.scrollPosition, this.entries.size()), this.entries.size());
+         int index = ItemListLayout.selectionAt(button, mouseY - this.panel.getY() - this.yOffset,
+            ItemListLayout.visibleOffset(this.scrollPosition, this.entries.size()), this.entries.size());
          if (index >= 0) {
             this.selection = this.entries.get(index);
          }
@@ -85,11 +89,6 @@ public abstract class AbstractItemListComponent<T> extends AbstractComponent {
       if (this.isMouseOver(mouseX, mouseY)) {
          this.scrollPosition = ItemListLayout.scrollBy(this.scrollPosition, scrollAmount, this.entries.size());
       }
-   }
-
-   private boolean isRowHovered(double mouseX, double mouseY, int row) {
-      int relativeMouseY = (int)(mouseY - this.panel.getY() - this.yOffset);
-      return this.isMouseOver(mouseX, mouseY) && relativeMouseY / 16 == row;
    }
 
    private void clampScrollOffset() {
