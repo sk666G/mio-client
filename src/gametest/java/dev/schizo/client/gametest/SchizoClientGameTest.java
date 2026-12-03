@@ -448,6 +448,16 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             });
             context.waitTicks(2);
          }
+         context.runOnClient(minecraft -> {
+            var ui = ClientContext.getModule(UIModule.class);
+            if (ui.paletteSetting.getValue() != UIModule.PaletteChoice.ZIO_RED
+               || !ui.snapshotPalette().equals(UIModule.PaletteChoice.ZIO_RED.getPalette())
+               || !new java.awt.Color(159, 0, 0, 255).equals(ui.textColorSetting.getValue())
+               || !new java.awt.Color(126, 0, 0, 255).equals(ui.enabledColorSetting.getValue())) {
+               throw new IllegalStateException("Startup GUI is not the shipped Zio Red palette before test import");
+            }
+            dev.schizo.client.ClientAccess.logger.info("Startup Zio Red palette verified before test import.");
+         });
          context.takeScreenshot("schizo-clickgui");
          verifyLegacyRedUiImport(context);
          verifyFloatingScaleGeometry(context);

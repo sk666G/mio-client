@@ -60,6 +60,7 @@ public final class UIModule extends Module {
    static final Color MIO_ENABLED_TEXT = new Color(192, 132, 252, 255);
    static final Color ZIO_RED_TEXT = new Color(159, 0, 0, 255);
    static final Color ZIO_RED_ENABLED_TEXT = new Color(126, 0, 0, 255);
+   static final PaletteChoice DEFAULT_PALETTE = PaletteChoice.ZIO_RED;
    private final AtomicBoolean panelResetPending = new AtomicBoolean(false);
    private final Setting<Boolean> resetSetting;
    public final Setting<StyleChoice> styleSetting;
@@ -301,6 +302,7 @@ public final class UIModule extends Module {
 
    @Override
    public void fromJson(JsonElement json) {
+      json = UiPaletteMigration.adoptRedDefault(json);
       this.applyingPalette = true;
       try {
          super.fromJson(json);
@@ -319,6 +321,13 @@ public final class UIModule extends Module {
          if (action == UiPaletteMigration.Action.MIGRATE_LEGACY) this.applySelectedPalette();
          else if (action == UiPaletteMigration.Action.PRESERVE_CUSTOM) this.paletteSetting.setValue(PaletteChoice.CUSTOM);
       }
+   }
+
+   @Override
+   public JsonElement toJson() {
+      JsonObject result = super.toJson().getAsJsonObject();
+      result.addProperty(UiPaletteMigration.REVISION_KEY, 1);
+      return result;
    }
 
    public UIModule() {
@@ -390,27 +399,27 @@ public final class UIModule extends Module {
       textOption.markVisibilityDependency();
       this.textSetting = this.add(textOption);
       String textColorKey = "TextColor";
-      this.textColorSetting = this.add(new ColorSetting(textColorKey, MIO_TEXT)
+      this.textColorSetting = this.add(new ColorSetting(textColorKey, ZIO_RED_TEXT)
          .dependsOn(this.textSetting));
-      this.enabledColorSetting = this.add(new ColorSetting("EnabledColor", MIO_ENABLED_TEXT)
+      this.enabledColorSetting = this.add(new ColorSetting("EnabledColor", ZIO_RED_ENABLED_TEXT)
          .dependsOn(this.textSetting));
-      this.paletteSetting = this.add(new EnumSetting<>("Palette", PaletteChoice.MIO));
+      this.paletteSetting = this.add(new EnumSetting<>("Palette", DEFAULT_PALETTE));
       BooleanSetting colorsOption = new BooleanSetting("Colors", false);
       colorsOption.markAsGroup();
       colorsOption.markVisibilityDependency();
       this.colorsSetting = this.add(colorsOption);
       Predicate<Object> colorVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.colorSetting = this.add(new ColorSetting("Color", new Color(168, 85, 247, 255), colorVisibility));
+      this.colorSetting = this.add(new ColorSetting("Color", DEFAULT_PALETTE.getPalette().accent(), colorVisibility));
       Predicate<Object> backgroundVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.backgroundSetting = this.add(new ColorSetting("Background", new Color(0, 0, 0, 235), backgroundVisibility));
+      this.backgroundSetting = this.add(new ColorSetting("Background", DEFAULT_PALETTE.getPalette().background(), backgroundVisibility));
       Predicate<Object> buttonVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.buttonSetting = this.add(new ColorSetting("Button", new Color(12, 12, 12, 255), buttonVisibility));
+      this.buttonSetting = this.add(new ColorSetting("Button", DEFAULT_PALETTE.getPalette().button(), buttonVisibility));
       Predicate<Object> enabledVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.enabledSetting = this.add(new ColorSetting("Enabled", new Color(24, 24, 24, 245), enabledVisibility));
+      this.enabledSetting = this.add(new ColorSetting("Enabled", DEFAULT_PALETTE.getPalette().enabled(), enabledVisibility));
       Predicate<Object> tintVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.tintSetting = this.add(new ColorSetting("Tint", new Color(0, 0, 0, 122), tintVisibility));
+      this.tintSetting = this.add(new ColorSetting("Tint", DEFAULT_PALETTE.getPalette().tint(), tintVisibility));
       Predicate<Object> gradientColorVisibility = ignored -> this.colorsSetting.isExpanded();
-      this.gradientColorSetting = this.add(new ColorSetting("Gradient", new Color(0, 0, 0, 87), gradientColorVisibility));
+      this.gradientColorSetting = this.add(new ColorSetting("Gradient", DEFAULT_PALETTE.getPalette().gradient(), gradientColorVisibility));
 
       this.paletteSetting.setChangeCallback(this::applySelectedPalette);
       Runnable customPaletteCallback = this::markPaletteCustom;
