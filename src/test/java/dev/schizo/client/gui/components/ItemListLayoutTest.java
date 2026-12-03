@@ -30,6 +30,16 @@ class ItemListLayoutTest {
    }
 
    @Test
+   void onlyPrimaryClicksSelectEntries() {
+      assertEquals(4, ItemListLayout.selectionAt(0, 15.99, 4, 12));
+      assertEquals(5, ItemListLayout.selectionAt(0, 16, 4, 12));
+      assertEquals(-1, ItemListLayout.selectionAt(1, 15.99, 4, 12));
+      assertEquals(-1, ItemListLayout.selectionAt(2, 15.99, 4, 12));
+      assertEquals(-1, ItemListLayout.selectionAt(0, -0.01, 4, 12));
+      assertEquals(-1, ItemListLayout.selectionAt(0, 128, 4, 12));
+   }
+
+   @Test
    void emptyRowsAndOutsideClicksHaveNoSelection() {
       assertEquals(-1, ItemListLayout.entryAt(16, 4, 5));
       assertEquals(4, ItemListLayout.entryAt(15.99, 4, 5));

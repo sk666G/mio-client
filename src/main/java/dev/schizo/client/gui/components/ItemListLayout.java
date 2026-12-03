@@ -19,6 +19,10 @@ final class ItemListLayout {
       return (int)Math.round(scrollBy(position, 0D, size));
    }
 
+   static int selectionAt(int button, double y, int offset, int size) {
+      return button == 0 ? entryAt(y, offset, size) : -1;
+   }
+
    static int entryAt(double y, int offset, int size) {
       if (!(y >= 0 && y < 128) || offset < 0 || offset >= size) {
          return -1;
