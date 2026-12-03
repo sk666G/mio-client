@@ -16,6 +16,10 @@ import dev.schizo.client.settings.Setting;
 import dev.schizo.client.settings.BooleanSetting;
 import dev.schizo.client.events.EventHandler;
 import dev.schizo.client.events.LocalPlayerTickEvent;
+import dev.schizo.client.events.MinecraftDisconnectEvent;
+import dev.schizo.client.events.MinecraftTickEvent;
+import dev.schizo.client.ClientAccess;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import dev.schizo.client.utils.ReconnectAttempts;
 
 public class AutoReconnectModule extends Module {
@@ -42,7 +46,26 @@ public class AutoReconnectModule extends Module {
 
    @EventHandler
    private void onPlayerTick(LocalPlayerTickEvent event) {
-      // A successfully joined session starts a new retry sequence.
-      this.attempts.reset();
+      var minecraft = ClientAccess.schizoMinecraft;
+      ClientPacketListener connection = minecraft.getConnection();
+      if (minecraft.player == null || minecraft.level == null || connection == null
+         || !connection.getConnection().isConnected()) {
+         this.attempts.endConnection();
+         return;
+      }
+      this.attempts.observeJoined(connection, System.nanoTime());
+   }
+
+   @EventHandler
+   private void onDisconnect(MinecraftDisconnectEvent event) {
+      this.attempts.endConnection();
+   }
+
+   @EventHandler
+   private void onClientTick(MinecraftTickEvent event) {
+      var minecraft = ClientAccess.schizoMinecraft;
+      if (minecraft.player == null || minecraft.level == null) {
+         this.attempts.endConnection();
+      }
    }
 }
