@@ -19,14 +19,13 @@ import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
-import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 
 public abstract class AbstractItemListComponent<T> extends AbstractComponent {
    protected final List<T> entries;
    protected final Predicate<T> filter;
    private T selection = null;
-   private int scrollOffset;
+   private double scrollPosition;
 
    public AbstractItemListComponent(Panel panel, Predicate<T> filter, int initialCapacity) {
       super(panel);
@@ -45,10 +44,11 @@ public abstract class AbstractItemListComponent<T> extends AbstractComponent {
       try {
          stack.translate(this.panel.getX() + 1, this.panel.getY() + this.yOffset, 0.0F);
          this.clampScrollOffset();
+         int scrollOffset = ItemListLayout.visibleOffset(this.scrollPosition, this.entries.size());
          GuiDrawUtils.flush();
 
-         for (int row = 0; row < 8 && this.scrollOffset + row < this.entries.size(); row++) {
-            T entry = this.entries.get(this.scrollOffset + row);
+         for (int row = 0; row < 8 && scrollOffset + row < this.entries.size(); row++) {
+            T entry = this.entries.get(scrollOffset + row);
             Color textColor = Color.white;
             String label = this.getEntryLabel(entry);
             int hoverTextOffset = this.isRowHovered(mouseX, mouseY, row) ? 0 : 1;
@@ -72,7 +72,7 @@ public abstract class AbstractItemListComponent<T> extends AbstractComponent {
       this.selection = null;
       if (this.isMouseOver(mouseX, mouseY)) {
          this.clampScrollOffset();
-         int index = ItemListLayout.entryAt(mouseY - this.panel.getY() - this.yOffset, this.scrollOffset, this.entries.size());
+         int index = ItemListLayout.entryAt(mouseY - this.panel.getY() - this.yOffset, ItemListLayout.visibleOffset(this.scrollPosition, this.entries.size()), this.entries.size());
          if (index >= 0) {
             this.selection = this.entries.get(index);
          }
@@ -83,8 +83,7 @@ public abstract class AbstractItemListComponent<T> extends AbstractComponent {
    public void mouseScrolled(double mouseX, double mouseY, double scrollAmount) {
       super.mouseScrolled(mouseX, mouseY, (double)scrollAmount);
       if (this.isMouseOver(mouseX, mouseY)) {
-         this.scrollOffset -= (int)scrollAmount;
-         this.clampScrollOffset();
+         this.scrollPosition = ItemListLayout.scrollBy(this.scrollPosition, scrollAmount, this.entries.size());
       }
    }
 
@@ -94,7 +93,7 @@ public abstract class AbstractItemListComponent<T> extends AbstractComponent {
    }
 
    private void clampScrollOffset() {
-      this.scrollOffset = Mth.clamp(this.scrollOffset, 0, Math.max(this.entries.size() - 8, 0));
+      this.scrollPosition = ItemListLayout.scrollBy(this.scrollPosition, 0, this.entries.size());
    }
 
    private String truncateLabel(String label) {
