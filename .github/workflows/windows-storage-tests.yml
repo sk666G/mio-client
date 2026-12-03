@@ -2,7 +2,7 @@ name: Schizo Windows storage tests
 
 on:
   push:
-    branches: [zio-rebuild-v7, 'lunyx/runtime-*', 'lunyx/final-*']
+    branches: [zio-rebuild-v7, 'lunyx/runtime-*', 'lunyx/final-*', 'schizo-agent/forge']
   workflow_dispatch:
 
 permissions:
