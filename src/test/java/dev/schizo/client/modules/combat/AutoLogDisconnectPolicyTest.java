@@ -7,6 +7,13 @@ import org.junit.jupiter.api.Test;
 
 class AutoLogDisconnectPolicyTest {
    @Test
+   void queuedDisconnectCleanupCannotCrossAnActivationBoundary() {
+      assertTrue(AutoLogModule.ownsQueuedDisconnect(true, 5L, 5L));
+      assertFalse(AutoLogModule.ownsQueuedDisconnect(false, 5L, 5L));
+      assertFalse(AutoLogModule.ownsQueuedDisconnect(true, 5L, 6L));
+   }
+
+   @Test
    void keepsAutoLogSubscribedWhileDeferredDisconnectIsPending() {
       assertFalse(AutoLogModule.shouldDisableImmediately(true, true));
       assertTrue(AutoLogModule.shouldDisableAfterPendingDisconnect(true, true));

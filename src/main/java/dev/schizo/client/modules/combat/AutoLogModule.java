@@ -419,9 +419,17 @@ public class AutoLogModule extends Module {
    private void onPacketReceived(
       PacketEvent.Receive event
    ) {
-      if (event.getPacket() instanceof ClientboundDisconnectPacket) {
+      long expectedGeneration = this.getLifecycleGeneration();
+      if (!(event.getPacket() instanceof ClientboundDisconnectPacket)) {
+         return;
+      }
+      try {
          ClientAccess.schizoMinecraft.executeIfPossible(() -> {
-            if (!this.isToggled() || this.pendingDisconnect == null) {
+            if (!ownsQueuedDisconnect(
+               this.isToggled(),
+               expectedGeneration,
+               this.getLifecycleGeneration()
+            ) || this.pendingDisconnect == null) {
                return;
             }
             this.pendingDisconnect = null;
@@ -429,7 +437,17 @@ public class AutoLogModule extends Module {
                this.disable();
             }
          });
+      } catch (RuntimeException dispatchFailure) {
+         ClientAccess.logger.warn("Could not dispatch AutoLog disconnect cleanup", dispatchFailure);
       }
+   }
+
+   static boolean ownsQueuedDisconnect(
+      boolean enabled,
+      long expectedGeneration,
+      long currentGeneration
+   ) {
+      return enabled && expectedGeneration == currentGeneration;
    }
 
    @Override

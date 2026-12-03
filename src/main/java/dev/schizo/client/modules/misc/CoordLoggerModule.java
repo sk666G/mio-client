@@ -282,14 +282,18 @@ public class CoordLoggerModule extends Module {
    ) {
       long expectedGeneration = this.lifecycleGeneration.get();
       if (event.getPacket() instanceof ClientboundPlayerCombatKillPacket) {
-         ClientAccess.schizoMinecraft.executeIfPossible(() -> {
-            if (!this.isToggled()
-               || this.lifecycleGeneration.get() != expectedGeneration
-               || !this.deathSetting.getValue()) {
-               return;
-            }
-            this.saveCoordinates("Death", false, expectedGeneration);
-         });
+         try {
+            ClientAccess.schizoMinecraft.executeIfPossible(() -> {
+               if (!this.isToggled()
+                  || this.lifecycleGeneration.get() != expectedGeneration
+                  || !this.deathSetting.getValue()) {
+                  return;
+               }
+               this.saveCoordinates("Death", false, expectedGeneration);
+            });
+         } catch (RuntimeException dispatchFailure) {
+            ClientAccess.logger.warn("Could not dispatch coordinate death save to the client thread", dispatchFailure);
+         }
       }
    }
 
