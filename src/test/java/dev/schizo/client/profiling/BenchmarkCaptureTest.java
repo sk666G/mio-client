@@ -154,4 +154,19 @@ class BenchmarkCaptureTest {
       assertNull(capture.finish());
       assertFalse(capture.hasCapture());
    }
+
+   @Test void nearestRankP99AndHitchBoundaryMatchLiveStatistics() {
+      var capture = new BenchmarkCapture();
+      capture.start(0L);
+      long now = 1L;
+      capture.onFrame(now, 1L);
+      for (int i = 1; i <= 100; i++) {
+         long duration = i == 100 ? 50_000_001L : i == 99 ? 50_000_000L : 10_000_000L;
+         now += duration;
+         capture.onFrame(now, duration);
+      }
+      var result = capture.finish();
+      assertEquals(50.0, result.p99Millis());
+      assertEquals(1, result.hitches());
+   }
 }
