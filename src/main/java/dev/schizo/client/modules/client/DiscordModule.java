@@ -89,8 +89,11 @@ public class DiscordModule extends Module {
       ));
       this.connectionTimeoutFuture = timeout;
       timeout.exceptionally(failure -> null);
-      if (this.connectionFuture != pending || !this.isToggled() || pending.isDone()) {
-         this.cancelConnectionTimeout(pending);
+      if (!ownsConnectionTimeout(pending, this.connectionFuture, this.isToggled(), pending.isDone())) {
+         if (this.connectionTimeoutFuture == timeout) {
+            this.connectionTimeoutFuture = null;
+         }
+         timeout.cancel(false);
       }
 
       pending.whenComplete((connectedClient, failure) -> {
