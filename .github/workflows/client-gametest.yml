@@ -41,12 +41,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb mesa-vulkan-drivers
 
-      - name: Seed obsolete mini-game unlock marker
-        shell: bash
-        run: |
-          mkdir -p build/run/clientGameTest/schizo
-          touch build/run/clientGameTest/schizo/.game-panel-unlocked
-
       - name: Run client gametests
         env:
           ORG_GRADLE_JAVA_INSTALLATIONS_PATHS: ${{ env.JAVA_HOME_21_X64 }}
@@ -92,7 +86,7 @@ jobs:
           test -s "$log"
           grep -Fq "Legacy red UI import and round trip passed." "$log"
           grep -Fq "Category-only ClickGUI verified; obsolete Games preference ignored." "$log"
-          test -f "$run_dir/schizo/.game-panel-unlocked"
+          grep -Fq "Obsolete mini-game unlock marker ignored by ClickGUI constructor." "$log"
           grep -Fq "Loading renderer evidence captured." "$log"
           if [ "$SCHIZO_STABILITY_SMOKE" = 1 ]; then
             grep -Fq 'Stability smoke completed 25 HUD Editor cycles and 25 Crosshair toggle pairs' "$log"

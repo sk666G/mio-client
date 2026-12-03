@@ -271,6 +271,33 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                throw new IllegalStateException("Legacy Games preference introduced an unwanted panel or changed category count");
             }
             dev.schizo.client.ClientAccess.logger.info("Category-only ClickGUI verified; obsolete Games preference ignored.");
+            // Fabric may reset the GameTest directory during startup, so seed the
+            // marker in the actual initialized client directory before construction.
+            var marker = dev.schizo.client.managers.ConfigurationManager.ROOT_DIRECTORY.resolve(".game-panel-unlocked");
+            boolean created = false;
+            try {
+               if (!java.nio.file.Files.exists(marker, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                  java.nio.file.Files.createFile(marker);
+                  created = true;
+               }
+               var fresh = new ClickGuiScreen();
+               if (fresh.getPanels().size() != gui.getPanels().size()
+                  || fresh.getPanels().stream().anyMatch(panel -> !(panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel))
+                  || !java.nio.file.Files.exists(marker, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                  throw new IllegalStateException("Obsolete mini-game marker affected ClickGUI construction");
+               }
+               dev.schizo.client.ClientAccess.logger.info("Obsolete mini-game unlock marker ignored by ClickGUI constructor.");
+            } catch (java.io.IOException failure) {
+               throw new IllegalStateException("Could not verify obsolete mini-game marker", failure);
+            } finally {
+               if (created) {
+                  try {
+                     java.nio.file.Files.deleteIfExists(marker);
+                  } catch (java.io.IOException failure) {
+                     throw new IllegalStateException("Could not remove test marker", failure);
+                  }
+               }
+            }
          });
          context.takeScreenshot("schizo-clickgui-zio-red");
       } finally {
