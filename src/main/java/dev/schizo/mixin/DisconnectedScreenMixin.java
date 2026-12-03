@@ -11,6 +11,7 @@ package dev.schizo.mixin;
 
 import dev.schizo.client.modules.misc.AutoReconnectModule;
 import dev.schizo.client.utils.MonotonicCountdown;
+import dev.schizo.client.utils.ReconnectTarget;
 import dev.schizo.client.ClientContext;
 import dev.schizo.client.bootstrap.MixinModuleRegistry;
 import dev.schizo.client.modules.client.UIModule;
@@ -47,11 +48,7 @@ public class DisconnectedScreenMixin extends Screen {
    @Unique
    private boolean reconnectTimerStarted;
    @Unique
-   private boolean reconnectStarted;
-   @Unique
-   private boolean reconnectServerCaptured;
-   @Unique
-   private ServerData reconnectServer;
+   private ReconnectTarget<ServerData> reconnectTarget;
    @Shadow
    @Final
    private DisconnectionDetails details;
@@ -79,45 +76,38 @@ public class DisconnectedScreenMixin extends Screen {
          return;
       }
 
-      if (!this.reconnectServerCaptured) {
-         this.reconnectServer = ClientContext.serverStateManager.getServerData();
-         this.reconnectServerCaptured = true;
-         autoReconnectModule.attempts.select(this.reconnectServer == null ? null : this.reconnectServer.ip);
+      if (this.reconnectTarget == null) {
+         ServerData serverData = ClientContext.serverStateManager.getServerData();
+         this.reconnectTarget = new ReconnectTarget<>(serverData, serverData == null ? null : serverData.ip);
+         if (serverData != null) {
+            autoReconnectModule.attempts.select(this.reconnectTarget.address());
+         }
       }
 
       Builder reconnectBuilder = Button.builder(
             Component.literal("Reconnect"),
-            button -> {
-               ServerData serverData = this.reconnectServer;
-               if (serverData != null) {
-                  ConnectScreen.startConnecting(
-                     new JoinMultiplayerScreen(new TitleScreen()),
-                     this.minecraft,
-                     ServerAddress.parseString(serverData.ip),
-                     serverData,
-                     true,
-                     null
-                  );
-               }
-            }
+            button -> this.startReconnect(autoReconnectModule, false)
          )
          .width(200);
       Builder autoReconnectBuilder = Button.builder(
             Component.literal("AutoReconnect"),
             button -> {
+               if (!this.canReconnect()) {
+                  return;
+               }
                if (!autoReconnectModule.isToggled()) {
                   ClientContext.serverStateManager.autoLogged = false;
                }
 
                autoReconnectModule.toggle();
-               autoReconnectModule.attempts.select(this.reconnectServer == null ? null : this.reconnectServer.ip);
+               autoReconnectModule.attempts.select(this.reconnectTarget.address());
                this.reconnectTimerStartNanos = System.nanoTime();
             }
          )
          .width(200);
       this.reconnectButton = reconnectBuilder.build();
       this.autoReconnectButton = autoReconnectBuilder.build();
-      if (this.reconnectServer != null) {
+      if (this.reconnectTarget.data() != null) {
          this.addRenderableWidget(this.reconnectButton);
          this.addRenderableWidget(this.autoReconnectButton);
       }
@@ -190,27 +180,57 @@ public class DisconnectedScreenMixin extends Screen {
       super.render(graphics, mouseX, mouseY, partialTick);
    }
 
+   @Unique
+   private boolean canReconnect() {
+      if (this.reconnectTarget == null || this.minecraft == null || ClientContext.serverStateManager == null) {
+         return false;
+      }
+      ServerData current = ClientContext.serverStateManager.getServerData();
+      return this.reconnectTarget.canStart(
+         this.minecraft.screen == this, current, current == null ? null : current.ip
+      );
+   }
+
+   @Unique
+   private void startReconnect(AutoReconnectModule module, boolean automatic) {
+      if (!this.canReconnect()) {
+         return;
+      }
+      ServerData current = ClientContext.serverStateManager.getServerData();
+      if (!this.reconnectTarget.tryStart(
+         this.minecraft.screen == this, current, current == null ? null : current.ip,
+         () -> {
+            if (!automatic) {
+               return true;
+            }
+            if (!module.isToggled() || ClientContext.serverStateManager.autoLogged) {
+               return false;
+            }
+            module.attempts.select(this.reconnectTarget.address());
+            return module.attempts.claim(module.attemptsSetting.getValue());
+         }
+      )) {
+         return;
+      }
+      ConnectScreen.startConnecting(
+         new JoinMultiplayerScreen(new TitleScreen()),
+         this.minecraft,
+         ServerAddress.parseString(this.reconnectTarget.address()),
+         this.reconnectTarget.data(),
+         true,
+         null
+      );
+   }
+
    private void tryAutoReconnect() {
       AutoReconnectModule module = MixinModuleRegistry.disconnectAutoReconnect;
-      if (module == null || !module.isToggled() || this.reconnectStarted
-         || this.minecraft.screen != this || this.reconnectServer == null
-         || ClientContext.serverStateManager == null
-         || ClientContext.serverStateManager.autoLogged
-         || ClientContext.serverStateManager.getServerData() != this.reconnectServer) {
+      if (module == null || !module.isToggled() || !this.canReconnect()
+         || ClientContext.serverStateManager.autoLogged) {
          return;
       }
 
-      if (this.getReconnectSecondsRemaining(module) <= 0.0F
-         && module.attempts.claim(module.attemptsSetting.getValue())) {
-         this.reconnectStarted = true;
-         ConnectScreen.startConnecting(
-            new JoinMultiplayerScreen(new TitleScreen()),
-            this.minecraft,
-            ServerAddress.parseString(this.reconnectServer.ip),
-            this.reconnectServer,
-            true,
-            null
-         );
+      if (this.getReconnectSecondsRemaining(module) <= 0.0F) {
+         this.startReconnect(module, true);
       }
    }
 
