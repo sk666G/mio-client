@@ -1095,6 +1095,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.waitForScreen(null);
          if ("1".equals(System.getenv("SCHIZO_STABILITY_SMOKE"))) {
             verifyRepeatedClientLifecycle(context);
+            TitanGuiLifecycleStress.verify(context);
          }
       }
 
