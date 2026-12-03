@@ -37,7 +37,7 @@ Other mods listed under `suggests` in `fabric.mod.json` are optional.
 
 ## Guides
 
-- [HUD Studio](docs/HUD_EDITOR.md)
+- [HUD Editor](docs/HUD_EDITOR.md)
 - [Performance HUD](docs/PERFORMANCE_HUD.md)
 - [Health diagnostics](docs/HEALTH_DIAGNOSTICS.md)
 - [Module and event profiler](docs/module-profiler.md)

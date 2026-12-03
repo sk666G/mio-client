@@ -1,4 +1,6 @@
-# Expedition workflows and engineering evidence
+# Expedition workflows and engineering evidence — historical PR #167 snapshot
+
+> **Historical implementation note.** This document records the PR #167 branch and baseline below. Verify commands, limits and implementation details against the current source before relying on them; this is not current integration or release evidence. Current release gates are in [Release checklist](RELEASE_CHECKLIST.md).
 
 This document describes Draft PR #167 (`codex/anarchy-workflows-v2`). It is based on
 `lunyx/runtime-validation-v1` at `c2cc55d53dc86e125fcbb9dae54fd1bdcc0ba1a6`.

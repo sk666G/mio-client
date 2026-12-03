@@ -1,4 +1,6 @@
-# Schizo Studio 2.0 — integrated candidate
+# Schizo Studio 2.0 — historical proposal (superseded)
+
+> **Archived, not approved.** This proposal describes the abandoned centered, one-category-at-a-time Studio redesign and its crimson/graphite identity. It is not the current Schizo GUI specification and must not guide current UI work. The approved original Mio-style layout and Zio Red palette are documented in [Visual identity](VISUAL_IDENTITY.md); current release gates are in [Release checklist](RELEASE_CHECKLIST.md).
 
 ## Workspace
 

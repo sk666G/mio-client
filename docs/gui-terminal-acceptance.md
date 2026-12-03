@@ -1,4 +1,6 @@
-# GUI release acceptance — consolidated PR #301
+# GUI acceptance record — historical PR #301
+
+> **Historical archive only.** Every SHA, workflow, artifact, inventory and acceptance note below belongs to the older PR #301 candidate. It is not current candidate evidence, release approval or the approved GUI specification. For current Mio-style/Zio Red requirements see [Visual identity](VISUAL_IDENTITY.md); for current release gates see [Release checklist](RELEASE_CHECKLIST.md). Re-run relevant checks on the maintainer-designated exact integration head.
 
 ## Candidate and evidence
 

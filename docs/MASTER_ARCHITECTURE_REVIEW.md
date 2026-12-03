@@ -1,4 +1,6 @@
-# Master architecture review
+# Master architecture review — historical snapshot
+
+> **Historical static review.** The branch names and SHAs below describe an earlier hardening snapshot. This is not a complete audit of the current candidate or parallel-agent changes; source contracts may have changed since it was written. Revalidate every finding against the exact integration head. Current release limitations and gates are tracked in [Known limitations](KNOWN_LIMITATIONS.md) and [Release checklist](RELEASE_CHECKLIST.md).
 
 **Current review branch:** `lunyx/full-client-hardening-v1` (based on `lunyx/post-v8-verified-freeze-v1` at `0555771`)  
 **Historical integration base:** `lunyx/safe-mode` at `684333a2edce978cc7673ae3277c4d65d92f1d63`  
