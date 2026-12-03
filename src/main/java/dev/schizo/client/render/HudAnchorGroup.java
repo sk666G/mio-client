@@ -78,10 +78,6 @@ public class HudAnchorGroup implements ClientAccess, GuiElement {
       int screenWidth = window.getGuiScaledWidth(), screenHeight = window.getGuiScaledHeight();
       poseStack.pushPose();
       try {
-         if (this.anchor != HudAnchor.NONE) {
-            poseStack.translate(hud.getParallaxOffset());
-         }
-
          boolean anchored = this.anchor != HudAnchor.NONE;
          boolean bottom = anchored && this.anchor.getVerticalAlignment() == HudVerticalAlignment.BOTTOM;
          float cursor = 0F;
@@ -89,15 +85,30 @@ public class HudAnchorGroup implements ClientAccess, GuiElement {
             // Measure every row before placing any row. Previously the next
             // row was clamped against its previous frame's dimensions.
             float totalHeight = 0F;
+            float widest = 0F;
             for (int i = 0; i < this.widgets.size(); i++) {
                HudWidgetRenderer widget = (HudWidgetRenderer)this.widgets.get(i);
                this.measureWidget(widget);
                totalHeight += HudWidgetPosition.stackExtent(widget.getDimensions()[1]);
+               widest = Math.max(widest, HudWidgetPosition.stackExtent(widget.getDimensions()[0]));
             }
             boolean right = this.anchor.getHorizontalAlignment() == HudHorizontalAlignment.RIGHT;
             float inset = bottom ? this.getBottomMargin(hud, right)
                : hud.getSafeY() + (right ? hud.getEffectIconOffset() : 0F);
             cursor = HudWidgetPosition.stackEdge(screenHeight, totalHeight, inset, bottom);
+            // Editor geometry, hover targets and resize handles must share the
+            // same coordinates. Apply parallax only to in-game presentation.
+            if (HudWidgetRenderer.renderingHud) {
+               var parallax = hud.getParallaxOffset();
+               if (parallax.x != 0D || parallax.y != 0D) {
+                  float left = HudWidgetPosition.clampToViewport(
+                     this.calculateX(hud, screenWidth, widest, this.anchor.getHorizontalAlignment()), screenWidth, widest);
+                  float top = bottom ? cursor - totalHeight : cursor;
+                  poseStack.translate(
+                     HudWidgetPosition.clampTranslation(parallax.x, screenWidth, left, widest),
+                     HudWidgetPosition.clampTranslation(parallax.y, screenHeight, top, totalHeight), 0D);
+               }
+            }
          }
 
          for (int widgetIndex = 0; widgetIndex < this.widgets.size(); widgetIndex++) {

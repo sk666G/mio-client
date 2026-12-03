@@ -51,6 +51,14 @@ public final class HudWidgetPosition {
       return bottom ? viewport - Math.min(margin, available) : Math.min(margin, available);
    }
 
+   /** Limit a common presentation translation without changing stored positions or row spacing. */
+   static double clampTranslation(double requested, float viewport, float leading, float extent) {
+      if (!Double.isFinite(requested) || !Float.isFinite(viewport) || !Float.isFinite(leading)
+         || !Float.isFinite(extent) || viewport <= 0F || extent <= 0F || leading < 0F
+         || (double)leading + extent > viewport) return 0D;
+      return Math.max(-(double)leading, Math.min(requested, (double)viewport - leading - extent));
+   }
+
    /** Align content against an already sampled widget position, retaining arithmetic order. */
    static float contentX(float widgetX, float widgetWidth, float contentWidth,
                          boolean centered, int horizontalDirection) {

@@ -85,6 +85,16 @@ class HudWidgetPositionTest {
    }
 
    @Test
+   void parallaxPreservesACommonViewportSafeTranslation() {
+      assertEquals(2D, HudWidgetPosition.clampTranslation(2D, 100F, 5F, 90F));
+      assertEquals(5D, HudWidgetPosition.clampTranslation(20D, 100F, 5F, 90F));
+      assertEquals(-5D, HudWidgetPosition.clampTranslation(-20D, 100F, 5F, 90F));
+      assertEquals(0D, HudWidgetPosition.clampTranslation(2D, 100F, 0F, 100F));
+      assertEquals(0D, HudWidgetPosition.clampTranslation(-2D, 100F, 0F, 110F));
+      assertEquals(0D, HudWidgetPosition.clampTranslation(Double.NaN, 100F, 5F, 90F));
+   }
+
+   @Test
    void treatsInvalidWidgetDimensionsAsViewportSized() {
       assertEquals(0.0F, HudWidgetPosition.clampToViewport(100.0F, 800.0F, Float.NaN));
    }
