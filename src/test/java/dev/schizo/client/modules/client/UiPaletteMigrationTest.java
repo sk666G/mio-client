@@ -75,18 +75,18 @@ class UiPaletteMigrationTest {
       assertEquals(UiPaletteMigration.Action.KEEP, UiPaletteMigration.resolve(PaletteChoice.CUSTOM, old));
    }
 
-   @Test void migratesFormerCrimsonOnlyWhenNamedAndUnmodified() {
+   @Test void preservesFormerCrimsonEvenWhenNamedAndUnmodified() {
       var old = UiPaletteMigration.FORMER_CRIMSON;
-      assertEquals(UiPaletteMigration.Action.MIGRATE_LEGACY, UiPaletteMigration.resolve(PaletteChoice.SCHIZO, old));
+      assertEquals(UiPaletteMigration.Action.PRESERVE_CUSTOM, UiPaletteMigration.resolve(PaletteChoice.SCHIZO, old));
       assertEquals(UiPaletteMigration.Action.KEEP, UiPaletteMigration.resolve(PaletteChoice.CUSTOM, old));
       assertEquals(UiPaletteMigration.Action.PRESERVE_CUSTOM, UiPaletteMigration.resolve(PaletteChoice.SCHIZO,
          new UiPalette(old.accent(), Color.BLACK, old.button(), old.enabled(), old.tint(), old.gradient())));
    }
 
-   @Test void migratesExactRedPresetsButPreservesCustomColors() {
-      assertEquals(UiPaletteMigration.Action.MIGRATE_LEGACY,
+   @Test void preservesExactRedPresetsAndCustomColors() {
+      assertEquals(UiPaletteMigration.Action.PRESERVE_CUSTOM,
          UiPaletteMigration.resolve(PaletteChoice.MIO, UiPaletteMigration.FORMER_RED_MIO));
-      assertEquals(UiPaletteMigration.Action.MIGRATE_LEGACY,
+      assertEquals(UiPaletteMigration.Action.PRESERVE_CUSTOM,
          UiPaletteMigration.resolve(PaletteChoice.SCHIZO, UiPaletteMigration.FORMER_RED_SCHIZO));
       assertEquals(UiPaletteMigration.Action.KEEP,
          UiPaletteMigration.resolve(PaletteChoice.CUSTOM, UiPaletteMigration.FORMER_RED_MIO));
