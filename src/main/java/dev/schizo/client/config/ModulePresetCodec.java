@@ -16,7 +16,6 @@ import dev.schizo.client.modules.Module;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
@@ -65,11 +64,7 @@ public final class ModulePresetCodec {
       } catch (CharacterCodingException malformed) {
          throw new IllegalArgumentException("Preset payload contains invalid UTF-8", malformed);
       }
-      JsonElement parsedJson = JsonParser.parseString(jsonText);
-      if (!parsedJson.isJsonObject()) {
-         throw new IllegalArgumentException("Preset payload must contain a JSON object");
-      }
-      return parsedJson.getAsJsonObject();
+      return ConfigJson.parseObject(jsonText);
    }
 
    private String readModuleConfigName(JsonObject presetJson) {

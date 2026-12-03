@@ -19,7 +19,7 @@ import dev.schizo.client.utils.FileUtils;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import dev.schizo.client.config.ConfigJson;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.DirectoryStream;
@@ -246,7 +246,7 @@ public final class PresetRegistry extends Registry<PresetData> {
          if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)) return false;
          String json=ConfigFileReader.readUtf8(path,MAX_PRESET_BYTES);
          try {
-            return expected.equals(new PresetData(expected.getName(),JsonParser.parseString(json).getAsJsonObject()));
+            return expected.equals(new PresetData(expected.getName(),ConfigJson.parseObject(json)));
          } catch(RuntimeException invalid) {
             return false;
          }
@@ -318,7 +318,7 @@ public final class PresetRegistry extends Registry<PresetData> {
                      String name = PresetNameValidator.normalize(rawName);
                      String serialized = ConfigFileReader.readUtf8(file, MAX_PRESET_BYTES);
                      if (serialized.isEmpty()) continue;
-                     JsonObject contents = JsonParser.parseString(serialized).getAsJsonObject();
+                     JsonObject contents = ConfigJson.parseObject(serialized);
                      PresetData existing = loaded.get(name);
                      if (existing == null || name.compareTo(existing.getName()) < 0) {
                         loaded.put(name, new PresetData(name, contents));

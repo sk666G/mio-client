@@ -17,7 +17,6 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import dev.schizo.client.ClientAccess;
 import dev.schizo.client.ClientContext;
 import java.io.IOException;
@@ -74,11 +73,7 @@ public final class LegacySocialMigration implements ClientAccess {
    }
 
    static List<String> parseFriends(String serialized) {
-      JsonElement parsed = JsonParser.parseString(serialized);
-      if (!parsed.isJsonObject()) {
-         throw new IllegalArgumentException("Legacy friends configuration must be an object");
-      }
-      JsonElement friendsElement = parsed.getAsJsonObject().get("friends");
+      JsonElement friendsElement = ConfigJson.parseObject(serialized).get("friends");
       if (friendsElement == null || !friendsElement.isJsonArray()) {
          throw new IllegalArgumentException("Legacy friends configuration is missing its friends array");
       }

@@ -32,7 +32,7 @@ import dev.schizo.client.settings.options.PresetCategory;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import dev.schizo.client.config.ConfigJson;
 import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.Files;
@@ -131,7 +131,7 @@ public final class ConfigurationManager implements ClientAccess {
                // Only confirmed absence is a normal first-run configuration.
                if (!Files.notExists(configPath, LinkOption.NOFOLLOW_LINKS)) {
                   String configText = ConfigFileReader.readUtf8(configPath, (int)ConfigurationBackupManager.MAX_CONFIG_BYTES);
-                  JsonObject configJson = JsonParser.parseString(configText).getAsJsonObject();
+                  JsonObject configJson = ConfigJson.parseObject(configText);
                   configurable.validateForLoad(configJson);
                   JsonStateTransaction.apply(
                      configurable::toJson,
