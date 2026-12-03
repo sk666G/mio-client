@@ -15,6 +15,7 @@ import dev.schizo.client.events.MinecraftRunTickEvent;
 import dev.schizo.client.events.MinecraftDisconnectEvent;
 import dev.schizo.client.events.RotationRequestEvent;
 import dev.schizo.client.events.bus.EventBus;
+import dev.schizo.client.modules.Module;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -34,7 +35,8 @@ public final class TaskScheduler implements ClientAccess {
    }
 
    public boolean scheduleRotationTask(Object owner, Runnable task, int delay) {
-      return this.rotationTasks.enqueue(owner, task, delay);
+      Runnable guardedTask = guardOwnedTask(owner, task);
+      return guardedTask != null && this.rotationTasks.enqueue(owner, guardedTask, delay);
    }
 
    public boolean scheduleRunTickTask(Runnable task) {
@@ -42,7 +44,30 @@ public final class TaskScheduler implements ClientAccess {
    }
 
    public boolean scheduleRunTickTask(Object owner, Runnable task) {
-      return this.runTickTasks.enqueue(owner, task, 1);
+      Runnable guardedTask = guardOwnedTask(owner, task);
+      return guardedTask != null && this.runTickTasks.enqueue(owner, guardedTask, 1);
+   }
+
+   private static Runnable guardOwnedTask(Object owner, Runnable task) {
+      java.util.Objects.requireNonNull(task, "task");
+      if (!(owner instanceof Module module)) {
+         return task;
+      }
+      long expectedGeneration = module.getLifecycleGeneration();
+      if (!ownsTask(module, expectedGeneration)) {
+         return null;
+      }
+      return () -> {
+         if (ownsTask(module, expectedGeneration)) {
+            task.run();
+         }
+      };
+   }
+
+   static boolean ownsTask(Module module, long expectedGeneration) {
+      return module != null
+         && module.isToggled()
+         && module.getLifecycleGeneration() == expectedGeneration;
    }
 
    public int cancelOwnedTasks(Object owner) {

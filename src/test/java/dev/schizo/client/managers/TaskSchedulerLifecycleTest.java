@@ -9,6 +9,32 @@ import org.junit.jupiter.api.Test;
 
 class TaskSchedulerLifecycleTest {
    @Test
+   void moduleOwnedWorkRequiresTheSameActiveGeneration() {
+      TestModule module = new TestModule();
+      assertFalse(TaskScheduler.ownsTask(module, module.getLifecycleGeneration()));
+
+      module.enable();
+      long firstGeneration = module.getLifecycleGeneration();
+      assertTrue(TaskScheduler.ownsTask(module, firstGeneration));
+
+      module.disable();
+      assertFalse(TaskScheduler.ownsTask(module, firstGeneration));
+      module.enable();
+      try {
+         assertTrue(TaskScheduler.ownsTask(module, module.getLifecycleGeneration()));
+         assertFalse(TaskScheduler.ownsTask(module, firstGeneration));
+      } finally {
+         module.disable();
+      }
+   }
+
+   private static final class TestModule extends dev.schizo.client.modules.Module {
+      private TestModule() {
+         super("SchedulerLifecycleTest", dev.schizo.client.modules.ModuleCategory.MISC);
+      }
+   }
+
+   @Test
    void unavailableClientDoesNotLeakReservedCapacity() {
       assertNull(Minecraft.getInstance());
       TaskScheduler scheduler = new TaskScheduler();

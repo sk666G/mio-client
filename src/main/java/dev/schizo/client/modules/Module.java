@@ -44,6 +44,7 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
    private final String[] aliases;
    private Keybind keybind;
    private boolean enabled;
+   private volatile long lifecycleGeneration;
    // Lifecycle hooks may call back into this module. Never overlap two transitions.
    private boolean enabling;
    private boolean disabling;
@@ -113,11 +114,13 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
       }
       this.compatibilityPolicySuppressed = false;
       this.pauseReason = null;
+      this.lifecycleGeneration++;
       this.enabled = true;
       EventBus eventBus = ClientAccess.eventBus;
       try {
          eventBus.subscribe(this);
       } catch (RuntimeException | Error subscriptionFailure) {
+         this.lifecycleGeneration++;
          this.enabled = false;
          try {
             eventBus.unsubscribe(this);
@@ -162,6 +165,7 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
       }
 
       if (lifecycleFailure != null) {
+         this.lifecycleGeneration++;
          this.enabled = false;
          this.compatibilityPolicySuppressed = false;
          lifecycleFailure = this.releaseOwnedWork(lifecycleFailure);
@@ -231,6 +235,11 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
    @Override
    public boolean isToggled() {
       return this.enabled;
+   }
+
+   /** Identifies the current activation; deferred work must not cross this boundary. */
+   public final long getLifecycleGeneration() {
+      return this.lifecycleGeneration;
    }
 
    /** Describes the most recently evaluated pause condition without running module logic from the GUI. */
@@ -438,6 +447,7 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
 
    private void finishDisable() {
       this.disabling = true;
+      this.lifecycleGeneration++;
       this.enabled = false;
       try {
          EventBus eventBus = ClientAccess.eventBus;
