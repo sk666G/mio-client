@@ -101,7 +101,10 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       String searchText = this.searchBox.getValue();
       switch (keyCode) {
          case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
-            String completedSearch = TextUtils.normalizeKeyboardLayout(searchText + this.searchCompletion);
+            var selection = ClickGuiSearchText.selection(searchText.length(), this.searchBox.getCursorPosition(),
+               ((EditBoxSelectionAccessor)this.searchBox).schizo$getSelectionAnchor());
+            String completedSearch = TextUtils.normalizeKeyboardLayout(
+               ClickGuiSearchText.submittedQuery(searchText, this.searchCompletion, selection));
             if (!completedSearch.isEmpty()) {
                boolean foundModule = false;
                for (Panel panel : this.panels) {
@@ -232,8 +235,12 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
                this.openModuleComponents.remove(component);
                this.openModuleComponents.add(component);
                component.startSearchHighlight();
-               panel.resetScroll();
+               // Explicit reveal must expose the requested row, not merely the first match.
                this.reset();
+               panel.revealModuleHeader(component);
+               // Raise in memory only, as keyboard navigation does; do not rewrite saved layout.
+               this.panels.remove(panel);
+               this.panels.add(panel);
                return true;
             }
          }
@@ -704,6 +711,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
                         }
                      }
                   }
+                  String preferred = null;
                   for (Object moduleEntry : (List)ClientContext.moduleRegistry.getRegistry()) {
                      Module module = (Module)moduleEntry;
                      if (module instanceof HUDModule || module instanceof HudWidgetModule) {
@@ -711,13 +719,14 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
                      }
                      String suffix = ClickGuiSearchText.completionSuffix(module.getName(), normalizedQuery);
                      if (suffix != null) {
-                        this.searchCompletion = suffix;
-                        return;
+                        preferred = ClickGuiSearchText.preferredSuffix(preferred, suffix);
+                        if (preferred.isEmpty()) break;
                      }
                   }
+                  this.searchCompletion = preferred == null ? "" : preferred;
+               } else {
+                  this.searchCompletion = "";
                }
-
-               this.searchCompletion = "";
             }
          );
       this.addRenderableWidget(this.searchBox);
