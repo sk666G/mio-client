@@ -265,12 +265,18 @@ public class WebhookNotifsModule extends Module {
             Setting<Boolean> pingOption = this.pingSetting;
             Boolean pingEveryone = pingOption.getValue();
             if (pingEveryone) {
-               this.pingPending = true;
-               this.pingGeneration++;
+               this.markPingPending();
             }
          }
 
          this.enqueueLines(lines);
+      }
+   }
+
+   void markPingPending() {
+      synchronized (this.pendingMessages) {
+         this.pingPending = true;
+         this.pingGeneration++;
       }
    }
 

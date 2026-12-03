@@ -43,7 +43,12 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
    private final List<Setting<?>> settings;
    private final String[] aliases;
    private Keybind keybind;
-   private boolean enabled;
+   private volatile boolean enabled;
+   private volatile long lifecycleGeneration;
+   // Lifecycle hooks may call back into this module. Never overlap two transitions.
+   private boolean enabling;
+   private boolean disabling;
+   private boolean disableRequested;
    private String pauseReason;
    private boolean drawn;
    private boolean workInProgress;
@@ -85,6 +90,17 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
 
    @Override
    public void enable() {
+      if (this.enabling || this.disabling) return;
+      this.enabling = true;
+      try {
+         this.enableInternal();
+      } finally {
+         this.enabling = false;
+         this.disableRequested = false;
+      }
+   }
+
+   private void enableInternal() {
       if (SafeModeManager.GLOBAL.isActive()) {
          return;
       }
@@ -98,11 +114,13 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
       }
       this.compatibilityPolicySuppressed = false;
       this.pauseReason = null;
+      this.lifecycleGeneration++;
       this.enabled = true;
       EventBus eventBus = ClientAccess.eventBus;
       try {
          eventBus.subscribe(this);
       } catch (RuntimeException | Error subscriptionFailure) {
+         this.lifecycleGeneration++;
          this.enabled = false;
          try {
             eventBus.unsubscribe(this);
@@ -120,7 +138,8 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
       } catch (RuntimeException | Error notificationFailure) {
          lifecycleFailure = notificationFailure;
       }
-      if (lifecycleFailure == null && !this.enabled) {
+      if (lifecycleFailure == null && this.disableRequested) {
+         this.finishDisable();
          return;
       }
       boolean toggleHookStarted = false;
@@ -136,7 +155,7 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
       }
 
       boolean enableHookStarted = false;
-      if (lifecycleFailure == null && this.enabled) {
+      if (lifecycleFailure == null && !this.disableRequested) {
          try {
             enableHookStarted = true;
             this.onEnable();
@@ -146,13 +165,11 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
       }
 
       if (lifecycleFailure != null) {
-         if (ClientContext.taskScheduler != null) {
-            ClientContext.taskScheduler.cancelOwnedTasks(this);
-         }
-         this.clearOwnedInputOverrides();
-         eventBus.unsubscribe(this);
+         this.lifecycleGeneration++;
          this.enabled = false;
          this.compatibilityPolicySuppressed = false;
+         lifecycleFailure = this.releaseOwnedWork(lifecycleFailure);
+         lifecycleFailure = attemptCleanup(lifecycleFailure, () -> eventBus.unsubscribe(this));
 
          try {
             eventBus.postCleanup(new ModuleToggleEvent(this));
@@ -172,7 +189,7 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
             }
          }
 
-         if (enableHookStarted) {
+         if (enableHookStarted || this.disableRequested) {
             try {
                this.onDisable();
             } catch (RuntimeException | Error cleanupFailure) {
@@ -182,12 +199,16 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
             }
          }
 
+         // Rollback callbacks can themselves enqueue work. A failed activation owns
+         // no surviving deferred work or pending input, even if cleanup failed.
+         lifecycleFailure = this.releaseOwnedWork(lifecycleFailure);
          ClientAccess.logger.error("Module {} failed while enabling and was rolled back", this.getName(), lifecycleFailure);
          if (lifecycleFailure instanceof RuntimeException runtimeFailure) {
             throw runtimeFailure;
          }
          throw (Error)lifecycleFailure;
       }
+      if (this.disableRequested) this.finishDisable();
    }
 
    public boolean unregister(Setting<?> setting) {
@@ -214,6 +235,11 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
    @Override
    public boolean isToggled() {
       return this.enabled;
+   }
+
+   /** Identifies the current activation; deferred work must not cross this boundary. */
+   public final long getLifecycleGeneration() {
+      return this.lifecycleGeneration;
    }
 
    /** Describes the most recently evaluated pause condition without running module logic from the GUI. */
@@ -409,52 +435,52 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
    }
 
    private void disableInternal() {
-      if (!this.isToggled()) {
+      if (this.disabling || !this.isToggled()) return;
+      if (this.enabling) {
+         // Complete the current activation callback before cleanup: otherwise the
+         // callback can acquire resources after onDisable has already released them.
+         this.disableRequested = true;
          return;
       }
-      EventBus eventBus = ClientAccess.eventBus;
-      if (ClientContext.taskScheduler != null) {
-         ClientContext.taskScheduler.cancelOwnedTasks(this);
-      }
-      this.clearOwnedInputOverrides();
-      eventBus.unsubscribe(this);
+      this.finishDisable();
+   }
+
+   private void finishDisable() {
+      this.disabling = true;
+      this.lifecycleGeneration++;
       this.enabled = false;
-
-      Throwable lifecycleFailure = null;
       try {
-         eventBus.post(new ModuleToggleEvent(this));
-      } catch (RuntimeException | Error notificationFailure) {
-         lifecycleFailure = notificationFailure;
-      }
-
-      try {
-         this.onToggle();
-      } catch (RuntimeException | Error toggleFailure) {
-         if (lifecycleFailure != null && lifecycleFailure != toggleFailure) {
-            lifecycleFailure.addSuppressed(toggleFailure);
-         } else if (lifecycleFailure == null) {
-            lifecycleFailure = toggleFailure;
+         EventBus eventBus = ClientAccess.eventBus;
+         Throwable lifecycleFailure = this.releaseOwnedWork(null);
+         lifecycleFailure = attemptCleanup(lifecycleFailure, () -> eventBus.unsubscribe(this));
+         lifecycleFailure = attemptCleanup(lifecycleFailure, () -> eventBus.postCleanup(new ModuleToggleEvent(this)));
+         lifecycleFailure = attemptCleanup(lifecycleFailure, this::onToggle);
+         lifecycleFailure = attemptCleanup(lifecycleFailure, this::onDisable);
+         if (lifecycleFailure != null) {
+            ClientAccess.logger.error("Module {} failed while disabling", this.getName(), lifecycleFailure);
+            if (lifecycleFailure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
+            throw (Error)lifecycleFailure;
          }
+      } finally {
+         this.disabling = false;
       }
+   }
 
+   private Throwable releaseOwnedWork(Throwable failure) {
+      failure = attemptCleanup(failure, () -> {
+         if (ClientContext.taskScheduler != null) ClientContext.taskScheduler.cancelOwnedTasks(this);
+      });
+      return attemptCleanup(failure, this::clearOwnedInputOverrides);
+   }
+
+   private static Throwable attemptCleanup(Throwable primary, Runnable cleanup) {
       try {
-         this.onDisable();
-      } catch (RuntimeException | Error cleanupFailure) {
-         if (lifecycleFailure != null && lifecycleFailure != cleanupFailure) {
-            lifecycleFailure.addSuppressed(cleanupFailure);
-         } else if (lifecycleFailure == null) {
-            lifecycleFailure = cleanupFailure;
-         }
+         cleanup.run();
+      } catch (RuntimeException | Error failure) {
+         if (primary == null) return failure;
+         if (primary != failure) primary.addSuppressed(failure);
       }
-
-      if (lifecycleFailure instanceof RuntimeException runtimeFailure) {
-         ClientAccess.logger.error("Module {} failed while disabling", this.getName(), runtimeFailure);
-         throw runtimeFailure;
-      }
-      if (lifecycleFailure instanceof Error errorFailure) {
-         ClientAccess.logger.error("Module {} failed while disabling", this.getName(), errorFailure);
-         throw errorFailure;
-      }
+      return primary;
    }
 
    private void clearOwnedInputOverrides() {

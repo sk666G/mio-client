@@ -387,9 +387,26 @@ public class FreecamModule extends Module {
    private void onPacketReceive(
       PacketEvent.Receive event
    ) {
+      long expectedGeneration = this.getLifecycleGeneration();
       if (event.getPacket() instanceof ClientboundDisconnectPacket) {
-         this.disable();
+         ClientAccess.schizoMinecraft.executeIfPossible(() -> {
+            if (ownsQueuedDisconnectDisable(
+               this.isToggled(),
+               expectedGeneration,
+               this.getLifecycleGeneration()
+            )) {
+               this.disable();
+            }
+         });
       }
+   }
+
+   static boolean ownsQueuedDisconnectDisable(
+      boolean enabled,
+      long expectedGeneration,
+      long currentGeneration
+   ) {
+      return enabled && expectedGeneration == currentGeneration;
    }
 
    @EventHandler(priority = 1000)

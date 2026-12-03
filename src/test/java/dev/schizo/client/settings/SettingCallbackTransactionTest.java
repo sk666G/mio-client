@@ -7,6 +7,12 @@ import org.junit.jupiter.api.Test;
 
 class SettingCallbackTransactionTest {
    @Test
+   void committedSettingValueIsVolatileForNetworkThreadReaders() throws Exception {
+      var value = Setting.class.getDeclaredField("value");
+      assertTrue(java.lang.reflect.Modifier.isVolatile(value.getModifiers()));
+   }
+
+   @Test
    void failedCallbackRestoresCommittedStagedAndPreviousValues() {
       BooleanSetting setting = new BooleanSetting("Toggle", false);
       AtomicInteger callbacks = new AtomicInteger();

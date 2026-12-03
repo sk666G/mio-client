@@ -45,6 +45,7 @@ import dev.schizo.client.managers.RenderStateManager;
 import dev.schizo.client.utils.collections.NamedIdentifier;
 import dev.schizo.client.managers.ModuleRegistry;
 import dev.schizo.client.modules.Module;
+import dev.schizo.client.modules.DeferredModuleActionGuard;
 import dev.schizo.client.modules.ModuleCategory;
 import dev.schizo.client.modules.client.FontsModule;
 import dev.schizo.client.settings.BooleanSetting;
@@ -133,6 +134,7 @@ public class LogoutSpotsModule extends Module {
    private final ElapsedTimer spotCleanupTimer;
    private final Object2ObjectOpenHashMap<String, LogoutSpot> spotsByName;
    private final List<PendingRemoval> pendingRemovals;
+   private volatile long sessionGeneration;
 
 
    private static boolean isPlayerListed(Player player) {
@@ -191,6 +193,7 @@ public class LogoutSpotsModule extends Module {
    }
 
    void clearSessionState() {
+      this.sessionGeneration++;
       synchronized (this.spotsByName) {
          this.spotsByName.clear();
       }
@@ -607,23 +610,35 @@ public class LogoutSpotsModule extends Module {
    private void onPacketReceive(
       PacketEvent.Receive event
    ) {
+      long expectedGeneration = this.sessionGeneration;
       if (event.getPacket() instanceof ClientboundPlayerInfoUpdatePacket packet) {
+         var minecraft = ClientAccess.schizoMinecraft;
+         ClientLevel expectedLevel = minecraft.level;
+         LocalPlayer expectedPlayer = minecraft.player;
+         if (expectedLevel == null || expectedPlayer == null
+            || expectedGeneration != this.sessionGeneration) {
+            return;
+         }
          Iterator entries = packet.newEntries().iterator();
 
          while (entries.hasNext()) {
-            net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket.Entry entry = (net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket.Entry)entries.next();
-            ClientAccess.schizoMinecraft.executeIfPossible((Runnable)() -> {
-               GameProfile profile = entry.profile();
-               String profileName;
-               if (profile == null) {
-                  profileName = "";
-               } else {
-                  profileName = profile.name();
+            ClientboundPlayerInfoUpdatePacket.Entry entry = (ClientboundPlayerInfoUpdatePacket.Entry)entries.next();
+            minecraft.executeIfPossible(() -> {
+               if (!ownsQueuedSessionAction(
+                  this.isToggled(),
+                  expectedGeneration,
+                  this.sessionGeneration,
+                  expectedLevel,
+                  minecraft.level,
+                  expectedPlayer,
+                  minecraft.player
+               )) {
+                  return;
                }
 
-               String playerName = profileName;
-
-               this.removeSpot(playerName);
+               GameProfile profile = entry.profile();
+               String profileName = profile == null ? "" : profile.name();
+               this.removeSpot(profileName);
             });
          }
       }
@@ -647,12 +662,53 @@ public class LogoutSpotsModule extends Module {
          }
       }
 
-      Object2ObjectOpenHashMap<String, LogoutSpot> spots = owner.spotsByName;
-      spots.clear();
+      owner.clearSessionState();
+   }
+
+   static boolean ownsQueuedSessionAction(
+      boolean enabled,
+      long expectedGeneration,
+      long currentGeneration,
+      Object expectedLevel,
+      Object currentLevel,
+      Object expectedPlayer,
+      Object currentPlayer
+   ) {
+      return DeferredModuleActionGuard.isCurrent(
+         enabled,
+         expectedGeneration,
+         currentGeneration,
+         expectedLevel,
+         currentLevel,
+         expectedPlayer,
+         currentPlayer
+      );
+   }
+
+   long sessionGeneration() {
+      return this.sessionGeneration;
    }
 
    public void executeWithSpotLock(Runnable action) {
-      ClientAccess.schizoMinecraft.executeIfPossible((Runnable)() -> {
+      long expectedGeneration = this.sessionGeneration;
+      var minecraft = ClientAccess.schizoMinecraft;
+      ClientLevel expectedLevel = minecraft.level;
+      LocalPlayer expectedPlayer = minecraft.player;
+      if (expectedGeneration != this.sessionGeneration) {
+         return;
+      }
+      minecraft.executeIfPossible(() -> {
+         if (!ownsQueuedSessionAction(
+            this.isToggled(),
+            expectedGeneration,
+            this.sessionGeneration,
+            expectedLevel,
+            minecraft.level,
+            expectedPlayer,
+            minecraft.player
+         )) {
+            return;
+         }
          synchronized (this.spotsByName) {
             action.run();
          }

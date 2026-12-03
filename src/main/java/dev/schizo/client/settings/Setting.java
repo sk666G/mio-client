@@ -29,7 +29,8 @@ public abstract class Setting<T> extends NamedFeature implements ValueProvider<T
    private String boundaryLabel;
    protected Runnable changeCallback;
    private boolean dispatchingChangeCallback;
-   private T value;
+   // Packet-event handlers read committed settings from network threads.
+   private volatile T value;
    private T stagedValue;
    private T minimumValue;
    private T maximumValue;

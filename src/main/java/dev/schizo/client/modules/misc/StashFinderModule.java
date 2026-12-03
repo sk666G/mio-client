@@ -80,7 +80,7 @@ public class StashFinderModule extends Module {
    private final Setting<Boolean> stackedCartsSetting;
    private final Setting<Integer> minimumSetting;
    private final ElapsedTimer soundTimer;
-   private long deferredScanGeneration;
+   private volatile long deferredScanGeneration;
 
    private boolean isNaturalStorage(BlockPos position) {
       ChunkAccess chunkSnapshot = ClientAccess.schizoMinecraft.level.getChunk(position);
@@ -222,7 +222,7 @@ public class StashFinderModule extends Module {
             }
          };
 
-         deferredExecutor.scheduleRotationTask(scanEntities, 15);
+         deferredExecutor.scheduleRotationTask(this, scanEntities, 15);
       }
    }
 

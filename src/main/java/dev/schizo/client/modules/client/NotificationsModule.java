@@ -72,6 +72,7 @@ public class NotificationsModule extends Module {
    private final Random totemRandom;
    private volatile AtomicInteger pendingTotemChats = new AtomicInteger();
    private long totemGeneration;
+   private volatile long moduleNotificationGeneration;
 
    @Override
    public void onEnable() {
@@ -80,11 +81,13 @@ public class NotificationsModule extends Module {
 
    @Override
    public void onDisable() {
+      this.moduleNotificationGeneration++;
       this.invalidateTotemWork();
    }
 
    @EventHandler
    private void onMinecraftDisconnect(MinecraftDisconnectEvent event) {
+      this.moduleNotificationGeneration++;
       this.invalidateTotemWork();
    }
 
@@ -129,6 +132,7 @@ public class NotificationsModule extends Module {
 
    @EventHandler
    private void onModuleToggle(ModuleToggleEvent event) {
+      long expectedGeneration = this.moduleNotificationGeneration;
       if (this.isWorldUnavailable()) {
          return;
       }
@@ -207,8 +211,19 @@ public class NotificationsModule extends Module {
       Module aliasModule = event.getModule();
       String moduleName = AliasRegistry.getModuleAlias(aliasRegistry, aliasModule);
       message.append(Component.literal(moduleName));
-      ClientContext.taskScheduler.scheduleRunTickTask(() -> {
-         if (!this.isToggled()) {
+      if (!ownsQueuedModuleNotification(
+         this.isToggled(),
+         expectedGeneration,
+         this.moduleNotificationGeneration
+      )) {
+         return;
+      }
+      ClientContext.taskScheduler.scheduleRunTickTask(this, () -> {
+         if (!ownsQueuedModuleNotification(
+            this.isToggled(),
+            expectedGeneration,
+            this.moduleNotificationGeneration
+         )) {
             return;
          }
          Module signatureModule = event.getModule();
@@ -309,6 +324,14 @@ public class NotificationsModule extends Module {
          .replace("{name}", playerName)
          .replace("{totems}", Integer.toString(popCount));
       ChatUtils.sendChatOrCommand(chatMessage);
+   }
+
+   static boolean ownsQueuedModuleNotification(
+      boolean enabled,
+      long expectedGeneration,
+      long currentGeneration
+   ) {
+      return enabled && expectedGeneration == currentGeneration;
    }
 
    private Color moduleToggleColor(boolean enabled) {

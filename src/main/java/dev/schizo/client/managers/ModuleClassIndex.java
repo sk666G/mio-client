@@ -12,6 +12,7 @@ package dev.schizo.client.managers;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /** Keeps the module class lookup index consistent with successful registry mutations. */
 final class ModuleClassIndex {
@@ -32,9 +33,23 @@ final class ModuleClassIndex {
       Map<Class<?>, T> index,
       T value
    ) {
+      return unregister(registeredEntries, index, value, ignored -> { });
+   }
+
+   static <T> boolean unregister(
+      Collection<T> registeredEntries,
+      Map<Class<?>, T> index,
+      T value,
+      Consumer<? super T> beforeRemoval
+   ) {
       Objects.requireNonNull(registeredEntries, "registeredEntries");
       Objects.requireNonNull(index, "index");
       Objects.requireNonNull(value, "value");
+      Objects.requireNonNull(beforeRemoval, "beforeRemoval");
+      if (!registeredEntries.contains(value)) {
+         return false;
+      }
+      beforeRemoval.accept(value);
       if (!registeredEntries.remove(value)) {
          return false;
       }

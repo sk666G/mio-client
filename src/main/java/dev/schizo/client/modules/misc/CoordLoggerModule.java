@@ -18,6 +18,7 @@ import dev.schizo.client.managers.ConfigurationManager;
 import dev.schizo.client.utils.world.WorldUtils;
 import dev.schizo.client.utils.FileUtils;
 import dev.schizo.client.modules.Module;
+import dev.schizo.client.modules.DeferredModuleActionGuard;
 import dev.schizo.client.modules.ModuleCategory;
 import dev.schizo.client.settings.BooleanSetting;
 import dev.schizo.client.settings.Setting;
@@ -33,8 +34,10 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 import net.minecraft.client.KeyboardHandler;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket;
 
@@ -44,32 +47,74 @@ public class CoordLoggerModule extends Module {
    private final Setting<Boolean> disconnectSetting;
    private final Setting<Boolean> deathSetting;
    private final Setting<Boolean> fileSetting;
-   private int lastX, lastY, lastZ;
-   private DimensionType lastDimension;
+   // A single immutable snapshot prevents network-thread readers from observing
+   // coordinates assembled from different client ticks.
+   private volatile CoordinateSnapshot cachedCoordinates;
+   private final AtomicLong lifecycleGeneration = new AtomicLong();
    private final Object fileWriteLock = new Object();
 
-   record CoordinateSnapshot(int x, int y, int z, DimensionType dimension) {
+   record CoordinateSnapshot(
+      int x,
+      int y,
+      int z,
+      DimensionType dimension,
+      Object level,
+      Object player
+   ) {
    }
 
    void cacheCoordinates(int x, int y, int z, DimensionType dimension) {
-      this.lastX = x;
-      this.lastY = y;
-      this.lastZ = z;
-      this.lastDimension = dimension;
+      this.cacheCoordinates(x, y, z, dimension, null, null);
+   }
+
+   void cacheCoordinates(int x, int y, int z, DimensionType dimension, Object level, Object player) {
+      this.cachedCoordinates = dimension == null
+         ? null
+         : new CoordinateSnapshot(x, y, z, dimension, level, player);
    }
 
    CoordinateSnapshot snapshotCoordinates() {
-      DimensionType dimension = this.lastDimension;
-      return dimension == null
-         ? null
-         : new CoordinateSnapshot(this.lastX, this.lastY, this.lastZ, dimension);
+      return this.cachedCoordinates;
    }
 
    void clearCachedCoordinates() {
-      this.lastX = 0;
-      this.lastY = 0;
-      this.lastZ = 0;
-      this.lastDimension = null;
+      this.cachedCoordinates = null;
+   }
+
+   long lifecycleGeneration() {
+      return this.lifecycleGeneration.get();
+   }
+
+   boolean isCurrentDeferredSave(
+      CoordinateSnapshot snapshot,
+      long expectedGeneration,
+      Object currentLevel,
+      Object currentPlayer,
+      boolean allowDisconnect
+   ) {
+      if (snapshot == null || !this.isToggled()) {
+         return false;
+      }
+      long currentGeneration = this.lifecycleGeneration.get();
+      if (expectedGeneration != currentGeneration) {
+         return false;
+      }
+      if (DeferredModuleActionGuard.isCurrent(
+         true,
+         expectedGeneration,
+         currentGeneration,
+         snapshot.level(),
+         currentLevel,
+         snapshot.player(),
+         currentPlayer
+      )) {
+         return true;
+      }
+      // A disconnect snapshot remains valid after Minecraft clears its world,
+      // but never after a different world has already been installed.
+      return allowDisconnect
+         && currentLevel == null
+         && (currentPlayer == null || currentPlayer == snapshot.player());
    }
 
    private void appendRetainedEntry(String entry) {
@@ -144,22 +189,37 @@ public class CoordLoggerModule extends Module {
       }
    }
 
-   private void saveCoordinates(String reason) {
+   private void saveCoordinates(String reason, boolean allowDisconnect, long expectedGeneration) {
+      if (this.lifecycleGeneration.get() != expectedGeneration) {
+         return;
+      }
       CoordinateSnapshot snapshot = this.snapshotCoordinates();
-      if (snapshot == null) {
+      if (snapshot == null || this.lifecycleGeneration.get() != expectedGeneration) {
          return;
       }
 
-      if (!ClientAccess.schizoMinecraft.isSameThread()) {
-         ClientAccess.schizoMinecraft.executeIfPossible(() -> {
-            if (this.isToggled()) {
-               this.saveCoordinates(snapshot, reason);
-            }
-         });
+      Minecraft minecraft = ClientAccess.schizoMinecraft;
+      Runnable save = () -> {
+         if (this.isCurrentDeferredSave(
+            snapshot,
+            expectedGeneration,
+            minecraft.level,
+            minecraft.player,
+            allowDisconnect
+         )) {
+            this.saveCoordinates(snapshot, reason);
+         }
+      };
+
+      if (minecraft.isSameThread()) {
+         save.run();
          return;
       }
-
-      this.saveCoordinates(snapshot, reason);
+      try {
+         minecraft.executeIfPossible(save);
+      } catch (RuntimeException dispatchFailure) {
+         ClientAccess.logger.warn("Could not dispatch coordinate save to the client thread", dispatchFailure);
+      }
    }
 
    private void saveCoordinates(CoordinateSnapshot snapshot, String reason) {
@@ -188,9 +248,10 @@ public class CoordLoggerModule extends Module {
 
    @EventHandler
    private void onDisconnect(MinecraftDisconnectEvent event) {
+      long expectedGeneration = this.lifecycleGeneration.get();
       try {
-         if (ClientAccess.schizoMinecraft.player != null && this.disconnectSetting.getValue()) {
-            this.saveCoordinates("Disconnect");
+         if (this.disconnectSetting.getValue()) {
+            this.saveCoordinates("Disconnect", true, expectedGeneration);
          }
       } finally {
          this.clearCachedCoordinates();
@@ -204,11 +265,14 @@ public class CoordLoggerModule extends Module {
          this.clearCachedCoordinates();
          return;
       }
+      Minecraft minecraft = ClientAccess.schizoMinecraft;
       this.cacheCoordinates(
          player.getBlockX(),
          player.getBlockY(),
          player.getBlockZ(),
-         WorldUtils.getDimension()
+         WorldUtils.getDimension(),
+         minecraft.level,
+         player
       );
    }
 
@@ -216,23 +280,32 @@ public class CoordLoggerModule extends Module {
    private void onPacketReceive(
       PacketEvent.Receive event
    ) {
+      long expectedGeneration = this.lifecycleGeneration.get();
       if (event.getPacket() instanceof ClientboundPlayerCombatKillPacket) {
-         Setting<Boolean> deathSettingSnapshot = this.deathSetting;
-         Boolean saveOnDeath = deathSettingSnapshot.getValue();
-         if (saveOnDeath) {
-
-            this.saveCoordinates("Death");
+         try {
+            ClientAccess.schizoMinecraft.executeIfPossible(() -> {
+               if (!this.isToggled()
+                  || this.lifecycleGeneration.get() != expectedGeneration
+                  || !this.deathSetting.getValue()) {
+                  return;
+               }
+               this.saveCoordinates("Death", false, expectedGeneration);
+            });
+         } catch (RuntimeException dispatchFailure) {
+            ClientAccess.logger.warn("Could not dispatch coordinate death save to the client thread", dispatchFailure);
          }
       }
    }
 
    @Override
    public void onEnable() {
+      this.lifecycleGeneration.incrementAndGet();
       this.clearCachedCoordinates();
    }
 
    @Override
    public void onDisable() {
+      this.lifecycleGeneration.incrementAndGet();
       this.clearCachedCoordinates();
    }
 

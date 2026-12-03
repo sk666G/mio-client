@@ -2,6 +2,8 @@ package dev.schizo.client.modules.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import dev.schizo.client.events.MinecraftDisconnectEvent;
 import java.lang.reflect.Field;
@@ -10,6 +12,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class NotificationsModuleSessionTest {
+   @Test
+   void queuedModuleNotificationsRequireTheSameEnabledGeneration() {
+      assertTrue(NotificationsModule.ownsQueuedModuleNotification(true, 4L, 4L));
+      assertFalse(NotificationsModule.ownsQueuedModuleNotification(false, 4L, 4L));
+      assertFalse(NotificationsModule.ownsQueuedModuleNotification(true, 4L, 5L));
+   }
+
    @Test
    void disconnectInvalidatesDelayedTotemWorkGeneration() throws Exception {
       NotificationsModule module = new NotificationsModule();

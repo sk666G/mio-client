@@ -21,6 +21,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class EventBus implements EventDispatcher {
    private final EventProfiler profiler;
@@ -130,7 +131,7 @@ public class EventBus implements EventDispatcher {
       this.listenersByEventClass.compute(eventType, (ignored, current) -> {
          EventListener[] previous = current == null ? new EventListener[0] : current;
          for (EventListener existing : previous) {
-            if (existing == listener || existing.equals(listener)) {
+            if (this.matchesListener(existing, listener)) {
                return previous;
             }
          }
@@ -143,7 +144,7 @@ public class EventBus implements EventDispatcher {
 
          EventListener[] updated = new EventListener[previous.length + 1];
          System.arraycopy(previous, 0, updated, 0, insertionIndex);
-         updated[insertionIndex] = listener;
+         updated[insertionIndex] = new Subscription(listener);
          System.arraycopy(previous, insertionIndex, updated, insertionIndex + 1,
             previous.length - insertionIndex);
          return updated;
@@ -155,7 +156,7 @@ public class EventBus implements EventDispatcher {
       this.listenersByEventClass.computeIfPresent(listener.getEventType(), (ignored, current) -> {
          int kept = 0;
          for (EventListener existing : current) {
-            if (existing != listener && !existing.equals(listener)) {
+            if (!this.matchesListener(existing, listener)) {
                kept++;
             }
          }
@@ -163,13 +164,22 @@ public class EventBus implements EventDispatcher {
             return current;
          }
          if (kept == 0) {
+            for (EventListener existing : current) {
+               if (this.matchesListener(existing, listener) && existing instanceof Subscription subscription) {
+                  subscription.deactivate();
+               }
+            }
             return null;
          }
 
          EventListener[] updated = new EventListener[kept];
          int target = 0;
          for (EventListener existing : current) {
-            if (existing != listener && !existing.equals(listener)) {
+            if (this.matchesListener(existing, listener)) {
+               if (existing instanceof Subscription subscription) {
+                  subscription.deactivate();
+               }
+            } else {
                updated[target++] = existing;
             }
          }
@@ -237,7 +247,19 @@ public class EventBus implements EventDispatcher {
       }
       return event;
    }
+   private boolean matchesListener(EventListener registered, EventListener requested) {
+      if (registered == requested) {
+         return true;
+      }
+      return registered instanceof Subscription subscription
+         ? subscription.matches(requested)
+         : registered.equals(requested);
+   }
+
    private void invokeListener(EventListener listener, Object event) {
+      if (listener instanceof Subscription subscription && !subscription.isActive()) {
+         return;
+      }
       try {
          if (this.profiler.isEnabled()) {
             this.callProfiled(listener, event);
@@ -253,6 +275,64 @@ public class EventBus implements EventDispatcher {
             }
          }
          throw failure;
+      }
+   }
+
+   /**
+    * Each registration gets its own immutable dispatch identity. Unsubscribing
+    * deactivates that identity before publishing the replacement listener array,
+    * so an in-flight dispatch cannot invoke it after a later resubscription.
+    */
+   private static final class Subscription implements EventListener {
+      private final EventListener delegate;
+      private final AtomicBoolean active = new AtomicBoolean(true);
+
+      private Subscription(EventListener delegate) {
+         this.delegate = delegate;
+      }
+
+      private boolean matches(EventListener requested) {
+         return this.delegate == requested || this.delegate.equals(requested);
+      }
+
+      private boolean isActive() {
+         return this.active.get();
+      }
+
+      private void deactivate() {
+         this.active.set(false);
+      }
+
+      @Override
+      public String diagnosticName() {
+         return this.delegate.diagnosticName();
+      }
+
+      @Override
+      public EventProfiler.CallbackHandle profileHandle() {
+         return this.delegate.profileHandle();
+      }
+
+      @Override
+      public boolean isStatic() {
+         return this.delegate.isStatic();
+      }
+
+      @Override
+      public Class<?> getEventType() {
+         return this.delegate.getEventType();
+      }
+
+      @Override
+      public int getPriority() {
+         return this.delegate.getPriority();
+      }
+
+      @Override
+      public void call(Object event) {
+         if (this.active.get()) {
+            this.delegate.call(event);
+         }
       }
    }
 

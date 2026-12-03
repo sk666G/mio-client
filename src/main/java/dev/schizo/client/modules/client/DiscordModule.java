@@ -37,6 +37,7 @@ public class DiscordModule extends Module {
    private static final long CONNECTION_TIMEOUT_MS = 12_000L;
    private final Setting<Boolean> serverSetting;
    private volatile CompletableFuture<IPCClient> connectionFuture;
+   private volatile CompletableFuture<Void> connectionTimeoutFuture;
    private volatile IPCClient activeClient;
    private long startTimestamp;
    private final ElapsedTimer updateTimer;
@@ -66,7 +67,37 @@ public class DiscordModule extends Module {
          }
       }, ClientAccess.executorService);
       this.connectionFuture = pending;
+      CompletableFuture<Void> timeout = CompletableFuture.runAsync(() -> {
+         if (!ownsConnectionTimeout(
+            pending,
+            this.connectionFuture,
+            this.isToggled(),
+            pending.isDone()
+         )) {
+            return;
+         }
+         LOGGER.warn("Discord IPC connection timed out after {} ms; aborting the local transport", CONNECTION_TIMEOUT_MS);
+         client.cancelConnect();
+         Minecraft minecraft = ClientAccess.schizoMinecraft;
+         if (minecraft != null) {
+            minecraft.execute(() -> {
+               if (this.connectionFuture == pending && this.isToggled()) this.toggle();
+            });
+         }
+      }, CompletableFuture.delayedExecutor(
+         CONNECTION_TIMEOUT_MS, TimeUnit.MILLISECONDS, ClientAccess.executorService
+      ));
+      this.connectionTimeoutFuture = timeout;
+      timeout.exceptionally(failure -> null);
+      if (!ownsConnectionTimeout(pending, this.connectionFuture, this.isToggled(), pending.isDone())) {
+         if (this.connectionTimeoutFuture == timeout) {
+            this.connectionTimeoutFuture = null;
+         }
+         timeout.cancel(false);
+      }
+
       pending.whenComplete((connectedClient, failure) -> {
+         this.cancelConnectionTimeout(pending);
          if (failure != null) {
             LOGGER.warn("Discord connection failed: {}", failure.getClass().getSimpleName());
             Minecraft minecraft = ClientAccess.schizoMinecraft;
@@ -89,19 +120,29 @@ public class DiscordModule extends Module {
          }
       });
 
-      CompletableFuture.runAsync(() -> {
-         if (this.connectionFuture != pending || pending.isDone() || !this.isToggled()) return;
-         LOGGER.warn("Discord IPC connection timed out after {} ms; aborting the local transport", CONNECTION_TIMEOUT_MS);
-         client.cancelConnect();
-         Minecraft minecraft = ClientAccess.schizoMinecraft;
-         if (minecraft != null) {
-            minecraft.execute(() -> {
-               if (this.connectionFuture == pending && this.isToggled()) this.toggle();
-            });
-         }
-      }, CompletableFuture.delayedExecutor(
-         CONNECTION_TIMEOUT_MS, TimeUnit.MILLISECONDS, ClientAccess.executorService
-      )).exceptionally(failure -> null);
+   }
+
+   static boolean ownsConnectionTimeout(
+      Object expectedFuture,
+      Object currentFuture,
+      boolean enabled,
+      boolean connectionComplete
+   ) {
+      return enabled
+         && !connectionComplete
+         && expectedFuture != null
+         && expectedFuture == currentFuture;
+   }
+
+   private void cancelConnectionTimeout(CompletableFuture<IPCClient> owner) {
+      if (this.connectionFuture != owner) {
+         return;
+      }
+      CompletableFuture<Void> timeout = this.connectionTimeoutFuture;
+      this.connectionTimeoutFuture = null;
+      if (timeout != null) {
+         timeout.cancel(false);
+      }
    }
 
    static boolean ownsCompletedConnection(
@@ -210,6 +251,11 @@ public class DiscordModule extends Module {
    }
 
    public void closeClient() {
+      CompletableFuture<Void> timeout = this.connectionTimeoutFuture;
+      this.connectionTimeoutFuture = null;
+      if (timeout != null) {
+         timeout.cancel(false);
+      }
       CompletableFuture<IPCClient> pending = this.connectionFuture;
       IPCClient client = this.activeClient;
       this.connectionFuture = null;

@@ -9,6 +9,23 @@ import org.junit.jupiter.api.Test;
 
 class WebhookNotifsModuleLifecycleTest {
    @Test
+   void pingRequestsUpdateTheirGenerationUnderTheDeliveryLock() throws Exception {
+      WebhookNotifsModule module = new WebhookNotifsModule();
+      Field pending = WebhookNotifsModule.class.getDeclaredField("pingPending");
+      Field generation = WebhookNotifsModule.class.getDeclaredField("pingGeneration");
+      pending.setAccessible(true);
+      generation.setAccessible(true);
+
+      module.markPingPending();
+      assertTrue(pending.getBoolean(module));
+      assertEquals(1L, generation.getLong(module));
+
+      module.markPingPending();
+      assertTrue(pending.getBoolean(module));
+      assertEquals(2L, generation.getLong(module));
+   }
+
+   @Test
    void disableClearsQueueSessionDedupeState() throws Exception {
       WebhookNotifsModule module = new WebhookNotifsModule();
       Field previousQueueMessage = previousQueueMessageField();

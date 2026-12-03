@@ -15,6 +15,14 @@ import org.junit.jupiter.api.Test;
 
 class ModuleLifecycleTest {
    @Test
+   void enabledStateIsVolatileForCrossThreadLifecycleGuards() throws Exception {
+      var enabled = Module.class.getDeclaredField("enabled");
+      assertTrue(java.lang.reflect.Modifier.isVolatile(enabled.getModifiers()));
+      var generation = Module.class.getDeclaredField("lifecycleGeneration");
+      assertTrue(java.lang.reflect.Modifier.isVolatile(generation.getModifiers()));
+   }
+
+   @Test
    void failedSubscriptionRestoresDisabledStateAndAllowsRetry() {
       TestModule module = new TestModule();
       AtomicInteger priorityCalls = new AtomicInteger();
@@ -211,6 +219,141 @@ class ModuleLifecycleTest {
       }
    }
 
+   @Test
+   void selfDisableDuringEnableReleasesResourcesAcquiredAfterRequest() {
+      TestModule module = new TestModule();
+      module.disableOnEnable = true;
+      module.enable();
+      assertFalse(module.isToggled());
+      assertFalse(module.resourceAcquired);
+      assertEquals(1, module.enableCalls.get());
+      assertEquals(1, module.disableCalls.get());
+      assertFalse(module.toggledDuringDisable);
+      ClientAccess.eventBus.post(new ProbeEvent());
+      assertEquals(0, module.eventCalls.get());
+   }
+
+   @Test
+   void selfDisableThenEnableFailureCleansUpExactlyOnce() {
+      TestModule module = new TestModule();
+      module.disableOnEnable = true;
+      module.failEnable = true;
+      assertEquals("enable failure", assertThrows(IllegalStateException.class, module::enable).getMessage());
+      assertFalse(module.isToggled());
+      assertFalse(module.resourceAcquired);
+      assertEquals(1, module.disableCalls.get());
+      assertEquals(2, module.toggleCalls.get());
+   }
+
+   @Test
+   void disableHookCannotReenterActivation() {
+      TestModule module = new TestModule();
+      module.enableOnDisable = true;
+      module.enable();
+      module.disable();
+      assertFalse(module.isToggled());
+      assertEquals(1, module.enableCalls.get());
+      assertEquals(1, module.disableCalls.get());
+      ClientAccess.eventBus.post(new ProbeEvent());
+      assertEquals(0, module.eventCalls.get());
+      module.enable();
+      try {
+         assertTrue(module.isToggled());
+         assertEquals(2, module.enableCalls.get());
+      } finally {
+         module.disable();
+      }
+   }
+
+   @Test
+   void rollbackHookCannotReenterActivationEvenWhenItThrows() {
+      TestModule module = new TestModule();
+      module.failEnable = true;
+      module.enableOnDisable = true;
+      module.failDisable = true;
+      IllegalStateException failure = assertThrows(IllegalStateException.class, module::enable);
+      assertEquals("enable failure", failure.getMessage());
+      assertEquals("disable failure", failure.getSuppressed()[0].getMessage());
+      assertFalse(module.isToggled());
+      assertEquals(1, module.enableCalls.get());
+      assertEquals(1, module.disableCalls.get());
+      module.failEnable = false;
+      module.failDisable = false;
+      module.enable();
+      try {
+         assertTrue(module.isToggled());
+      } finally {
+         module.disable();
+      }
+   }
+
+   @Test
+   void disableNotificationCannotReactivateBeforeCleanup() {
+      TestModule module = new TestModule();
+      Object observer = new Object() {
+         @EventHandler
+         private void onToggle(ModuleToggleEvent event) {
+            if (event.getModule() == module && !module.isToggled()) module.enable();
+         }
+      };
+      ClientAccess.eventBus.subscribe(observer);
+      try {
+         module.enable();
+         module.disable();
+         assertFalse(module.isToggled());
+         assertEquals(1, module.enableCalls.get());
+         assertEquals(1, module.disableCalls.get());
+      } finally {
+         ClientAccess.eventBus.unsubscribe(observer);
+         if (module.isToggled()) module.disable();
+      }
+   }
+
+   @Test
+   void failedDisableNotificationDoesNotStarveLaterCleanupObservers() {
+      TestModule module = new TestModule();
+      module.enable();
+      Object failing = new Object() {
+         @EventHandler(priority = 100)
+         private void onToggle(ModuleToggleEvent event) {
+            if (event.getModule() == module) throw new IllegalStateException("observer failure");
+         }
+      };
+      RecordingToggleObserver later = new RecordingToggleObserver(module);
+      ClientAccess.eventBus.subscribe(failing);
+      ClientAccess.eventBus.subscribe(later);
+      try {
+         assertThrows(IllegalStateException.class, module::disable);
+         assertEquals(List.of(false), later.states);
+         assertEquals(1, module.disableCalls.get());
+         assertFalse(module.isToggled());
+      } finally {
+         ClientAccess.eventBus.unsubscribe(failing);
+         ClientAccess.eventBus.unsubscribe(later);
+      }
+   }
+
+   @Test
+   void repeatedActivationAndShutdownDoNotDuplicateSubscriptions() {
+      TestModule module = new TestModule();
+      try {
+         for (int i = 0; i < 100; i++) {
+            module.enable();
+            module.enable();
+            ClientAccess.eventBus.post(new ProbeEvent());
+            module.disable();
+            module.disable();
+            ClientAccess.eventBus.post(new ProbeEvent());
+            assertFalse(module.isToggled());
+            assertEquals(i + 1, module.eventCalls.get());
+            assertEquals(i + 1, module.enableCalls.get());
+            assertEquals(i + 1, module.disableCalls.get());
+         }
+      } finally {
+         if (module.isToggled()) module.disable();
+      }
+   }
+
    private static boolean isPending(InputOverrideManager manager, String fieldName) throws Exception {
       Field pendingField = InputOverrideManager.class.getDeclaredField(fieldName);
       pendingField.setAccessible(true);
@@ -256,6 +399,9 @@ class ModuleLifecycleTest {
       private boolean failEnable;
       private boolean failDisable;
       private boolean disableOnToggle;
+      private boolean disableOnEnable;
+      private boolean enableOnDisable;
+      private boolean resourceAcquired;
       private boolean requestInputOnEnable;
       private boolean lastToggleState;
       private boolean toggledDuringDisable;
@@ -279,6 +425,8 @@ class ModuleLifecycleTest {
       @Override
       public void onEnable() {
          this.enableCalls.incrementAndGet();
+         if (this.disableOnEnable) this.disable();
+         this.resourceAcquired = true;
          if (this.requestInputOnEnable) {
             ClientContext.inputOverrides.requestJump(this, true);
             ClientContext.inputOverrides.requestForward(this, true);
@@ -292,6 +440,8 @@ class ModuleLifecycleTest {
       public void onDisable() {
          this.disableCalls.incrementAndGet();
          this.toggledDuringDisable = this.isToggled();
+         this.resourceAcquired = false;
+         if (this.enableOnDisable) this.enable();
          if (this.failDisable) {
             throw new IllegalStateException("disable failure");
          }
