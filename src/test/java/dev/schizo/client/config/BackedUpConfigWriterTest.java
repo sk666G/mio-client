@@ -140,4 +140,36 @@ class BackedUpConfigWriterTest {
 
       assertEquals("{}", Files.readString(target));
    }
+   @Test
+   void unavailableDestinationDoesNotRotateBackups() throws IOException {
+      Path blocked = Files.createDirectory(directory.resolve("blocked.json"));
+      AtomicInteger backups = new AtomicInteger();
+      assertThrows(IOException.class, () ->
+         BackedUpConfigWriter.writeAfterBackup(blocked, "{}", backups::incrementAndGet));
+      assertEquals(0, backups.get());
+      assertTrue(Files.isDirectory(blocked));
+      try (var entries = Files.list(directory)) {
+         assertEquals(1, entries.count());
+      }
+   }
+
+   @Test
+   void repeatedUnicodeSavesAndFailedBackupLeaveNoStagingFiles() throws IOException {
+      Path parent = Files.createDirectory(directory.resolve("配置 café"));
+      Path target = parent.resolve("settings.json");
+      ConfigurationBackupManager manager = new ConfigurationBackupManager(parent);
+      for (int i = 0; i < 12; i++) {
+         String payload = "{\"revision\":" + i + ",\"name\":\"雪 😀\"}";
+         BackedUpConfigWriter.writeAfterBackup(target, payload, () -> manager.backupBeforeSave("settings.json"));
+         assertEquals(payload, ConfigFileReader.readUtf8(target, 1024));
+      }
+      String saved = Files.readString(target);
+      assertThrows(IOException.class, () ->
+         BackedUpConfigWriter.writeAfterBackup(target, "{}", () -> { throw new IOException("access denied"); }));
+      assertEquals(saved, Files.readString(target));
+      assertEquals(5, manager.listBackups("settings.json").size());
+      try (var entries = Files.list(parent)) {
+         assertFalse(entries.anyMatch(path -> path.getFileName().toString().endsWith(".tmp")));
+      }
+   }
 }

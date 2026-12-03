@@ -10,6 +10,7 @@
 package dev.schizo.client.managers;
 
 import dev.schizo.client.config.ConfigFileReader;
+import dev.schizo.client.config.ConfigImportTransaction;
 import dev.schizo.client.config.PresetData;
 import dev.schizo.client.config.PresetNameValidator;
 import dev.schizo.client.config.JsonStateTransaction;
@@ -19,7 +20,7 @@ import dev.schizo.client.utils.FileUtils;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import dev.schizo.client.config.ConfigJson;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.DirectoryStream;
@@ -60,25 +61,22 @@ public final class PresetRegistry extends Registry<PresetData> {
       } catch (IllegalArgumentException invalidName) {
          return false;
       }
+      PresetData preset;
       synchronized (this.getRegistry()) {
-         PresetData preset = this.findPreset(normalized);
-         if (preset == null || this.category == null) return false;
-         try {
-            applyWithRollback(
-               this.category::toJson,
-               this.category::fromJson,
-               preset.copyContents()
-            );
-            return true;
-         } catch (RuntimeException failure) {
-            LOGGER.error(
-               "Could not apply {} preset {}; restored the previous category state when possible",
-               this.category.getName(),
-               preset.getName(),
-               failure
-            );
-            return false;
-         }
+         preset = this.findPreset(normalized);
+      }
+      if (preset == null || this.category == null) return false;
+      // Do not hold the registry lock while acquiring the configuration I/O gate:
+      // reload owns the gate before it refreshes preset registries.
+      try {
+         ConfigImportTransaction.applyCategory(this.category, preset.copyContents());
+         return true;
+      } catch (RuntimeException failure) {
+         LOGGER.error(
+            "Could not apply {} preset {}; restored the previous state when possible",
+            this.category.getName(), preset.getName(), failure
+         );
+         return false;
       }
    }
 
@@ -246,7 +244,7 @@ public final class PresetRegistry extends Registry<PresetData> {
          if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)) return false;
          String json=ConfigFileReader.readUtf8(path,MAX_PRESET_BYTES);
          try {
-            return expected.equals(new PresetData(expected.getName(),JsonParser.parseString(json).getAsJsonObject()));
+            return expected.equals(new PresetData(expected.getName(),ConfigJson.parseObject(json)));
          } catch(RuntimeException invalid) {
             return false;
          }
@@ -318,7 +316,7 @@ public final class PresetRegistry extends Registry<PresetData> {
                      String name = PresetNameValidator.normalize(rawName);
                      String serialized = ConfigFileReader.readUtf8(file, MAX_PRESET_BYTES);
                      if (serialized.isEmpty()) continue;
-                     JsonObject contents = JsonParser.parseString(serialized).getAsJsonObject();
+                     JsonObject contents = ConfigJson.parseObject(serialized);
                      PresetData existing = loaded.get(name);
                      if (existing == null || name.compareTo(existing.getName()) < 0) {
                         loaded.put(name, new PresetData(name, contents));
