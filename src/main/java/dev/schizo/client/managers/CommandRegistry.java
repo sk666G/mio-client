@@ -16,6 +16,7 @@ import dev.schizo.client.commands.BaritoneCommand;
 import dev.schizo.client.commands.ModuleCommand;
 import dev.schizo.client.commands.Command;
 import dev.schizo.client.commands.CommandPrefix;
+import dev.schizo.client.commands.SensitiveCommandInput;
 import dev.schizo.client.commands.ContextProfileCommand;
 import dev.schizo.client.commands.CompatibilityCommand;
 import dev.schizo.client.commands.ConfigBackupCommand;
@@ -164,7 +165,9 @@ public final class CommandRegistry extends Registry<Command> implements ClientAc
          executionDispatcher.execute(parsed);
       } catch (CommandSyntaxException failure) {
          ChatUtils.printChat(
-            Component.literal(failure.getMessage()).withStyle(ChatFormatting.RED),
+            Component.literal(SensitiveCommandInput.isSensitive(input)
+               ? "Invalid webhook command. Check the arguments without sharing credentials."
+               : failure.getMessage()).withStyle(ChatFormatting.RED),
             ChatUtils.DEFAULT_SIGNATURE
          );
       }
