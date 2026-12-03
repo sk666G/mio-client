@@ -5,6 +5,31 @@ import org.junit.jupiter.api.Test;
 
 class ItemListLayoutTest {
    @Test
+   void fractionalWheelInputAccumulatesAndKeepsDrawingAndSelectionAligned() {
+      double position = 0D;
+      for (int i = 0; i < 4; i++) position = ItemListLayout.scrollBy(position, -0.25D, 20);
+      assertEquals(1D, position, 0D);
+      int visible = ItemListLayout.visibleOffset(position, 20);
+      assertEquals(1, visible);
+      assertEquals(1, ItemListLayout.entryAt(0, visible, 20));
+      position = ItemListLayout.scrollBy(position, 0.25D, 20);
+      assertEquals(0.75D, position, 0D);
+      assertEquals(1, ItemListLayout.visibleOffset(position, 20));
+      assertEquals(0D, ItemListLayout.scrollBy(position, 0.75D, 20), 0D);
+   }
+
+   @Test
+   void wheelInputClampsAtEndsAndAfterFilteringWithoutStoringOverscroll() {
+      assertEquals(12D, ItemListLayout.scrollBy(11.9D, -Double.MAX_VALUE, 20), 0D);
+      assertEquals(11.75D, ItemListLayout.scrollBy(12D, 0.25D, 20), 0D);
+      assertEquals(0D, ItemListLayout.scrollBy(12D, 0D, 4), 0D);
+      assertEquals(2D, ItemListLayout.scrollBy(2D, Double.NaN, 20), 0D);
+      assertEquals(0, ItemListLayout.visibleOffset(Double.NaN, 20));
+      assertEquals(0D, ItemListLayout.scrollBy(2D, Double.MAX_VALUE, 20), 0D);
+      assertEquals(3, ItemListLayout.visibleOffset(ItemListLayout.scrollBy(2D, -1D, 20), 20));
+   }
+
+   @Test
    void emptyRowsAndOutsideClicksHaveNoSelection() {
       assertEquals(-1, ItemListLayout.entryAt(16, 4, 5));
       assertEquals(4, ItemListLayout.entryAt(15.99, 4, 5));
