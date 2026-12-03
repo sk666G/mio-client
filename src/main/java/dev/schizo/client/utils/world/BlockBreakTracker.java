@@ -21,6 +21,7 @@ import dev.schizo.client.events.ConnectScreenConnectEvent;
 import dev.schizo.client.events.EventHandler;
 import dev.schizo.client.events.LocalPlayerTickEvent;
 import dev.schizo.client.events.MinecraftDisconnectEvent;
+import dev.schizo.client.events.MinecraftRunTickEvent;
 import dev.schizo.client.events.bus.EventBus;
 import dev.schizo.client.managers.ModuleRegistry;
 import dev.schizo.client.modules.player.SpeedMineModule;
@@ -46,21 +47,18 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public final class BlockBreakTracker implements ClientAccess {
    private static SpeedMineModule speedMine;
-   private static ItemStack miningPickaxe;
+   private final WorldScopedResource<ItemStack> miningPickaxe = new WorldScopedResource<>();
    private final List<BlockBreakEntry> entries = Collections.synchronizedList(new ArrayList<>());
    private volatile long sessionGeneration;
 
-   private static ItemStack getMiningPickaxe() {
-      if (miningPickaxe == null) {
-         miningPickaxe = new ItemStack(Items.NETHERITE_PICKAXE);
-         ItemStack pickaxe = miningPickaxe;
+   private ItemStack getMiningPickaxe() {
+      return this.miningPickaxe.getOrCreate(() -> {
+         ItemStack pickaxe = new ItemStack(Items.NETHERITE_PICKAXE);
          ResourceKey efficiency = Enchantments.EFFICIENCY;
          Holder enchantment = EnchantmentUtils.getHolder(efficiency);
-
          pickaxe.enchant(enchantment, 5);
-      }
-
-      return miningPickaxe;
+         return pickaxe;
+      });
    }
 
    public List<BlockBreakEntry> getEntries() {
@@ -83,17 +81,33 @@ public final class BlockBreakTracker implements ClientAccess {
       }
    }
 
-   private void dispatchSessionUpdate(long expectedGeneration, Runnable action) {
+   private void dispatchSessionUpdate(long expectedGeneration, ClientLevel expectedLevel, Runnable action) {
+      if (expectedLevel == null) return;
       ClientAccess.schizoMinecraft.executeIfPossible(() -> {
-         if (this.sessionGeneration == expectedGeneration) {
+         ClientLevel currentLevel = ClientAccess.schizoMinecraft.level;
+         if (matchesWorldContext(expectedGeneration, this.sessionGeneration, expectedLevel, currentLevel)) {
+            this.synchronizeWorld(currentLevel);
             action.run();
          }
       });
    }
 
+   static boolean matchesWorldContext(long expectedGeneration, long currentGeneration,
+                                      Object expectedLevel, Object currentLevel) {
+      return expectedGeneration == currentGeneration
+         && expectedLevel != null && expectedLevel == currentLevel;
+   }
+
+   void synchronizeWorld(Object level) {
+      if (this.miningPickaxe.synchronize(level)) {
+         this.entries.clear();
+      }
+   }
+
    private void resetSessionState() {
       this.sessionGeneration++;
       this.entries.clear();
+      this.miningPickaxe.clear();
    }
 
    long sessionGeneration() {
@@ -105,19 +119,26 @@ public final class BlockBreakTracker implements ClientAccess {
       eventBus.subscribe(this);
    }
    @EventHandler
+   private void onMinecraftRunTickEvent(MinecraftRunTickEvent event) {
+      // Also release registry-backed resources when there is no local-player tick.
+      this.synchronizeWorld(ClientAccess.schizoMinecraft.level);
+   }
+
+   @EventHandler
    private void onLocalPlayerTickEvent(LocalPlayerTickEvent event) {
+      ClientLevel levelSnapshot = ClientAccess.schizoMinecraft.level;
+      this.synchronizeWorld(levelSnapshot);
+      if (levelSnapshot == null) return;
       this.entries.removeIf(BlockBreakEntry::isExpired);
       Iterator<BlockBreakEntry> iterator = this.entries.iterator();
 
       while (iterator.hasNext()) {
          BlockBreakEntry entry = iterator.next();
-         ClientLevel levelSnapshot = ClientAccess.schizoMinecraft.level;
-
          BlockPos statePosition = entry.getPosition();
 
          BlockState blockState = levelSnapshot.getBlockState(statePosition);
 
-         ItemStack pickaxeSnapshot = getMiningPickaxe();
+         ItemStack pickaxeSnapshot = this.getMiningPickaxe();
          float baseProgress = (float)WorldUtils.getBreakProgress(pickaxeSnapshot, blockState, true);
          ServerStateManager serverStateSnapshot = ClientContext.serverStateManager;
 
@@ -230,11 +251,13 @@ public final class BlockBreakTracker implements ClientAccess {
       PacketEvent.Receive event
    ) {
       long expectedGeneration = this.sessionGeneration;
+      ClientLevel expectedLevel = ClientAccess.schizoMinecraft.level;
+      if (expectedLevel == null) return;
       if (event.getPacket() instanceof ClientboundBlockDestructionPacket destructionPacket) {
          int progress = destructionPacket.getProgress();
          int breakerId = destructionPacket.getId();
          BlockPos position = destructionPacket.getPos().immutable();
-         this.dispatchSessionUpdate(expectedGeneration, () -> {
+         this.dispatchSessionUpdate(expectedGeneration, expectedLevel, () -> {
             if (progress >= 0 && progress <= 10) {
                this.trackBlockBreaking(position, breakerId);
             }
@@ -244,7 +267,7 @@ public final class BlockBreakTracker implements ClientAccess {
       if (event.getPacket() instanceof ClientboundBlockUpdatePacket updatePacket
          && updatePacket.getBlockState().isAir()) {
          BlockPos removedPosition = updatePacket.getPos().immutable();
-         this.dispatchSessionUpdate(expectedGeneration, () -> this.onBlockRemoved(removedPosition));
+         this.dispatchSessionUpdate(expectedGeneration, expectedLevel, () -> this.onBlockRemoved(removedPosition));
       }
 
       if (event.getPacket() instanceof ClientboundSectionBlocksUpdatePacket sectionPacket) {
@@ -256,7 +279,7 @@ public final class BlockBreakTracker implements ClientAccess {
          });
          if (!removedPositions.isEmpty()) {
             List<BlockPos> removedSnapshot = List.copyOf(removedPositions);
-            this.dispatchSessionUpdate(expectedGeneration, () -> {
+            this.dispatchSessionUpdate(expectedGeneration, expectedLevel, () -> {
                for (BlockPos position : removedSnapshot) {
                   this.onBlockRemoved(position);
                }

@@ -17,6 +17,7 @@ import dev.schizo.client.events.RotationRequestEvent;
 import dev.schizo.client.events.EventHandler;
 import dev.schizo.client.events.LocalPlayerPreTickEvent;
 import dev.schizo.client.events.MinecraftDisconnectEvent;
+import dev.schizo.client.events.MinecraftRunTickEvent;
 import dev.schizo.client.utils.inventory.TradeOfferSnapshot;
 import dev.schizo.client.managers.RotationManager;
 import dev.schizo.client.utils.network.InteractPacketUtils;
@@ -82,6 +83,7 @@ public class AutoTradeModule extends Module {
    private boolean tradedInMenu;
    private boolean resetOpenTimer;
    private int villagerId;
+   private volatile long offerCacheGeneration;
 
    private Entity findVillagerToOpen() {
       Camera camera = ClientAccess.schizoMinecraft.gameRenderer.getMainCamera();
@@ -100,8 +102,7 @@ public class AutoTradeModule extends Module {
          if (!villagerPosition.closerThan(eyePosition, openRange)) {
             continue;
          }
-         int candidateId = entity.getId();
-         if (!this.shouldOpenVillager(candidateId)) {
+         if (!this.shouldOpenVillager(entity)) {
             continue;
          }
          if (this.onSightSetting.getValue()) {
@@ -164,9 +165,7 @@ public class AutoTradeModule extends Module {
       }
       VillagerOfferCache cacheReceiver = this.offerCache;
 
-      int queriedVillagerId = villager.getId();
-
-      List<TradeOfferSnapshot> cachedOffers = cacheReceiver.getOffers(queriedVillagerId);
+      List<TradeOfferSnapshot> cachedOffers = cacheReceiver.getOffers(ClientAccess.schizoMinecraft.level, villager.getUUID());
       if (cachedOffers == null || cachedOffers.isEmpty()) {
          return;
       }
@@ -233,7 +232,7 @@ public class AutoTradeModule extends Module {
          if (level.getEntity(currentVillagerId) instanceof AbstractVillager villager) {
             VillagerOfferCache cache = this.offerCache;
             MerchantOffers refreshedOffers = refreshMenu.getOffers();
-            cache.updateOffers(villager, refreshedOffers);
+            cache.updateOffers(level, villager, refreshedOffers);
          }
       }
 
@@ -277,17 +276,9 @@ public class AutoTradeModule extends Module {
       }
    }
 
-   private boolean shouldOpenVillager(int entityId) {
-      long cacheAgeMillis = System.currentTimeMillis();
-      VillagerOfferCache villagerCache = this.offerCache;
-
-      cacheAgeMillis -= villagerCache.getLastUpdatedMillis(entityId);
-
-      if ((cacheAgeMillis > 30000L)) {
-         return true;
-      }
-
-      List<TradeOfferSnapshot> offers = this.offerCache.getOffers(entityId);
+   private boolean shouldOpenVillager(Entity villager) {
+      List<TradeOfferSnapshot> offers = this.offerCache.getOffers(
+         ClientAccess.schizoMinecraft.level, villager.getUUID());
       if (offers == null || offers.isEmpty()) {
          return true;
       }
@@ -416,18 +407,31 @@ public class AutoTradeModule extends Module {
       if (event.getPacket() instanceof ClientboundMerchantOffersPacket offersPacket) {
          MerchantOffers packetOffers = offersPacket.getOffers();
          int expectedVillagerId = this.villagerId;
+         long expectedGeneration = this.offerCacheGeneration;
+         ClientLevel expectedLevel = ClientAccess.schizoMinecraft.level;
+         LocalPlayer expectedPlayer = ClientAccess.schizoMinecraft.player;
+         if (expectedLevel == null || expectedPlayer == null) return;
          ClientAccess.schizoMinecraft.executeIfPossible(() -> {
-            if (!this.isToggled() || this.villagerId != expectedVillagerId) {
+            if (!this.isToggled() || this.villagerId != expectedVillagerId
+               || this.offerCacheGeneration != expectedGeneration
+               || ClientAccess.schizoMinecraft.level != expectedLevel
+               || ClientAccess.schizoMinecraft.player != expectedPlayer) {
                return;
             }
             AbstractVillager villager = this.getCurrentVillager();
             if (villager == null || villager.getId() != expectedVillagerId) {
                return;
             }
-            this.offerCache.updateOffers(villager, packetOffers);
+            this.offerCache.updateOffers(expectedLevel, villager, packetOffers);
             this.closeQuietTimer.reset();
          });
       }
+   }
+
+   @EventHandler
+   private void onFrame(MinecraftRunTickEvent event) {
+      var minecraft = ClientAccess.schizoMinecraft;
+      this.offerCache.maintain(minecraft.player == null ? null : minecraft.level);
    }
 
    @Override
@@ -446,6 +450,7 @@ public class AutoTradeModule extends Module {
    }
 
    private void resetSessionState() {
+      this.offerCacheGeneration++;
       this.villagerId = -1;
       this.offerCache.clear();
       this.tradedInMenu = false;

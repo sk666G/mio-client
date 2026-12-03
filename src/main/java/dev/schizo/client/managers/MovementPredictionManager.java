@@ -19,26 +19,22 @@ import dev.schizo.client.events.LocalPlayerTickEvent;
 import dev.schizo.client.events.MinecraftDisconnectEvent;
 import dev.schizo.client.events.MinecraftRunTickEvent;
 
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public final class MovementPredictionManager implements ClientAccess {
-   private final Map<Integer, PlayerMotionPredictor> playerPredictions = Collections.synchronizedMap(new HashMap<>());
+   private final EntityLifetimeCache<Player, PlayerMotionPredictor> playerPredictions = new EntityLifetimeCache<>();
    private final ElapsedTimer predictionTimer = new ElapsedTimer();
    private Vec3 previousPlayerPosition;
-   private LocalPlayer trackedLocalPlayer;
 
-   public Vec3 getAdjustedLocalMotion() {
+   public synchronized Vec3 getAdjustedLocalMotion() {
       LocalPlayer player = ClientAccess.schizoMinecraft.player;
       if (player == null
-         || player != this.trackedLocalPlayer
+         || !this.playerPredictions.owns(ClientAccess.schizoMinecraft.level, player)
          || this.previousPlayerPosition == null) {
          return Vec3.ZERO;
       }
@@ -61,41 +57,46 @@ public final class MovementPredictionManager implements ClientAccess {
    }
 
    @EventHandler
-   private void onLocalPlayerTickEvent(LocalPlayerTickEvent event) {
+   private synchronized void onLocalPlayerTickEvent(LocalPlayerTickEvent event) {
       LocalPlayer player = ClientAccess.schizoMinecraft.player;
-      if (player != this.trackedLocalPlayer) {
-         this.trackedLocalPlayer = player;
-         this.playerPredictions.clear();
+      ClientLevel level = ClientAccess.schizoMinecraft.level;
+      this.synchronizeOwner(level, player);
+      if (player == null || level == null) return;
+      this.previousPlayerPosition = new Vec3(player.xo, player.yo, player.zo);
+   }
+
+   private void synchronizeOwner(ClientLevel level, LocalPlayer player) {
+      if (this.playerPredictions.synchronize(level, player)) {
+         this.previousPlayerPosition = null;
+         this.predictionTimer.clear();
       }
-      this.previousPlayerPosition = new Vec3(
-         player.xo,
-         player.yo,
-         player.zo
-      );
    }
 
    @EventHandler
-   private void onMinecraftRunTickEvent(MinecraftRunTickEvent event) {
-      if (this.isWorldUnavailable() || !this.predictionTimer.hasElapsedAndReset(25L)) {
+   private synchronized void onMinecraftRunTickEvent(MinecraftRunTickEvent event) {
+      ClientLevel level = ClientAccess.schizoMinecraft.level;
+      LocalPlayer player = ClientAccess.schizoMinecraft.player;
+      // Invalidate even on frames with no world or before the refresh throttle expires.
+      this.synchronizeOwner(level, player);
+      if (level == null || player == null || !this.predictionTimer.hasElapsedAndReset(25L)) {
          return;
       }
-
-      for (AbstractClientPlayer player : ClientAccess.schizoMinecraft.level.players()) {
-         this.playerPredictions.computeIfAbsent(player.getId(), ignored -> new PlayerMotionPredictor(player))
-            .updatePredictions();
-      }
+      this.playerPredictions.refresh(level.players(), Player::getId,
+         PlayerMotionPredictor::new, PlayerMotionPredictor::updatePredictions);
    }
 
    @EventHandler
-   private void onMinecraftDisconnectEvent(MinecraftDisconnectEvent event) {
+   private synchronized void onMinecraftDisconnectEvent(MinecraftDisconnectEvent event) {
       this.playerPredictions.clear();
       this.previousPlayerPosition = null;
-      this.trackedLocalPlayer = null;
       this.predictionTimer.clear();
    }
 
    public synchronized AABB getPredictedBoundingBox(Player player, int tickIndex) {
-      PlayerMotionPredictor prediction = this.playerPredictions.get(player.getId());
+      if (!this.playerPredictions.owns(ClientAccess.schizoMinecraft.level, ClientAccess.schizoMinecraft.player)) {
+         return player.getBoundingBox();
+      }
+      PlayerMotionPredictor prediction = this.playerPredictions.get(player.getId(), player);
       if (prediction == null) {
          return player.getBoundingBox();
       }
@@ -104,10 +105,8 @@ public final class MovementPredictionManager implements ClientAccess {
    }
 
    @EventHandler
-   private void onClientLevelRemoveEntityEvent(ClientLevelRemoveEntityEvent event) {
-      synchronized (this.playerPredictions) {
-         this.playerPredictions.remove(event.getId());
-      }
+   private synchronized void onClientLevelRemoveEntityEvent(ClientLevelRemoveEntityEvent event) {
+      this.playerPredictions.remove(event.getId());
    }
 
 }
