@@ -9,6 +9,7 @@ public final class HudWorkspaceAcceptance {
 
    public static void verify(HudEditorScreen screen, Window window) {
       verifyAnchoredStacks(screen, window.getGuiScaledHeight());
+      verifyMarginGestures(window);
       var toolbar = HudToolbar.layout(window.getGuiScaledWidth(), window.getGuiScaledHeight(), true);
       if (!toolbar.visible()) return;
       double scale = GuiScaleUtils.calculateScaleMultiplier(screen.getGuiScale());
@@ -16,6 +17,42 @@ public final class HudWorkspaceAcceptance {
       if ((panel.getY() + panel.getHeight()) * scale > toolbar.y() - 3) {
          throw new IllegalStateException("HUD module panel overlaps toolbar: panel bottom="
             + (panel.getY() + panel.getHeight()) * scale + ", toolbar top=" + toolbar.y());
+      }
+   }
+
+   private static void verifyMarginGestures(Window window) {
+      int width = window.getGuiScaledWidth(), height = window.getGuiScaledHeight();
+      if (width < 40 || height < 20) return;
+      var hud = dev.schizo.client.bootstrap.MixinModuleRegistry.gameHud;
+      int originalX = hud.getSafeX(), originalY = hud.getSafeY();
+      var controller = new HudMarginController();
+      try {
+         hud.setSafeX(8);
+         double y = height / 2.0;
+         if (!controller.mouseClicked(2, y, 0) || hud.getSafeX() != 8
+            || !controller.mouseDragged(6, y, 0) || hud.getSafeX() != 12) {
+            throw new IllegalStateException("HUD margin drag lost its initial grab offset");
+         }
+         controller.cancel();
+         if (controller.active() || hud.getSafeX() != 8) {
+            throw new IllegalStateException("HUD margin cancellation failed");
+         }
+         controller.mouseClicked(width - 2, y, 0);
+         controller.mouseReleased(width - 5, y, 0);
+         if (controller.active() || hud.getSafeX() != 11) {
+            throw new IllegalStateException("HUD margin release did not apply final pointer position");
+         }
+         controller.mouseClicked(2, y, 0);
+         controller.mouseDragged(5, y, 0);
+         hud.setSafeX(4);
+         controller.cancel();
+         if (hud.getSafeX() != 4) {
+            throw new IllegalStateException("HUD margin cancellation overwrote a newer setting");
+         }
+      } finally {
+         controller.cancel();
+         hud.setSafeX(originalX);
+         hud.setSafeY(originalY);
       }
    }
 
