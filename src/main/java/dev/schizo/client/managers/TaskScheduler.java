@@ -15,16 +15,25 @@ import dev.schizo.client.events.MinecraftRunTickEvent;
 import dev.schizo.client.events.MinecraftDisconnectEvent;
 import dev.schizo.client.events.RotationRequestEvent;
 import dev.schizo.client.events.bus.EventBus;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.util.thread.BlockableEventLoop;
 
 public final class TaskScheduler implements ClientAccess {
-   private final ClientThreadTaskQueue rotationTasks = new ClientThreadTaskQueue("rotation");
-   private final ClientThreadTaskQueue runTickTasks = new ClientThreadTaskQueue("run-tick");
+   private final ClientThreadTaskQueue rotationTasks;
+   private final ClientThreadTaskQueue runTickTasks;
 
    public TaskScheduler() {
+      this(() -> Minecraft.getInstance() != null);
+   }
+
+   // The availability check is separate from task admission; neither touches world state.
+   TaskScheduler(BooleanSupplier clientAvailable) {
+      Objects.requireNonNull(clientAvailable, "clientAvailable");
+      this.rotationTasks = new ClientThreadTaskQueue("rotation", clientAvailable);
+      this.runTickTasks = new ClientThreadTaskQueue("run-tick", clientAvailable);
       EventBus eventBus = ClientAccess.eventBus;
       eventBus.subscribe(this);
    }
@@ -90,6 +99,7 @@ public final class TaskScheduler implements ClientAccess {
 
    private static final class ClientThreadTaskQueue {
       private final String name;
+      private final BooleanSupplier clientAvailable;
       private final BoundedCountdownTaskQueue tasks = new BoundedCountdownTaskQueue(
          BoundedCountdownTaskQueue.DEFAULT_CAPACITY,
          BoundedCountdownTaskQueue.DEFAULT_MAX_TASKS_PER_PASS
@@ -97,47 +107,27 @@ public final class TaskScheduler implements ClientAccess {
       private final AtomicBoolean capacityWarningLogged = new AtomicBoolean();
       private final AtomicBoolean shutdown = new AtomicBoolean();
 
-      private ClientThreadTaskQueue(String name) {
+      private ClientThreadTaskQueue(String name, BooleanSupplier clientAvailable) {
          this.name = name;
+         this.clientAvailable = clientAvailable;
       }
 
       private boolean enqueue(Object owner, Runnable task, int delay) {
-         if (this.shutdown.get()) {
+         if (this.shutdown.get() || !this.clientAvailable.getAsBoolean()) {
             return false;
          }
 
-         BoundedCountdownTaskQueue.Reservation reservation = this.tasks.reserve(owner, task, delay);
-         if (reservation == null) {
-            if (!this.shutdown.get()) {
-               this.warnCapacity();
-            }
-            return false;
-         }
-
-         Minecraft minecraft = Minecraft.getInstance();
-         if (minecraft == null) {
-            this.tasks.cancel(reservation);
-            return false;
-         }
-         if (minecraft.isSameThread()) {
-            boolean accepted = this.tasks.enqueue(reservation);
-            if (accepted) {
-               this.capacityWarningLogged.set(false);
-            }
-            return accepted;
-         }
-
-         try {
-            ((BlockableEventLoop<Runnable>)minecraft).executeIfPossible(() -> this.tasks.enqueue(reservation));
+         // Admission is thread-safe. Only the client event handlers drain this queue.
+         // Do not create a second, uncancellable Minecraft dispatch closure per task:
+         // cancelling reservations could otherwise release capacity while those closures
+         // (and their captured actions) remained in Minecraft's pending task queue.
+         boolean accepted = this.tasks.offer(owner, task, delay);
+         if (accepted) {
             this.capacityWarningLogged.set(false);
-            return true;
-         } catch (RuntimeException dispatchFailure) {
-            this.tasks.cancel(reservation);
-            if (!this.shutdown.get()) {
-               ClientAccess.logger.warn("Could not dispatch {} task to the Minecraft client thread", this.name, dispatchFailure);
-            }
-            return false;
+         } else if (!this.shutdown.get()) {
+            this.warnCapacity();
          }
+         return accepted;
       }
 
       private void run() {
