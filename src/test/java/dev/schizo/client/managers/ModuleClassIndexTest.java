@@ -55,6 +55,13 @@ class ModuleClassIndexTest {
    }
 
    @Test
+   void permanentModulesCannotBeUnregisteredBecauseTheyCannotBeDisabled() {
+      assertFalse(ModuleRegistry.canUnregister(new TestPermanentModule()));
+      assertTrue(ModuleRegistry.canUnregister(new TestModule()));
+      assertFalse(ModuleRegistry.canUnregister(null));
+   }
+
+   @Test
    void unregisterDisablesActiveModuleBeforeRemovingItsRegistryEntry() {
       Map<Class<?>, TestModule> index = new HashMap<>();
       List<TestModule> entries = new ArrayList<>();
@@ -101,6 +108,12 @@ class ModuleClassIndexTest {
 
       assertFalse(ModuleClassIndex.unregister(entries, index, registered));
       assertSame(registered, index.get(TestModule.class));
+   }
+
+   private static final class TestPermanentModule extends dev.schizo.client.modules.PermanentModule {
+      private TestPermanentModule() {
+         super("PermanentIndexTest", "permanent registry lifecycle test", ModuleCategory.MISC);
+      }
    }
 
    private static final class TestModule extends Module {

@@ -24,6 +24,7 @@ import dev.schizo.client.modules.PlacementModule;
 import dev.schizo.client.modules.HudWidgetModule;
 import dev.schizo.client.modules.Keybind;
 import dev.schizo.client.modules.Module;
+import dev.schizo.client.modules.PermanentModule;
 import dev.schizo.client.modules.ModuleCategory;
 import dev.schizo.client.modules.client.BaritoneModule;
 import dev.schizo.client.modules.movement.ObstaclePasserModule;
@@ -264,7 +265,14 @@ public final class ModuleRegistry extends Registry<Module> implements ClientAcce
       return this.unregisterModule(module);
    }
 
+   static boolean canUnregister(Module module) {
+      return module != null && !(module instanceof PermanentModule);
+   }
+
    public boolean unregisterModule(Module module) {
+      if (!canUnregister(module)) {
+         return false;
+      }
       return ModuleClassIndex.unregister(this.entries, this.modulesByClass, module, registered -> {
          if (registered.isToggled()) {
             registered.disable();
