@@ -140,6 +140,33 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          var colors = java.util.List.of(ui.colorSetting, ui.backgroundSetting, ui.buttonSetting, ui.enabledSetting,
             ui.tintSetting, ui.gradientColorSetting, ui.textColorSetting, ui.enabledColorSetting);
          try {
+            // Exercise the real configuration loader, not only the pure migration helper.
+            ui.paletteSetting.setValue(UIModule.PaletteChoice.MIO);
+            var modernPurple = ui.toJson().getAsJsonObject();
+            ui.fromJson(modernPurple);
+            if (!modernPurple.equals(ui.toJson())) {
+               throw new IllegalStateException("Deliberately selected modern purple did not round trip");
+            }
+            var legacyPurple = modernPurple.deepCopy();
+            legacyPurple.remove("uiPaletteRevision");
+            ui.fromJson(legacyPurple);
+            if (!ui.getLastConfigLoadIssues().isEmpty()
+               || ui.paletteSetting.getValue() != UIModule.PaletteChoice.ZIO_RED
+               || !ui.snapshotPalette().equals(UIModule.PaletteChoice.ZIO_RED.getPalette())
+               || !new java.awt.Color(159, 0, 0, 255).equals(ui.textColorSetting.getValue())
+               || !new java.awt.Color(126, 0, 0, 255).equals(ui.enabledColorSetting.getValue())) {
+               throw new IllegalStateException("Actual UI loader did not upgrade stock legacy purple");
+            }
+            var historicalRed = ui.toJson().getAsJsonObject();
+            historicalRed.remove("uiPaletteRevision");
+            historicalRed.getAsJsonObject("settings").addProperty("Palette", "Mio");
+            ui.fromJson(historicalRed);
+            historicalRed.getAsJsonObject("settings").addProperty("Palette", "Custom");
+            historicalRed.addProperty("uiPaletteRevision", 1);
+            if (!ui.getLastConfigLoadIssues().isEmpty() || !historicalRed.equals(ui.toJson())) {
+               throw new IllegalStateException("Actual UI loader overwrote historical named red");
+            }
+            dev.schizo.client.ClientAccess.logger.info("Legacy purple upgrade and historical red preservation passed through actual UI loader.");
             ui.paletteSetting.setValue(UIModule.PaletteChoice.CUSTOM);
             for (var setting : colors) {
                var color = (dev.schizo.client.settings.ColorSetting)setting;
