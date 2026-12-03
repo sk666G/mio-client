@@ -132,6 +132,7 @@ public class NotificationsModule extends Module {
 
    @EventHandler
    private void onModuleToggle(ModuleToggleEvent event) {
+      long expectedGeneration = this.moduleNotificationGeneration;
       if (this.isWorldUnavailable()) {
          return;
       }
@@ -210,7 +211,13 @@ public class NotificationsModule extends Module {
       Module aliasModule = event.getModule();
       String moduleName = AliasRegistry.getModuleAlias(aliasRegistry, aliasModule);
       message.append(Component.literal(moduleName));
-      long expectedGeneration = this.moduleNotificationGeneration;
+      if (!ownsQueuedModuleNotification(
+         this.isToggled(),
+         expectedGeneration,
+         this.moduleNotificationGeneration
+      )) {
+         return;
+      }
       ClientContext.taskScheduler.scheduleRunTickTask(this, () -> {
          if (!ownsQueuedModuleNotification(
             this.isToggled(),

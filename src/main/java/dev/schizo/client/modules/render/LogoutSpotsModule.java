@@ -610,14 +610,15 @@ public class LogoutSpotsModule extends Module {
    private void onPacketReceive(
       PacketEvent.Receive event
    ) {
+      long expectedGeneration = this.sessionGeneration;
       if (event.getPacket() instanceof ClientboundPlayerInfoUpdatePacket packet) {
          var minecraft = ClientAccess.schizoMinecraft;
          ClientLevel expectedLevel = minecraft.level;
          LocalPlayer expectedPlayer = minecraft.player;
-         if (expectedLevel == null || expectedPlayer == null) {
+         if (expectedLevel == null || expectedPlayer == null
+            || expectedGeneration != this.sessionGeneration) {
             return;
          }
-         long expectedGeneration = this.sessionGeneration;
          Iterator entries = packet.newEntries().iterator();
 
          while (entries.hasNext()) {
@@ -689,10 +690,13 @@ public class LogoutSpotsModule extends Module {
    }
 
    public void executeWithSpotLock(Runnable action) {
+      long expectedGeneration = this.sessionGeneration;
       var minecraft = ClientAccess.schizoMinecraft;
       ClientLevel expectedLevel = minecraft.level;
       LocalPlayer expectedPlayer = minecraft.player;
-      long expectedGeneration = this.sessionGeneration;
+      if (expectedGeneration != this.sessionGeneration) {
+         return;
+      }
       minecraft.executeIfPossible(() -> {
          if (!ownsQueuedSessionAction(
             this.isToggled(),

@@ -189,18 +189,16 @@ public class CoordLoggerModule extends Module {
       }
    }
 
-   private void saveCoordinates(String reason) {
-      this.saveCoordinates(reason, false);
-   }
-
-   private void saveCoordinates(String reason, boolean allowDisconnect) {
+   private void saveCoordinates(String reason, boolean allowDisconnect, long expectedGeneration) {
+      if (this.lifecycleGeneration.get() != expectedGeneration) {
+         return;
+      }
       CoordinateSnapshot snapshot = this.snapshotCoordinates();
-      if (snapshot == null) {
+      if (snapshot == null || this.lifecycleGeneration.get() != expectedGeneration) {
          return;
       }
 
       Minecraft minecraft = ClientAccess.schizoMinecraft;
-      long expectedGeneration = this.lifecycleGeneration.get();
       Runnable save = () -> {
          if (this.isCurrentDeferredSave(
             snapshot,
@@ -250,9 +248,10 @@ public class CoordLoggerModule extends Module {
 
    @EventHandler
    private void onDisconnect(MinecraftDisconnectEvent event) {
+      long expectedGeneration = this.lifecycleGeneration.get();
       try {
-         if (this.disconnectSetting.getValue() && this.snapshotCoordinates() != null) {
-            this.saveCoordinates("Disconnect", true);
+         if (this.disconnectSetting.getValue()) {
+            this.saveCoordinates("Disconnect", true, expectedGeneration);
          }
       } finally {
          this.clearCachedCoordinates();
@@ -281,12 +280,13 @@ public class CoordLoggerModule extends Module {
    private void onPacketReceive(
       PacketEvent.Receive event
    ) {
+      long expectedGeneration = this.lifecycleGeneration.get();
       if (event.getPacket() instanceof ClientboundPlayerCombatKillPacket) {
          Setting<Boolean> deathSettingSnapshot = this.deathSetting;
          Boolean saveOnDeath = deathSettingSnapshot.getValue();
          if (saveOnDeath) {
 
-            this.saveCoordinates("Death");
+            this.saveCoordinates("Death", false, expectedGeneration);
          }
       }
    }

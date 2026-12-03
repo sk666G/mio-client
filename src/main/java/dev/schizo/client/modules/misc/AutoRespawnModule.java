@@ -52,8 +52,8 @@ public class AutoRespawnModule extends Module {
 
    @EventHandler
    private void onPacketReceive(PacketEvent.Receive event) {
+      
       if (event.getPacket() instanceof ClientboundRespawnPacket) {
-         long expectedGeneration = this.lifecycleGeneration;
          ClientAccess.schizoMinecraft.executeIfPossible(() -> {
             if (!ownsQueuedPacketAction(
                this.isToggled(),
