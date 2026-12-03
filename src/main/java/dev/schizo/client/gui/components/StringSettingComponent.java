@@ -60,17 +60,18 @@ public class StringSettingComponent extends SettingComponent<String> implements 
       switch (key) {
          case GLFW.GLFW_KEY_A -> { if (ctrl) this.draft.selectAll(); }
          case GLFW.GLFW_KEY_C -> {
-            if (ctrl && this.draft.hasSelection()) ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(this.draft.selectedText());
+            if (ctrl && !DraftClipboard.copySelection(this.draft, false, ClientAccess.schizoMinecraft.keyboardHandler::setClipboard))
+               this.editError = "Clipboard unavailable.";
          }
          case GLFW.GLFW_KEY_X -> {
             if (ctrl && this.draft.hasSelection()) {
-               ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(this.draft.selectedText());
-               this.draft.delete();
-               this.editError = "";
+               this.editError = DraftClipboard.copySelection(this.draft, true, ClientAccess.schizoMinecraft.keyboardHandler::setClipboard)
+                  ? "" : "Clipboard unavailable. Selection retained.";
             }
          }
          case GLFW.GLFW_KEY_V -> {
-            if (ctrl) this.insertText(ClientAccess.schizoMinecraft.keyboardHandler.getClipboard());
+            if (ctrl && !DraftClipboard.paste(ClientAccess.schizoMinecraft.keyboardHandler::getClipboard, this::insertText))
+               this.editError = "Clipboard unavailable.";
          }
          case GLFW.GLFW_KEY_ESCAPE -> {
             ClientContext.getClickGui().suppressEscapeClose();

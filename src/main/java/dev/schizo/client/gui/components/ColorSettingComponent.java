@@ -50,6 +50,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    private boolean draggingAlpha;
    private final CapturedSettingValue<Color> dragColor = new CapturedSettingValue<>();
    private boolean dragConflict;
+   private boolean copyFailed;
    private final float[] hsb = new float[3];
    private Color lastStoredColor;
    private String storedHex = "";
@@ -81,6 +82,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    }
 
    private void beginHexEdit() {
+      this.dragConflict = false;
       this.getClickGui().setEditingSetting(this);
       this.hexOriginal = this.storedColor();
       this.hexDraft = new LegacyTextDraft(ColorPickerInput.format(this.hexOriginal, this.setting.opaqueColor));
@@ -116,19 +118,22 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    }
 
    private void commitHexEdit() {
-      if (!this.storedColor().equals(this.hexOriginal)) {
-         this.hexError = "Color changed externally. Escape and reopen.";
-         return;
-      }
       if (this.hexDraft == null || this.hexOriginal == null) return;
-      Color color = ColorPickerInput.parse(this.hexDraft.text(), this.hexOriginal.getAlpha(), this.setting.opaqueColor);
-      if (color == null) {
-         this.hexError = "Use #RGB, #RRGGBB or #AARRGGBB.";
-         return;
+      switch (ColorPickerInput.commitDraft(this.hexDraft.text(), this.hexOriginal, this.storedColor(),
+         this.setting.opaqueColor, this::commitColor)) {
+         case STALE -> this.hexError = "Color changed externally. Escape and reopen.";
+         case INVALID -> this.hexError = "Use #RGB, #RRGGBB or #AARRGGBB.";
+         case REJECTED -> this.hexError = "Setting rejected this color.";
+         case APPLIED -> {
+            this.updateHsbFromColor(this.storedColor());
+            this.cancelInput();
+         }
       }
-      this.commitColor(color);
-      this.updateHsbFromColor(this.storedColor());
-      this.cancelInput();
+   }
+
+   private void insertHexText(String text) {
+      if (this.hexDraft == null || text == null || text.isEmpty()) return;
+      this.hexError = ColorPickerInput.insertDraft(this.hexDraft, text) ? "" : "Invalid hexadecimal color.";
    }
    // Marker animations store fractions rather than pixels, keeping them aligned after resizing.
    protected final InterpolatedFloat saturationMarkerX = new InterpolatedFloat(() -> this.getUiModule().getAnimationSpeed(), true, 110L);
@@ -199,21 +204,18 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
             case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> this.commitHexEdit();
             case GLFW.GLFW_KEY_A -> { if (control) { this.hexDraft.selectAll(); this.hexError = ""; } else return; }
             case GLFW.GLFW_KEY_C -> {
-               if (control && this.hexDraft.hasSelection()) ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(this.hexDraft.selectedText());
-               else return;
+               if (control && !DraftClipboard.copySelection(this.hexDraft, false, ClientAccess.schizoMinecraft.keyboardHandler::setClipboard))
+                  this.hexError = "Clipboard unavailable.";
             }
             case GLFW.GLFW_KEY_X -> {
                if (control && this.hexDraft.hasSelection()) {
-                  ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(this.hexDraft.selectedText());
-                  this.hexDraft.delete();
-                  this.hexError = "";
-               } else return;
+                  this.hexError = DraftClipboard.copySelection(this.hexDraft, true, ClientAccess.schizoMinecraft.keyboardHandler::setClipboard)
+                     ? "" : "Clipboard unavailable. Selection retained.";
+               }
             }
             case GLFW.GLFW_KEY_V -> {
-               if (!control) return;
-               String pasted = ClientAccess.schizoMinecraft.keyboardHandler.getClipboard();
-               if (ColorPickerInput.insertDraft(this.hexDraft, pasted)) this.hexError = "";
-               else this.hexError = "Invalid hexadecimal color.";
+               if (control && !DraftClipboard.paste(ClientAccess.schizoMinecraft.keyboardHandler::getClipboard, this::insertHexText))
+                  this.hexError = "Clipboard unavailable.";
             }
             case GLFW.GLFW_KEY_BACKSPACE -> { this.hexDraft.backspace(); this.hexError = ""; }
             case GLFW.GLFW_KEY_DELETE -> { this.hexDraft.delete(); this.hexError = ""; }
@@ -587,11 +589,18 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          return;
       }
       if (this.editing) {
-         if (this.hexDraft != null && ColorPickerInput.insertDraft(this.hexDraft, String.valueOf(character))) this.hexError = "";
+         this.insertHexText(String.valueOf(character));
          return;
       }
       this.controls.forEach(control -> control.charTyped(character));
       super.charTyped(character);
+   }
+
+   @Override
+   public void textTyped(String text) {
+      if (this.isUnavailable()) return;
+      if (this.editing) this.insertHexText(text);
+      else super.textTyped(text);
    }
 
    @Override
@@ -710,7 +719,8 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    private static class CopyControl extends ColorActionButton {
       CopyControl(int yOffset, ColorSettingComponent editor) {
          super(yOffset, editor, "Copy", false, () -> {
-            ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(ColorUtils.toHex(editor.getSelectedColor(), true));
+            editor.copyFailed = !DraftClipboard.write(ColorPickerInput.format(editor.getSelectedColor(), editor.setting.opaqueColor),
+               ClientAccess.schizoMinecraft.keyboardHandler::setClipboard);
             editor.copyTimer.reset();
          });
       }
@@ -722,7 +732,7 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
 
       @Override
       public String getName() {
-         return this.editor.copyTimer.hasElapsed(1000L) ? super.getName() : "Copied";
+         return this.editor.copyTimer.hasElapsed(1000L) ? super.getName() : this.editor.copyFailed ? "Failed" : "Copied";
       }
 
       @Override
