@@ -1,4 +1,6 @@
-# Project Singularity — infrastructure checkpoint I
+# Project Singularity — historical infrastructure checkpoint I
+
+> **Historical evidence archive.** Baseline/source SHAs, Build runs and artifact IDs below refer only to this older checkpoint. They do not qualify the current Schizo candidate or supersede current exact-head CI. Use the maintainer-designated integration PR and [Release checklist](RELEASE_CHECKLIST.md) for present release status.
 
 ## Evidence and scope
 

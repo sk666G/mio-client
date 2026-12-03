@@ -2,7 +2,7 @@
 
 Status is intentionally conservative. A checked item means the capability or automated gate has recorded release-candidate evidence. Hands-on gates remain unchecked until they are actually exercised and accepted.
 
-The authoritative release path is draft PR #171, `lunyx/final-main-integration-v1` -> `main`. PR #171 is also the source of truth for the exact final-head SHA and its last accepted workflow matrix. This checklist does not authorize a merge or public release.
+Draft PR #171 is a historical integration checkpoint, not evidence that the latest development or parallel-agent heads are qualified. The maintainer must designate the final integration PR and record its exact head SHA and workflow matrix before release approval. A published preview is not a qualification of newer source. This checklist does not authorize a merge or public release.
 
 See [ANARCHY_WORKFLOWS.md](ANARCHY_WORKFLOWS.md) for automated local-world workflow details. Automated launch, restart, gametest and screenshot evidence complements manual QA; it does not replace it.
 
@@ -29,7 +29,7 @@ See [ANARCHY_WORKFLOWS.md](ANARCHY_WORKFLOWS.md) for automated local-world workf
 - [x] Restart smoke exercises launch, shutdown and a second launch on the release-candidate line.
 - [x] Windows storage tests exercise platform-sensitive persistence/no-replace behavior.
 - [x] The Open-Zio rebuild workflow exercises clean staging, rebuild security, artifact provenance and remapped output checks.
-- [ ] After the final source/documentation freeze, record one exact-head green matrix for all required lanes in PR #171 before release approval.
+- [ ] After the final source/documentation freeze, record one exact-head green matrix for all required lanes in the designated final integration PR before release approval.
 
 ## Security, persistence and distribution
 
@@ -43,6 +43,13 @@ See [ANARCHY_WORKFLOWS.md](ANARCHY_WORKFLOWS.md) for automated local-world workf
 - [x] Package DiscordIPC attribution/license and third-party notices in distributed artifacts.
 - [x] Keep artifact checksum/provenance files self-verifiable from the uploaded artifact root.
 
+## Parallel integration evidence
+
+- [ ] Record each agent's base/head SHA, changed-file ownership and unresolved overlaps; review and integrate only approved changes.
+- [ ] Re-run the six routine candidate lanes (push and PR builds, launch smoke, GameTest, restart smoke, Windows storage) on the integrated exact head; record separate rebuild evidence where applicable.
+- [ ] Do not substitute a green older head for a failed or pending lane. Record infrastructure failures separately from source/test failures and rerun the affected lane on the same head.
+- [ ] Match the runnable remapped JAR, COMMIT_SHA.txt, SHA256SUMS.txt and NESTED_JARS.txt to the approved candidate. Do not treat archive hashes as JAR hashes.
+
 ## Manual release gates
 
 - [ ] Launch the exact final remapped JAR in the intended Minecraft/Fabric and Java environment; verify startup, shutdown and clean restart.
@@ -52,7 +59,7 @@ See [ANARCHY_WORKFLOWS.md](ANARCHY_WORKFLOWS.md) for automated local-world workf
 - [ ] Exercise optional sound/resource reload, Discord/media integration failure and recovery on normal desktop runtimes.
 - [ ] Run representative module enable/disable, gameplay and long-session performance/stability smoke checks.
 - [ ] Complete authorized controlled-server compatibility checks for the supported module matrix.
-- [ ] Review the final exact-head diff/artifact evidence on PR #171 and explicitly approve any merge to `main`.
+- [ ] Review the final exact-head diff/artifact evidence on the designated final integration PR and explicitly approve any merge to `main`.
 - [ ] Explicitly approve any public release.
 
 No merge to `main` or public release is implied by this checklist.
