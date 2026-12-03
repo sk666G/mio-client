@@ -265,9 +265,12 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.waitTicks(8);
          context.runOnClient(minecraft -> {
             var gui = (ClickGuiScreen)minecraft.screen;
-            if (gui.getPanels().stream().anyMatch(panel -> !(panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel))) {
-               throw new IllegalStateException("Legacy Games preference introduced an unwanted non-category panel");
+            if (gui.getPanels().stream().anyMatch(panel -> !(panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel))
+               || gui.getPanels().size() != java.util.Arrays.stream(dev.schizo.client.modules.ModuleCategory.values())
+                  .filter(category -> category != dev.schizo.client.modules.ModuleCategory.HUD).count()) {
+               throw new IllegalStateException("Legacy Games preference introduced an unwanted panel or changed category count");
             }
+            dev.schizo.client.ClientAccess.logger.info("Category-only ClickGUI verified; obsolete Games preference ignored.");
          });
          context.takeScreenshot("schizo-clickgui-zio-red");
       } finally {
