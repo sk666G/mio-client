@@ -282,12 +282,14 @@ public class CoordLoggerModule extends Module {
    ) {
       long expectedGeneration = this.lifecycleGeneration.get();
       if (event.getPacket() instanceof ClientboundPlayerCombatKillPacket) {
-         Setting<Boolean> deathSettingSnapshot = this.deathSetting;
-         Boolean saveOnDeath = deathSettingSnapshot.getValue();
-         if (saveOnDeath) {
-
+         ClientAccess.schizoMinecraft.executeIfPossible(() -> {
+            if (!this.isToggled()
+               || this.lifecycleGeneration.get() != expectedGeneration
+               || !this.deathSetting.getValue()) {
+               return;
+            }
             this.saveCoordinates("Death", false, expectedGeneration);
-         }
+         });
       }
    }
 

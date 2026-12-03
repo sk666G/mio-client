@@ -15,6 +15,14 @@ import org.junit.jupiter.api.Test;
 
 class ModuleLifecycleTest {
    @Test
+   void enabledStateIsVolatileForCrossThreadLifecycleGuards() throws Exception {
+      var enabled = Module.class.getDeclaredField("enabled");
+      assertTrue(java.lang.reflect.Modifier.isVolatile(enabled.getModifiers()));
+      var generation = Module.class.getDeclaredField("lifecycleGeneration");
+      assertTrue(java.lang.reflect.Modifier.isVolatile(generation.getModifiers()));
+   }
+
+   @Test
    void failedSubscriptionRestoresDisabledStateAndAllowsRetry() {
       TestModule module = new TestModule();
       AtomicInteger priorityCalls = new AtomicInteger();

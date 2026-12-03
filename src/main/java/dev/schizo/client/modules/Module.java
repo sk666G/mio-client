@@ -43,7 +43,7 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
    private final List<Setting<?>> settings;
    private final String[] aliases;
    private Keybind keybind;
-   private boolean enabled;
+   private volatile boolean enabled;
    private volatile long lifecycleGeneration;
    // Lifecycle hooks may call back into this module. Never overlap two transitions.
    private boolean enabling;
