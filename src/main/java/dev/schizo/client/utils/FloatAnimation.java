@@ -34,6 +34,8 @@ public class FloatAnimation {
    private float targetValue;
    private long startedAtNanos;
    private long durationNanos;
+   private long lastSampledNanos;
+   private long motionRevision;
    // The most recently sampled curve determines continuity on retargeting.
    private Function lastEasing;
 
@@ -47,7 +49,7 @@ public class FloatAnimation {
 
    public float getValue() {
       if (this.settleIfIdleOrReduced()) return this.targetValue;
-      return this.valueAt(this.nanoTime.getAsLong(), null);
+      return this.valueAt(this.sampleTime(), null);
    }
 
    public void setValue(float value) {
@@ -70,7 +72,7 @@ public class FloatAnimation {
    /** Same guard for continuous targets, such as a panel's wheel offset. */
    public boolean needsTimedTarget(float targetValue) {
       return this.targetValue != targetValue
-         || (this.durationNanos > 0L && UiMotionPolicy.isReducedMotion());
+         || (this.durationNanos > 0L && this.motionInterrupted());
    }
 
    public void setTarget(boolean targetState, long newDurationMillis) {
@@ -86,7 +88,7 @@ public class FloatAnimation {
     */
    public float getValue(Function easing) {
       if (this.settleIfIdleOrReduced()) return this.targetValue;
-      return this.valueAt(this.nanoTime.getAsLong(), easing);
+      return this.valueAt(this.sampleTime(), easing);
    }
 
    public void setTarget(float newTargetValue, long newDurationMillis) {
@@ -99,12 +101,15 @@ public class FloatAnimation {
     */
    float retarget(float newTargetValue, long newDurationMillis, Function easing) {
       requireFinite(newTargetValue);
-      if (newDurationMillis <= 0L || UiMotionPolicy.isReducedMotion()) {
+      long revision = UiMotionPolicy.motionRevision();
+      if (newDurationMillis <= 0L || (revision & 1L) != 0L) {
          this.setValue(newTargetValue);
          return newTargetValue;
       }
+      // A segment invalidated while hidden must not become the origin of a new animation.
+      this.settleIfIdleOrReduced();
       if (this.targetValue != newTargetValue) {
-         long nowNanos = this.nanoTime.getAsLong();
+         long nowNanos = this.sampleTime();
          float sampled = this.valueAt(nowNanos, easing);
          // A rapid reversal can return to the still-displayed value. There is
          // no segment to animate, and a settled control needs no clock reads.
@@ -116,13 +121,40 @@ public class FloatAnimation {
          this.targetValue = newTargetValue;
          this.startedAtNanos = nowNanos;
          this.durationNanos = TimeUnit.MILLISECONDS.toNanos(newDurationMillis);
+         this.motionRevision = revision;
       }
       return this.startValue;
    }
 
+   /** Preserve the displayed value and deadline when the timed wrapper switches curves. */
+   float changeEasing(Function oldEasing) {
+      if (this.settleIfIdleOrReduced()) return this.targetValue;
+      long now = this.sampleTime();
+      float sampled = this.valueAt(now, oldEasing);
+      if (this.durationNanos > 0L) {
+         this.durationNanos -= now - this.startedAtNanos;
+         this.startedAtNanos = now;
+         this.startValue = sampled;
+         this.lastEasing = null;
+      }
+      return sampled;
+   }
+
+   /** Signed subtraction also preserves normal nanoTime wraparound. Ignore regressing samples. */
+   private long sampleTime() {
+      long now = this.nanoTime.getAsLong();
+      if (this.durationNanos > 0L && now - this.lastSampledNanos < 0L) return this.lastSampledNanos;
+      this.lastSampledNanos = now;
+      return now;
+   }
+
+   private boolean motionInterrupted() {
+      return this.motionRevision != UiMotionPolicy.motionRevision();
+   }
+
    private boolean settleIfIdleOrReduced() {
       if(this.durationNanos<=0L) return true;
-      if(UiMotionPolicy.isReducedMotion()) {
+      if(this.motionInterrupted()) {
          this.setValue(this.targetValue);
          return true;
       }
