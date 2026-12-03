@@ -52,7 +52,8 @@ public class AutoRespawnModule extends Module {
 
    @EventHandler
    private void onPacketReceive(PacketEvent.Receive event) {
-      
+      long expectedGeneration = this.lifecycleGeneration;
+
       if (event.getPacket() instanceof ClientboundRespawnPacket) {
          ClientAccess.schizoMinecraft.executeIfPossible(() -> {
             if (!ownsQueuedPacketAction(
@@ -79,7 +80,6 @@ public class AutoRespawnModule extends Module {
       }
 
       if (event.getPacket() instanceof ClientboundPlayerCombatKillPacket) {
-         long expectedGeneration = this.lifecycleGeneration;
          ClientAccess.schizoMinecraft.executeIfPossible(() -> {
             if (ownsQueuedPacketAction(
                this.isToggled(),

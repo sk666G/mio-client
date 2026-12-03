@@ -27,6 +27,13 @@ class FreecamLifecycleTest {
    }
 
    @Test
+   void queuedDisconnectDisableRequiresTheSameActiveGeneration() {
+      assertTrue(FreecamModule.ownsQueuedDisconnectDisable(true, 4L, 4L));
+      assertFalse(FreecamModule.ownsQueuedDisconnectDisable(false, 4L, 4L));
+      assertFalse(FreecamModule.ownsQueuedDisconnectDisable(true, 4L, 5L));
+   }
+
+   @Test
    void rotationRestorationRequiresSameCapturedPlayerIdentity() {
       Object captured = new Object();
       Object replacement = new Object();
