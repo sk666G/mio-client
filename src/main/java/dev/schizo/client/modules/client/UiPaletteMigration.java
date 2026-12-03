@@ -101,9 +101,9 @@ final class UiPaletteMigration {
 
    static Action resolve(PaletteChoice choice, UiPalette actual) {
       if (choice == PaletteChoice.CUSTOM) return Action.KEEP;
-      if (choice == PaletteChoice.MIO && FORMER_RED_MIO.equals(actual)) return Action.MIGRATE_LEGACY;
-      if (choice == PaletteChoice.SCHIZO && (LEGACY_SCHIZO.equals(actual) || FORMER_CRIMSON.equals(actual)
-         || FORMER_RED_SCHIZO.equals(actual))) return Action.MIGRATE_LEGACY;
+      // Older named red palettes must never be replaced with today's violet
+      // equivalents. Preserve the stored colors (including text and modes).
+      if (choice == PaletteChoice.SCHIZO && LEGACY_SCHIZO.equals(actual)) return Action.MIGRATE_LEGACY;
       return actual.equals(choice.getPalette()) ? Action.KEEP : Action.PRESERVE_CUSTOM;
    }
 }
