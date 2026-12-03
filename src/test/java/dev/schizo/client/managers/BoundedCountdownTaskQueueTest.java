@@ -16,6 +16,27 @@ import org.junit.jupiter.api.Test;
 
 class BoundedCountdownTaskQueueTest {
    @Test
+   void bulkCancellationPreservesSurvivorOrderAndUsesOwnerIdentity() {
+      BoundedCountdownTaskQueue queue = new BoundedCountdownTaskQueue(8, 8);
+      Object owner = new String("owner");
+      Object equalButDifferentOwner = new String("owner");
+      List<Integer> executed = new ArrayList<>();
+      assertTrue(queue.offer(owner, () -> fail("cancelled"), 0));
+      assertTrue(queue.offer(equalButDifferentOwner, () -> executed.add(1), 0));
+      assertTrue(queue.offer(owner, () -> fail("cancelled"), 0));
+      assertNotNull(queue.reserve(owner, () -> fail("cancelled reservation"), 0));
+      assertTrue(queue.offer(null, () -> executed.add(2), 0));
+
+      assertEquals(3, queue.cancelOwner(owner));
+      assertEquals(2, queue.queuedCount());
+      assertEquals(2, queue.outstandingCount());
+      assertEquals(0, queue.runPass(failure -> fail(failure)));
+      assertEquals(2, queue.runPass(failure -> fail(failure)));
+      assertEquals(List.of(1, 2), executed);
+      assertEquals(0, queue.outstandingCount());
+   }
+
+   @Test
    void reservationsCountAgainstCapacityBeforeClientThreadDispatch() {
       BoundedCountdownTaskQueue queue = new BoundedCountdownTaskQueue(2, 2);
       BoundedCountdownTaskQueue.Reservation first = queue.reserve(() -> { }, 0);

@@ -94,8 +94,14 @@ final class BoundedCountdownTaskQueue {
    }
 
    boolean offer(Runnable action, int delayPasses) {
-      Reservation reservation = this.reserve(action, delayPasses);
-      return reservation != null && this.enqueue(reservation);
+      return this.offer(null, action, delayPasses);
+   }
+
+   boolean offer(Object taskOwner, Runnable action, int delayPasses) {
+      synchronized (this.lock) {
+         Reservation reservation = this.reserve(taskOwner, action, delayPasses);
+         return reservation != null && this.enqueue(reservation);
+      }
    }
 
    int cancelOwner(Object taskOwner) {
@@ -108,13 +114,14 @@ final class BoundedCountdownTaskQueue {
             if (reservation.taskOwner != taskOwner || reservation.state == ReservationState.RUNNING) {
                continue;
             }
-            if (reservation.state == ReservationState.QUEUED) {
-               this.queue.remove(reservation);
-            }
             reservation.state = ReservationState.CANCELLED;
             iterator.remove();
             this.outstanding--;
             cancelled++;
+         }
+         // Compact once instead of searching the deque separately for every owner task.
+         if (cancelled != 0) {
+            this.queue.removeIf(reservation -> reservation.state == ReservationState.CANCELLED);
          }
          return cancelled;
       }
