@@ -25,6 +25,7 @@ import dev.schizo.client.utils.chat.ChatUtils;
 import dev.schizo.client.render.FontActiveTextCollector;
 import dev.schizo.client.render.FontRenderer;
 import dev.schizo.client.managers.CommandRegistry;
+import dev.schizo.client.commands.SensitiveCommandInput;
 import dev.schizo.client.modules.client.FontsModule;
 import dev.schizo.client.commands.PanicCommand;
 import java.util.ConcurrentModificationException;
@@ -224,6 +225,11 @@ public abstract class ChatComponentMixin implements ClientAccess, VisibleChatLin
          && !BetterChatModule.clearingChatFromDebugKey) {
          callback.cancel();
       }
+   }
+
+   @Inject(method = "addRecentChat", at = @At("HEAD"), cancellable = true)
+   private void excludeCredentialCommandsFromHistory(String message, CallbackInfo callback) {
+      if (SensitiveCommandInput.isSensitiveChat(message, CommandRegistry.getPrefix())) callback.cancel();
    }
 
    @ModifyExpressionValue(method = "addRecentChat", at = @At(value = "INVOKE", target = "Ljava/lang/String;startsWith(Ljava/lang/String;)Z"))
