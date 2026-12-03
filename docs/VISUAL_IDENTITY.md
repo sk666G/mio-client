@@ -1,51 +1,43 @@
 # Schizo visual identity
 
-Schizo's default interface palette is designed to be recognizable without relying on generic cyberpunk styling: deep charcoal surfaces, clear typography and an electric-lime accent.
+The default ClickGUI is the original Mio-style floating category layout, refined with animated controls and the fixed **Zio Red** palette. The seven columns are Combat, Misc, Render, Movement, Player, Exploit and Client; HUD editing is separate. The mini-game panel and Games setting have been removed from the current development candidate. Old Games settings are ignored.
 
 ## ClickGUI panel style
 
-The UI module's **Style** setting controls panel density and header treatment:
+The UI module's **Style** setting controls density and header treatment. **Slim** is the constructor default; Plain and Schizo remain selectable. Existing saved styles are not replaced solely because the color default changes. Style and palette are separate settings.
 
-| Style | Appearance |
+## Default palette
+
+In the **UI** module, choose **Palette > Zio Red** to restore the reference colors. The following values are RGBA (0–255), not opaque RGB approximations.
+
+| Setting | RGBA |
 | --- | --- |
-| **Schizo** | Dark charcoal header, electric-lime edge rail and accent title; slightly more breathing room |
-| **Plain** | Existing standard panel layout |
-| **Slim** | Existing compact panel layout |
+| Accent (`Color`) | 138, 0, 0, 130 |
+| Panel background (`BgColor`) | 12, 12, 12, 180 |
+| Button (`BgButton`) | 255, 0, 0, 255 |
+| Enabled background (`BgEnabled`) | 93, 0, 0, 90 |
+| Overlay tint (`Tint`) | 0, 0, 0, 122 |
+| Gradient (`GradientColor`) | 128, 0, 0, 87 |
+| Text (`TextColor`) | 159, 0, 0, 255 |
+| Enabled text (`EnabledColor`) | 126, 0, 0, 255 |
 
-Schizo is the default for new configurations. Existing configurations that already saved Plain or Slim keep that selection. The style changes presentation only; it does not move modules or alter settings.
+Explicit selection of Zio Red replaces rainbow and synced modes on these eight UI colors with fixed values. Named palette application also updates notification watermark/bracket stored accent colors; notification settings remain separately configurable. The six surface/accent colors are the palette record; text and enabled text are separate settings.
 
-## UI palette
-
-Open the **UI** module and find **Palette**:
-
-| Choice | Look |
-| --- | --- |
-| **Schizo** | Deep charcoal with electric-lime accent (the default identity) |
-| **Midnight** | Dark blue-charcoal surfaces with a clear blue accent |
-| **Frost** | Cool charcoal surfaces with a soft cyan accent |
-| **Amethyst** | Deep plum-charcoal surfaces with a violet accent |
-| **Custom** | Keeps individually edited colors without applying a preset |
-
-Editing any individual palette color switches the selection to **Custom**. Selecting a named palette reapplies all six palette colors and updates the notification watermark/bracket accent. Selecting **Schizo** restores the signature charcoal/lime identity.
-
-The Schizo palette uses:
-- Accent: electric lime
-- Primary surfaces: deep charcoal
-- Secondary surfaces and buttons: slightly lighter charcoal
-- Enabled/highlight surfaces: translucent lime
-- Overlay tint: near-black charcoal
-- Subtle gradient: muted lime
-
-The notification watermark and brackets use the same accent by default and are updated when the Schizo palette is explicitly applied.
+Other available choices are Mio and Schizo (violet), Midnight (blue), Frost (cyan), Amethyst (plum), and Custom. Changing an individual surface/accent palette color marks the palette Custom. Choosing a named preset is an intentional action, not a requirement to use that theme.
 
 ## Existing configurations
 
-Users with an existing configuration that predates the Palette setting keep their stored UI colors. Their palette selection is treated as **Custom** rather than replacing saved colors on first launch.
+- A complete, exact, fixed stock legacy purple Mio/Schizo palette without a saved `uiPaletteRevision` marker upgrades once to Zio Red. Modern deliberate purple choices with the marker are not migrated by that rule.
+- Partial, custom and dynamic legacy colors are not forced through the stock-purple migration. A mismatched historical named red palette is preserved as Custom rather than overwritten with the current violet named preset.
+- The separate historical green Schizo migration remains in place.
+- UI colors and selection are saved in the normal module configuration. HUD layout files do not contain theme colors.
 
-The Palette selection and individual UI colors are stored in the normal client configuration. Saved HUD layouts do not contain theme colors.
+Back up the existing configuration before testing migration. Verify the actual loaded colors and modes, not just the displayed palette name, and restart to verify persistence.
 
-## Other built-in palettes
+## Loading screen
 
-**Midnight** uses blue highlights over deep navy-charcoal surfaces. **Frost** uses a restrained cyan accent over cool charcoal. **Amethyst** uses violet highlights over plum-charcoal surfaces. All three retain high-contrast text, dark surfaces and translucent enabled states; none changes module behavior or sends network requests.
+The loading overlay uses a black background, the supplied red raster emblem and a pink progress bar (`#FF66C4`). This is independent of the ClickGUI palette. Other emblem call sites may use the supplied purple raster; this document does not authorize changing them.
 
-The selected palette and all six individual colors are saved in the ordinary UI module configuration. Existing installations with no Palette field continue to load as Custom so their existing color choices are preserved.
+## Acceptance
+
+Check the seven floating category columns, scale, scroll, expansion, search and input at representative window sizes. Verify both clean startup and migration of a backed-up configuration. Use the exact candidate JAR and record its commit/checksum with screenshots. Automated tests complement but do not replace hands-on acceptance. See [release checklist](RELEASE_CHECKLIST.md).

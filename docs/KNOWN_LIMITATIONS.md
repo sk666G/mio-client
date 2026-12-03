@@ -1,6 +1,6 @@
 # Known limitations
 
-This file separates source/automation evidence from work that still needs hands-on Minecraft, platform or controlled-server validation. Draft PR #171 is the authoritative release path and should be consulted for the exact current candidate SHA and workflow status.
+This file separates source/automation evidence from work that still needs hands-on Minecraft, platform or controlled-server validation. Draft PR #171 is a historical integration checkpoint. Consult the maintainer-designated final integration PR and exact candidate SHA for current workflow status.
 
 ## Runtime and multiplayer
 
@@ -33,9 +33,9 @@ This file separates source/automation evidence from work that still needs hands-
 
 - The Build workflow validates rebuild-security tests, Gradle tests/build, remapped output, required notices, checksum/provenance files and verified JAR upload.
 - The release-candidate line also has launch smoke, client gametest, restart smoke, Windows storage and clean Open-Zio rebuild workflows. Each is useful evidence only for the exact source head it tested.
-- A later commit, even a documentation-only commit, is not automatically qualified by an older exact-head workflow result. PR #171 records the accepted final-head matrix.
+- A later commit, even a documentation-only commit, is not automatically qualified by an older exact-head workflow result. The designated final integration PR must record the accepted final-head matrix.
 - Headless/local-world automation does not prove real multiplayer compatibility, real desktop integration recovery, subjective GUI quality or long-session performance.
-- No public release has been approved and PR #171 remains draft until the manual gates are explicitly cleared.
+- A public preview (v0.1.0-preview.1) exists, but does not approve any later development candidate. Final integration and public release require explicit maintainer approval after the manual gates are cleared.
 
 ## Other boundaries
 
