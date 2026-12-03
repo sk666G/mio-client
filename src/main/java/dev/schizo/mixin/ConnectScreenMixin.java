@@ -12,6 +12,9 @@ package dev.schizo.mixin;
 import dev.schizo.client.ClientAccess;
 import dev.schizo.client.ClientContext;
 import dev.schizo.client.events.ConnectScreenConnectEvent;
+import dev.schizo.client.bootstrap.MixinModuleRegistry;
+import dev.schizo.client.modules.misc.AutoReconnectModule;
+import dev.schizo.client.utils.ReconnectTarget;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.multiplayer.ServerData;
@@ -32,7 +35,7 @@ public class ConnectScreenMixin {
    ) {
       ServerData resolvedServerData = serverData;
       if (resolvedServerData == null) {
-         resolvedServerData = new ServerData("Schizo", address.getHost(), Type.OTHER);
+         resolvedServerData = new ServerData("Schizo", ReconnectTarget.formatAddress(address.getHost(), address.getPort()), Type.OTHER);
       }
 
       ConnectScreenConnectEvent event = new ConnectScreenConnectEvent(resolvedServerData.ip);
@@ -41,6 +44,12 @@ public class ConnectScreenMixin {
          callback.cancel();
          return;
       }
-      ClientContext.serverStateManager.setServerData(resolvedServerData);
+      if (ClientContext.serverStateManager != null) {
+         ClientContext.serverStateManager.setServerData(resolvedServerData);
+      }
+      AutoReconnectModule module = MixinModuleRegistry.disconnectAutoReconnect;
+      if (module != null) {
+         module.attempts.select(resolvedServerData.ip);
+      }
    }
 }
