@@ -15,8 +15,6 @@ import java.awt.Color;
 import java.nio.FloatBuffer;
 import org.joml.Matrix4f;
 import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL20;
 
 public class ShaderUniforms {
@@ -32,14 +30,11 @@ public class ShaderUniforms {
    }
 
    public void set(String name, int textureUnit, RenderTarget target) {
-      int activeTexture = GL13.GL_TEXTURE0 + textureUnit;
-      GL13.glActiveTexture(activeTexture);
+      int location = getLocation(name);
+      if (location < 0) return;
       GlTexture colorTexture = (GlTexture)target.getColorTexture();
-      int textureId = colorTexture.glId();
-      GL11.glBindTexture(GL11.GL_TEXTURE_2D, textureId);
-      GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-      GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-      this.set(name, textureUnit);
+      ShaderDrawState.bind(textureUnit, colorTexture.glId(), ShaderDrawState.Sampling.LINEAR);
+      GL20.glUniform1i(location, textureUnit);
    }
 
    public void set(String name, Matrix4f matrix) {

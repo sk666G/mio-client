@@ -30,6 +30,8 @@ public final class LineMeshRenderer implements ClientAccess {
    private static final Vector2f tracerPosition = new Vector2f();
    private static final Vector4f clipPosition = new Vector4f();
    private static final Vector3f pendingPosition = new Vector3f();
+   private static final Vector3f tracerOrigin = new Vector3f();
+   private static final Vector3f tracerTarget = new Vector3f();
    static final MeshBuffer vertices = MeshBuffer.create();
    static PoseStack poseStack;
    private static int pendingColor;
@@ -75,27 +77,10 @@ public final class LineMeshRenderer implements ClientAccess {
       double x, double y, double z, int color, boolean relativeToCamera, boolean clamp
    ) {
       if (relativeToCamera) {
-         x = (float)(
-            x
-               - ClientAccess.schizoMinecraft.getEntityRenderDispatcher()
-                  .camera
-                  .position()
-                  .x()
-         );
-         y = (float)(
-            y
-               - ClientAccess.schizoMinecraft.getEntityRenderDispatcher()
-                  .camera
-                  .position()
-                  .y()
-         );
-         z = (float)(
-            z
-               - ClientAccess.schizoMinecraft.getEntityRenderDispatcher()
-                  .camera
-                  .position()
-                  .z()
-         );
+         Vec3 cameraPosition = ClientAccess.schizoMinecraft.getEntityRenderDispatcher().camera.position();
+         x = (float)(x - cameraPosition.x());
+         y = (float)(y - cameraPosition.y());
+         z = (float)(z - cameraPosition.z());
       }
 
       if (clamp) {
@@ -129,8 +114,8 @@ public final class LineMeshRenderer implements ClientAccess {
          return;
       }
 
-      Vector3f origin = unproject(0.0F, 0.0F);
-      Vector3f target = unproject(projected.x, projected.y);
+      Vector3f origin = LineProjectionMath.unproject(inverseProjectionMatrix, clipPosition, 0.0F, 0.0F, tracerOrigin);
+      Vector3f target = LineProjectionMath.unproject(inverseProjectionMatrix, clipPosition, projected.x, projected.y, tracerTarget);
       addVertex(
          origin.x, origin.y, origin.z, color, false, false
       );
@@ -198,18 +183,7 @@ public final class LineMeshRenderer implements ClientAccess {
       );
       return clipPosition.w == 0.0F
          ? positionVector
-         : new Vector3f(
-               clipPosition.x,
-               clipPosition.y,
-               clipPosition.z
-            )
-            .div(clipPosition.w);
-   }
-
-   private static Vector3f unproject(float x, float y) {
-      clipPosition.set(x, y, 0.0F, 1.0F);
-      inverseProjectionMatrix.transform(clipPosition);
-      return new Vector3f(clipPosition.x, clipPosition.y, clipPosition.z).div(clipPosition.w);
+         : LineProjectionMath.divide(clipPosition, positionVector);
    }
 
    private static Vector2f projectTracer(Vec3 position) {
