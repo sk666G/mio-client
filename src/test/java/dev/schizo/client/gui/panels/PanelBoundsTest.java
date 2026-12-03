@@ -167,4 +167,16 @@ class PanelBoundsTest {
       assertEquals(-56.0, PanelBounds.revealRow(-15, 140, 16, 20, 300, 100), 0.001);
       assertEquals(-5.0, PanelBounds.revealRow(-15, 25, 16, 20, 300, 100), 0.001);
    }
+   @Test void floatingCategoryChromeUsesHalfOpenEdges() {
+      org.junit.jupiter.api.Assertions.assertTrue(PanelBounds.containsFloatingArea(10, 20, 92, 14, 10, 20));
+      org.junit.jupiter.api.Assertions.assertTrue(PanelBounds.containsFloatingArea(10, 20, 92, 14, 101.99, 33.99));
+      org.junit.jupiter.api.Assertions.assertFalse(PanelBounds.containsFloatingArea(10, 20, 92, 14, 102, 20));
+      org.junit.jupiter.api.Assertions.assertFalse(PanelBounds.containsFloatingArea(10, 20, 92, 14, 10, 34));
+      org.junit.jupiter.api.Assertions.assertTrue(PanelBounds.containsFloatingArea(10, 20, 92, 40, 10, 34));
+      org.junit.jupiter.api.Assertions.assertFalse(PanelBounds.containsFloatingArea(10, 20, 92, 40, 10, 60));
+      org.junit.jupiter.api.Assertions.assertFalse(PanelBounds.containsFloatingArea(10, 20, 0, 40, 10, 20));
+      org.junit.jupiter.api.Assertions.assertFalse(PanelBounds.containsFloatingArea(10, 20, 92, 0, 10, 20));
+      org.junit.jupiter.api.Assertions.assertFalse(PanelBounds.containsFloatingArea(10, 20, 92, 14, Double.NaN, 20));
+      org.junit.jupiter.api.Assertions.assertFalse(PanelBounds.containsFloatingArea(10, 20, 92, 14, 10, Double.POSITIVE_INFINITY));
+   }
 }
