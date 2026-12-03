@@ -11,6 +11,7 @@ package dev.schizo.client.utils;
 
 import dev.schizo.client.ClientAccess;
 import dev.schizo.client.profiling.BenchmarkCapture;
+import dev.schizo.client.profiling.FrameStatistics;
 
 import java.util.Arrays;
 import net.minecraft.util.Mth;
@@ -20,7 +21,6 @@ public final class FrameTiming implements ClientAccess {
    private static final long NANOS_PER_BUCKET = 1_000_000L;
    private static final long LOW_FPS_REFRESH_NANOS = 250_000_000L;
    private static final long ONE_SECOND_NANOS = NANOS_PER_SECOND;
-   private static final long STUTTER_THRESHOLD_NANOS = 50_000_000L;
    private static final int WINDOW_BUCKETS = 1001;
    private static final int FRAME_SAMPLE_CAPACITY = 65536;
    private static final int POINT_ONE_PERCENT_MIN_SAMPLES = 10_000;
@@ -48,6 +48,7 @@ public final class FrameTiming implements ClientAccess {
    private int stuttersInWindow;
 
    private long lastLowFpsUpdateNanos = Long.MIN_VALUE;
+   private long cachedP50Nanos, cachedP95Nanos, cachedP99Nanos;
    private float cachedOnePercentLowFramesPerSecond;
    private float cachedOneTenthPercentLowFramesPerSecond;
    private boolean cachedPointOnePercentEligible;
@@ -110,7 +111,7 @@ public final class FrameTiming implements ClientAccess {
 
    /** True when the latest recorded frame exceeded the existing 50 ms hitch threshold. */
    public boolean isLastFrameLong() {
-      return this.lastFrameDurationNanos > STUTTER_THRESHOLD_NANOS;
+      return FrameStatistics.isHitch(this.lastFrameDurationNanos);
    }
 
    /**
@@ -135,6 +136,20 @@ public final class FrameTiming implements ClientAccess {
       return samples;
    }
 
+   /** A single cached, coherent set of nearest-rank frame-duration percentiles. */
+   public Percentiles getFrameTimePercentiles() {
+      return this.getFrameTimePercentilesAt(System.nanoTime());
+   }
+
+   Percentiles getFrameTimePercentilesAt(long currentTimeNanos) {
+      this.refreshPercentiles(currentTimeNanos);
+      return new Percentiles(this.cachedP50Nanos / 1_000_000.0,
+         this.cachedP95Nanos / 1_000_000.0, this.cachedP99Nanos / 1_000_000.0);
+   }
+
+   /** Milliseconds; zero means no valid interval was available at refresh. */
+   public record Percentiles(double p50Millis, double p95Millis, double p99Millis) {}
+
    float getOnePercentLowFramesPerSecondAt(long currentTimeNanos) {
       this.refreshPercentiles(currentTimeNanos);
       return this.cachedOnePercentLowFramesPerSecond;
@@ -155,6 +170,7 @@ public final class FrameTiming implements ClientAccess {
          || currentTimeNanos < this.lastLowFpsUpdateNanos
          || currentTimeNanos - this.lastLowFpsUpdateNanos >= LOW_FPS_REFRESH_NANOS) {
          if (this.frameSampleCount == 0) {
+            this.cachedP50Nanos = this.cachedP95Nanos = this.cachedP99Nanos = 0L;
             this.cachedOnePercentLowFramesPerSecond = 0.0F;
             this.cachedOneTenthPercentLowFramesPerSecond = 0.0F;
          } else {
@@ -169,20 +185,15 @@ public final class FrameTiming implements ClientAccess {
             }
 
             Arrays.sort(this.percentileScratch, 0, this.frameSampleCount);
-            int percentileIndex = Math.min(
-               this.frameSampleCount - 1,
-               (int)Math.ceil(this.frameSampleCount * 0.99D) - 1
-            );
-            long percentileFrameTime = Math.max(1L, this.percentileScratch[percentileIndex]);
-            this.cachedOnePercentLowFramesPerSecond = (float)(NANOS_PER_SECOND / (double)percentileFrameTime);
+            this.cachedP50Nanos = FrameStatistics.nearestRank(this.percentileScratch, this.frameSampleCount, 500);
+            this.cachedP95Nanos = FrameStatistics.nearestRank(this.percentileScratch, this.frameSampleCount, 950);
+            this.cachedP99Nanos = FrameStatistics.nearestRank(this.percentileScratch, this.frameSampleCount, 990);
+            this.cachedOnePercentLowFramesPerSecond = (float)(NANOS_PER_SECOND / (double)this.cachedP99Nanos);
             if (this.frameSampleCount < POINT_ONE_PERCENT_MIN_SAMPLES) {
                this.cachedOneTenthPercentLowFramesPerSecond = 0.0F;
             } else {
-               int oneTenthPercentIndex = Math.min(
-                  this.frameSampleCount - 1,
-                  (int)Math.ceil(this.frameSampleCount * 0.999D) - 1
-               );
-               long oneTenthPercentFrameTime = Math.max(1L, this.percentileScratch[oneTenthPercentIndex]);
+               long oneTenthPercentFrameTime = FrameStatistics.nearestRank(
+                  this.percentileScratch, this.frameSampleCount, 999);
                this.cachedOneTenthPercentLowFramesPerSecond =
                   (float)(NANOS_PER_SECOND / (double)oneTenthPercentFrameTime);
             }
@@ -215,15 +226,16 @@ public final class FrameTiming implements ClientAccess {
          this.clearFrameSamples();
          this.lastFrameDurationNanos = 0L;
          this.lastFrameRate = 0L;
-      } else if (this.hasPreviousFrame) {
-         long elapsedNanos = Math.max(1L, sampledTimeNanos - this.lastFrameTimeNanos);
+      } else if (this.hasPreviousFrame && sampledTimeNanos > this.lastFrameTimeNanos) {
+         long elapsedNanos = sampledTimeNanos - this.lastFrameTimeNanos;
          this.lastFrameDurationNanos = elapsedNanos;
          this.lastFrameRate = NANOS_PER_SECOND / elapsedNanos;
          this.appendFrameSample(sampledTimeNanos, elapsedNanos);
          benchmark.onFrame(sampledTimeNanos, elapsedNanos, captureEpoch);
-      } else {
+      } else if (!this.hasPreviousFrame) {
          this.lastFrameDurationNanos = 0L;
       }
+      // Equal clock readings still count as rendered frames, but are not measurable intervals.
 
       this.lastFrameTimeNanos = sampledTimeNanos;
       this.hasPreviousFrame = true;
@@ -280,7 +292,7 @@ public final class FrameTiming implements ClientAccess {
       this.frameSampleCount++;
       this.totalFrameDurationNanos += frameDurationNanos;
       this.totalSquaredFrameDurationNanos += (double)frameDurationNanos * frameDurationNanos;
-      if (frameDurationNanos > STUTTER_THRESHOLD_NANOS) {
+      if (FrameStatistics.isHitch(frameDurationNanos)) {
          this.stuttersInWindow++;
       }
 
@@ -290,7 +302,7 @@ public final class FrameTiming implements ClientAccess {
       long expiredDuration = this.frameDurationsNanos[this.oldestFrameSampleIndex];
       this.totalFrameDurationNanos -= expiredDuration;
       this.totalSquaredFrameDurationNanos -= (double)expiredDuration * expiredDuration;
-      if (expiredDuration > STUTTER_THRESHOLD_NANOS) {
+      if (FrameStatistics.isHitch(expiredDuration)) {
          this.stuttersInWindow--;
       }
       this.oldestFrameSampleIndex = (this.oldestFrameSampleIndex + 1) % FRAME_SAMPLE_CAPACITY;
@@ -300,6 +312,15 @@ public final class FrameTiming implements ClientAccess {
          this.totalSquaredFrameDurationNanos=0;
          this.stuttersInWindow=0;
          this.lastLowFpsUpdateNanos=Long.MIN_VALUE;
+      } else if (expiredDuration > ONE_SECOND_NANOS) {
+         // A long pause can dwarf the squared durations of normal frames. Recover their
+         // contribution after subtracting that outlier rather than retaining cancellation error.
+         double squared = 0.0;
+         for (int i = 0; i < this.frameSampleCount; i++) {
+            long duration = this.frameDurationsNanos[(this.oldestFrameSampleIndex + i) % FRAME_SAMPLE_CAPACITY];
+            squared += (double)duration * duration;
+         }
+         this.totalSquaredFrameDurationNanos = squared;
       }
    }
 
@@ -310,6 +331,7 @@ public final class FrameTiming implements ClientAccess {
       this.totalSquaredFrameDurationNanos = 0.0D;
       this.stuttersInWindow = 0;
       this.lastLowFpsUpdateNanos = Long.MIN_VALUE;
+      this.cachedP50Nanos = this.cachedP95Nanos = this.cachedP99Nanos = 0L;
       this.cachedOnePercentLowFramesPerSecond = 0.0F;
       this.cachedOneTenthPercentLowFramesPerSecond = 0.0F;
       this.cachedPointOnePercentEligible = false;
