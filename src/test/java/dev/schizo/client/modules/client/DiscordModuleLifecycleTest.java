@@ -6,6 +6,17 @@ import org.junit.jupiter.api.Test;
 
 class DiscordModuleLifecycleTest {
    @Test
+   void connectionTimeoutBelongsOnlyToCurrentPendingEnabledConnection() {
+      Object current = new Object();
+
+      assertTrue(DiscordModule.ownsConnectionTimeout(current, current, true, false));
+      assertFalse(DiscordModule.ownsConnectionTimeout(current, current, false, false));
+      assertFalse(DiscordModule.ownsConnectionTimeout(current, new Object(), true, false));
+      assertFalse(DiscordModule.ownsConnectionTimeout(current, current, true, true));
+      assertFalse(DiscordModule.ownsConnectionTimeout(null, null, true, false));
+   }
+
+   @Test
    void completedConnectionIsOwnedOnlyByCurrentEnabledGeneration() {
       Object future = new Object();
       Object client = new Object();
