@@ -138,9 +138,9 @@ public final class FontRenderer implements ClientAccess {
    }
 
    public float getWidth(String text) {
-      if (nameProtect().isToggled()
-         && !this.isWorldUnavailable()) {
-         text = nameProtect().protectNames(text);
+      var protect = nameProtect();
+      if (protect != null && protect.isToggled() && !this.isWorldUnavailable()) {
+         text = protect.protectNames(text);
       }
 
       return this.isCustomRendererAvailable()
@@ -174,21 +174,25 @@ public final class FontRenderer implements ClientAccess {
    }
 
    public static boolean containsCharacter(String text, int character) {
-      for (int index = 0; index < text.length(); index++) {
-         if (text.charAt(index) == character) {
-            return true;
-         }
-      }
-      return false;
+      return text.indexOf(character) >= 0;
    }
 
    public float getWidth(FormattedCharSequence sequence) {
-      StringBuilder text = new StringBuilder();
-      sequence.accept((index, style, codePoint) -> {
-         text.appendCodePoint(codePoint);
-         return true;
-      });
-      return this.getWidth(text.toString());
+      if (sequence == null) return 0;
+      var protect = nameProtect();
+      // Keep the existing dynamic substitution policy when enabled. Otherwise
+      // measure the same visual sequence and backend used by drawing.
+      if (protect != null && protect.isToggled() && !this.isWorldUnavailable()) {
+         StringBuilder text = new StringBuilder();
+         sequence.accept((index, style, codePoint) -> {
+            text.appendCodePoint(codePoint);
+            return true;
+         });
+         return this.getWidth(text.toString());
+      }
+      return this.isCustomRendererAvailable()
+         ? FormattedTextWidth.measure(sequence, this.renderer::getCharacterWidth)
+         : ClientAccess.schizoMinecraft.font.width(sequence);
    }
 
    public void drawWithShadow(
@@ -279,7 +283,7 @@ public final class FontRenderer implements ClientAccess {
    }
 
    public float getWidth(Component component) {
-      return this.getWidth(component.getString());
+      return component == null ? 0 : this.getWidth(component.getVisualOrderText());
    }
 
    public void drawWithShadow(
