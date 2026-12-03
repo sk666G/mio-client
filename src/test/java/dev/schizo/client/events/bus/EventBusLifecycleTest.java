@@ -121,6 +121,86 @@ class EventBusLifecycleTest {
 
 
    @Test
+   void inFlightDispatchSkipsListenerUnsubscribedAfterSnapshotCapture() throws Exception {
+      EventBus bus = new EventBus(new EventProfiler(() -> 0L));
+      java.util.concurrent.CountDownLatch firstListenerEntered = new java.util.concurrent.CountDownLatch(1);
+      java.util.concurrent.CountDownLatch releaseFirstListener = new java.util.concurrent.CountDownLatch(1);
+      AtomicInteger targetCalls = new AtomicInteger();
+      EventListener blocker = directListener(100, event -> {
+         firstListenerEntered.countDown();
+         try {
+            if (!releaseFirstListener.await(5, TimeUnit.SECONDS)) {
+               throw new IllegalStateException("timed out waiting to release dispatch");
+            }
+         } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+         }
+      });
+      EventListener target = directListener(0, event -> targetCalls.incrementAndGet());
+      bus.subscribeListener(blocker);
+      bus.subscribeListener(target);
+
+      try (var workers = Executors.newSingleThreadExecutor()) {
+         var dispatch = workers.submit(() -> bus.post(new TickEvent()));
+         assertTrue(firstListenerEntered.await(5, TimeUnit.SECONDS));
+         bus.unsubscribeListener(target);
+         releaseFirstListener.countDown();
+         dispatch.get(5, TimeUnit.SECONDS);
+      } finally {
+         releaseFirstListener.countDown();
+      }
+
+      assertEquals(0, targetCalls.get());
+   }
+
+   @Test
+   void oldDispatchCannotInvokeAListenerAfterItIsResubscribed() throws Exception {
+      EventBus bus = new EventBus(new EventProfiler(() -> 0L));
+      java.util.concurrent.CountDownLatch firstListenerEntered = new java.util.concurrent.CountDownLatch(1);
+      java.util.concurrent.CountDownLatch releaseFirstListener = new java.util.concurrent.CountDownLatch(1);
+      AtomicInteger targetCalls = new AtomicInteger();
+      EventListener blocker = directListener(100, event -> {
+         firstListenerEntered.countDown();
+         try {
+            if (!releaseFirstListener.await(5, TimeUnit.SECONDS)) {
+               throw new IllegalStateException("timed out waiting to release dispatch");
+            }
+         } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+         }
+      });
+      EventListener target = directListener(0, event -> targetCalls.incrementAndGet());
+      bus.subscribeListener(blocker);
+      bus.subscribeListener(target);
+
+      try (var workers = Executors.newSingleThreadExecutor()) {
+         var dispatch = workers.submit(() -> bus.post(new TickEvent()));
+         assertTrue(firstListenerEntered.await(5, TimeUnit.SECONDS));
+         bus.unsubscribeListener(target);
+         bus.subscribeListener(target);
+         releaseFirstListener.countDown();
+         dispatch.get(5, TimeUnit.SECONDS);
+      } finally {
+         releaseFirstListener.countDown();
+      }
+
+      assertEquals(0, targetCalls.get());
+      bus.post(new TickEvent());
+      assertEquals(1, targetCalls.get());
+   }
+
+   private static EventListener directListener(int priority, java.util.function.Consumer<Object> callback) {
+      return new EventListener() {
+         @Override public boolean isStatic() { return false; }
+         @Override public Class<?> getEventType() { return TickEvent.class; }
+         @Override public int getPriority() { return priority; }
+         @Override public void call(Object event) { callback.accept(event); }
+      };
+   }
+
+   @Test
    void cleanupDispatchRunsLaterListenersBeforeRethrowingRuntimeFailure() {
       EventFailureTracker failures = new EventFailureTracker(4);
       EventBus bus = new EventBus(new EventProfiler(() -> 0L), failures);
