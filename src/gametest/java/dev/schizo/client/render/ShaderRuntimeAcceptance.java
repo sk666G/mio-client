@@ -14,6 +14,7 @@ public final class ShaderRuntimeAcceptance {
       verifyLinkedProgramOwnership();
       verifyTextureSamplingRestoration();
       verifyDrawScopeRestoration();
+      verifyGuiBatchRenderTypeOwnership();
       dev.schizo.client.ClientAccess.logger.info("Shader runtime acceptance: linked program ownership and texture sampling restoration passed.");
    }
 
@@ -84,6 +85,7 @@ public final class ShaderRuntimeAcceptance {
          previous[i] = GL11C.glGetInteger(GL11C.GL_TEXTURE_BINDING_2D);
       }
       int texture = GL11C.glGenTextures();
+      var shader = CompiledShaderProgram.fromResources("base.vert", "multi/blur_mask.frag");
       try {
          GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, texture);
          GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MIN_FILTER, GL11C.GL_NEAREST);
@@ -104,6 +106,7 @@ public final class ShaderRuntimeAcceptance {
                ShaderDrawState.bind(7, texture, ShaderDrawState.Sampling.UNCHANGED);
                ShaderDrawState.bind(14, texture, ShaderDrawState.Sampling.UNCHANGED);
                ShaderDrawState.bind(16, texture, ShaderDrawState.Sampling.LINEAR);
+               GL20.glUseProgram(shader.programId());
                GL11C.glDisable(GL11C.GL_BLEND);
             } finally {
                ShaderDrawState.end();
@@ -132,9 +135,24 @@ public final class ShaderRuntimeAcceptance {
             GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, previous[i]);
          }
          GL11C.glDeleteTextures(texture);
+         shader.delete();
          if (originalBlend) GL11C.glEnable(GL11C.GL_BLEND);
          else GL11C.glDisable(GL11C.GL_BLEND);
          GL13C.glActiveTexture(originalUnit);
+      }
+   }
+
+   private static void verifyGuiBatchRenderTypeOwnership() {
+      var previous = MeshDrawContext.getRenderType();
+      var sentinel = ClientRenderTypes.worldFill();
+      MeshDrawContext.setRenderType(sentinel);
+      try {
+         GuiDrawUtils.flush(false);
+         if (MeshDrawContext.getRenderType() != sentinel) {
+            throw new IllegalStateException("GUI batch replaced caller's render type");
+         }
+      } finally {
+         MeshDrawContext.setRenderType(previous);
       }
    }
 
