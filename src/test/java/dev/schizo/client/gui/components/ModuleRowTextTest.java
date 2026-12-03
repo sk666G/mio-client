@@ -76,4 +76,27 @@ class ModuleRowTextTest {
       assertEquals("", ModuleRowText.fit("abcdef", 2, width));
       assertEquals("...", ModuleRowText.fit("abcdef", 3, width));
    }
+   @Test void expansionIndicatorIsCenteredInTheReservedSlot() {
+      for (int width = 32; width <= 256; width++) {
+         float right = 17 + width;
+         float center = ModuleRowText.indicatorCenterX(right);
+         float labelEnd = 17 + ModuleRowText.nameInset(true)
+            + ModuleRowText.labelWidth(width, false, true, true);
+         assertEquals(right - 9F, center);
+         assertTrue(center - 3F > labelEnd);
+         assertTrue(center + 3F < right - 4F);
+      }
+   }
+
+   @Test void floatingRowsOwnOnlyTheirVisibleHalfOpenBounds() {
+      assertTrue(ModuleRowText.visibleRowHit(10, 25, 10, 92, 20, 16, 25, 48));
+      assertFalse(ModuleRowText.visibleRowHit(10, 24.99, 10, 92, 20, 16, 25, 48));
+      assertFalse(ModuleRowText.visibleRowHit(10, 36, 10, 92, 20, 16, 25, 48));
+      assertTrue(ModuleRowText.visibleRowHit(10, 36, 10, 92, 36, 16, 25, 48));
+      assertTrue(ModuleRowText.visibleRowHit(101.99, 47.99, 10, 92, 36, 16, 25, 48));
+      assertFalse(ModuleRowText.visibleRowHit(102, 47, 10, 92, 36, 16, 25, 48));
+      assertFalse(ModuleRowText.visibleRowHit(10, 48, 10, 92, 36, 16, 25, 48));
+      assertFalse(ModuleRowText.visibleRowHit(10, 25, 10, 92, 20, 16, 25, 25));
+      assertFalse(ModuleRowText.visibleRowHit(Double.NaN, 25, 10, 92, 20, 16, 25, 48));
+   }
 }

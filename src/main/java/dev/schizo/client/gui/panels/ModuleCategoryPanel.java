@@ -61,6 +61,20 @@ public class ModuleCategoryPanel extends Panel implements ClientAccess {
       this.renderPreparedFrame(poses, mouseX, mouseY);
    }
 
+   @Override
+   public boolean isMouseOver(double mouseX, double mouseY) {
+      if (this.isDocked()) return super.isMouseOver(mouseX, mouseY);
+      return PanelBounds.containsFloatingArea(this.getX(), this.getY(), this.getWidth(),
+         this.getVisibleHeight(), mouseX, mouseY);
+   }
+
+   @Override
+   public boolean isMouseOverHeader(double mouseX, double mouseY) {
+      if (this.isDocked()) return super.isMouseOverHeader(mouseX, mouseY);
+      return PanelBounds.containsFloatingArea(this.getX(), this.getY(), this.getWidth(),
+         this.getHeaderHeight(), mouseX, mouseY);
+   }
+
    public boolean hasSearchMatches() {
       Predicate<GuiElement> visible = this.sampleChildVisibility();
       for (GuiElement child : this.children) {

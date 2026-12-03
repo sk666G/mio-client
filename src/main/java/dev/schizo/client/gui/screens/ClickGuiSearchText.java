@@ -17,6 +17,16 @@ final class ClickGuiSearchText {
       return name.substring(normalizedQuery.length());
    }
 
+   /** Enter follows the same selection policy as the visible completion preview. */
+   static String submittedQuery(String query, String completion, Selection selection) {
+      return canAcceptCompletion(query.length(), selection) ? query + completion : query;
+   }
+
+   /** An exact match always wins, even if a longer prefix was registered first. */
+   static String preferredSuffix(String current, String candidate) {
+      return current == null || "".equals(candidate) ? candidate : current;
+   }
+
    /** Normalize native selection endpoints before taking substrings. */
    static Selection selection(int textLength, int caret, int anchor) {
       int length = Math.max(0, textLength);

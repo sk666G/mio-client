@@ -15,6 +15,13 @@ final class PanelBounds {
          && mouseY >= y && mouseY <= y + (double)height;
    }
 
+   /** Floating category chrome owns only its drawn half-open rectangle. */
+   static boolean containsFloatingArea(int x, int y, int width, int height, double mouseX, double mouseY) {
+      return width > 0 && height > 0 && Double.isFinite(mouseX) && Double.isFinite(mouseY)
+         && mouseX >= x && mouseX < x + (double)width
+         && mouseY >= y && mouseY < y + (double)height;
+   }
+
    static int visibleHeight(int headerHeight, int totalHeight, float expansion) {
       int body = Math.max(0, totalHeight - headerHeight);
       float progress = Float.isFinite(expansion) ? Math.clamp(expansion, 0.0F, 1.0F) : 0.0F;

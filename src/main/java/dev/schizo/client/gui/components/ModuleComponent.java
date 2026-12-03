@@ -524,9 +524,22 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
          }
       }
       if (expandVisible) {
-         String indicator = this.requestedOpen ? "-" : "+";
-         font.drawWithShadow(poseStack, indicator, right - 4 - StudioControlStyle.measureText(indicator), textY,
-            this.getUiModule().textColorSetting.getValue());
+         if (refined) {
+            // Match the fixed geometry of the category-header plus/minus.
+            float cx = ModuleRowText.indicatorCenterX(right);
+            float cy = this.panel.getY() + this.yOffset + baseHeight / 2F;
+            Color color = this.getUiModule().textColorSetting.getValue();
+            GuiDrawUtils.fillRect(poseStack, cx - 3, cy - 0.5F, cx + 3, cy + 0.5F, color);
+            if (!this.requestedOpen) {
+               // Draw disjoint strokes to avoid doubling translucent palette alpha.
+               GuiDrawUtils.fillRect(poseStack, cx - 0.5F, cy - 3, cx + 0.5F, cy - 0.5F, color);
+               GuiDrawUtils.fillRect(poseStack, cx - 0.5F, cy + 0.5F, cx + 0.5F, cy + 3, color);
+            }
+         } else {
+            String indicator = this.requestedOpen ? "-" : "+";
+            font.drawWithShadow(poseStack, indicator, right - 4 - StudioControlStyle.measureText(indicator), textY,
+               this.getUiModule().textColorSetting.getValue());
+         }
       }
       if (favoriteVisible) {
          boolean favorite = preferences.isFavorite(this.module);
@@ -669,6 +682,12 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
 
    @Override
    public boolean isMouseOver(double mouseX, double mouseY) {
+      if (this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel && !this.panel.isDocked()) {
+         int panelY = this.panel.getY();
+         return ModuleRowText.visibleRowHit(mouseX, mouseY, this.panel.getX(), this.panel.getWidth(),
+            panelY + this.yOffset, this.getBaseHeight(), panelY + this.panel.getHeaderHeight(),
+            panelY + this.panel.getVisibleHeight());
+      }
       return mouseX
             > this.panel
                .getX()
@@ -720,8 +739,16 @@ public class ModuleComponent extends AbstractComponent implements CloseState {
    }
 
    public void updateFramePointer(double mouseX, double mouseY, boolean visible) {
-      if (visible) this.copyShortcutHovered = super.isMouseOver(mouseX, mouseY);
-      else this.clearFramePointer();
+      if (visible) {
+         if (this.panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel && !this.panel.isDocked()) {
+            int panelY = this.panel.getY();
+            this.copyShortcutHovered = ModuleRowText.visibleRowHit(mouseX, mouseY, this.panel.getX(),
+               this.panel.getWidth(), panelY + this.yOffset, this.getHeight(),
+               panelY + this.panel.getHeaderHeight(), panelY + this.panel.getVisibleHeight());
+         } else {
+            this.copyShortcutHovered = super.isMouseOver(mouseX, mouseY);
+         }
+      } else this.clearFramePointer();
       if (this.requestedOpen) {
          for (GuiElement child : this.children) child.update(mouseX, mouseY);
       }
