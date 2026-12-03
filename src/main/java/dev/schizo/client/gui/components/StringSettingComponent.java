@@ -264,9 +264,12 @@ public class StringSettingComponent extends SettingComponent<String> implements 
 
    private void insertText(String text) {
       if (text == null || text.isEmpty() || this.draft == null) return;
-      this.draft.insert(text);
-      this.editError = "";
-      this.resetBlink();
+      if (this.draft.insertSingleLine(text)) {
+         this.editError = "";
+         this.resetBlink();
+      } else {
+         this.editError = "Single-line text only. Clipboard contains unsupported characters.";
+      }
    }
 
    @Override public void textTyped(String text) {

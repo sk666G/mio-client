@@ -26,6 +26,8 @@ public class KeybindComponent extends AbstractComponent implements KeyboardSetti
    private final ModuleComponent moduleRow;
    private final Setting<Keybind> bindingSetting;
    private boolean listening;
+   private final CapturedSettingValue<Keybind> captureValue = new CapturedSettingValue<>();
+   private boolean captureConflict;
    private final KeybindLabelCache keybindLabel = new KeybindLabelCache();
    private static final Color KEY_SURFACE = new Color(24, 24, 27, 245);
    private static final Color KEY_EDGE = new Color(66, 66, 70, 235);
@@ -45,7 +47,7 @@ public class KeybindComponent extends AbstractComponent implements KeyboardSetti
 
       if (keyCode < 0) return;
       if (keyCode != KeybindCapturePolicy.CANCEL) {
-         this.modifyKeybind(binding -> KeybindCapturePolicy.keyboard(binding, keyCode));
+         if (this.captureIsCurrent()) this.modifyKeybind(binding -> KeybindCapturePolicy.keyboard(binding, keyCode));
       }
       this.cancelInput();
       ClientContext.getClickGui().suppressEscapeClose();
@@ -58,8 +60,22 @@ public class KeybindComponent extends AbstractComponent implements KeyboardSetti
          return;
       }
       if (button < 0 || button > 7) return;
-      this.modifyKeybind(binding -> KeybindCapturePolicy.mouse(binding, button));
+      if (this.captureIsCurrent()) this.modifyKeybind(binding -> KeybindCapturePolicy.mouse(binding, button));
       this.cancelInput();
+   }
+
+   private boolean captureIsCurrent() {
+      if (this.captureValue.matches(this.getKeybind())) return true;
+      this.captureConflict = true;
+      return false;
+   }
+
+   private void beginCapture() {
+      if (this.listening) return;
+      ClientContext.getClickGui().setKeybindCapture(this);
+      this.captureValue.begin(this.getKeybind());
+      this.captureConflict = false;
+      this.listening = true;
    }
 
    public boolean captureAvailable() {
@@ -68,6 +84,7 @@ public class KeybindComponent extends AbstractComponent implements KeyboardSetti
 
    @Override public void cancelInput() {
       this.listening=false;
+      this.captureValue.clear();
       this.conflictBinding = null;
       var gui=ClientContext.getClickGui();
       if(gui!=null) gui.clearKeybindCapture(this);
@@ -175,7 +192,8 @@ public class KeybindComponent extends AbstractComponent implements KeyboardSetti
          ClientContext.getClickGui().setTooltipText(
             "Keybind: " + binding.getDisplayName() + "\nClick to capture; right-click cycles mode."
             + "\nEscape cancels; Delete clears."
-            + (conflict.isEmpty() ? "" : "\n" + conflict));
+            + (conflict.isEmpty() ? "" : "\n" + conflict)
+            + (this.captureConflict ? "\nBinding changed externally. Capture again to edit the current binding." : ""));
       }
    }
 
@@ -187,9 +205,9 @@ public class KeybindComponent extends AbstractComponent implements KeyboardSetti
       if (this.listening) {
          this.captureMouse(button);
       } else if (button == 0) {
-         ClientContext.getClickGui().setKeybindCapture(this);
-         this.listening = true;
+         this.beginCapture();
       } else if (button == 1) {
+         this.captureConflict = false;
          this.modifyKeybind(KeybindCapturePolicy::nextMode);
       }
    }
@@ -198,11 +216,11 @@ public class KeybindComponent extends AbstractComponent implements KeyboardSetti
    public boolean keyboardAction(KeyboardSettingControl.Action action) {
       if (!this.captureAvailable()) return false;
       if (action == KeyboardSettingControl.Action.ACTIVATE) {
-         ClientContext.getClickGui().setKeybindCapture(this);
-         this.listening = true;
+         this.beginCapture();
          return true;
       }
-      if (action == KeyboardSettingControl.Action.SECONDARY) {
+      if (action == KeyboardSettingControl.Action.SECONDARY && !this.listening) {
+         this.captureConflict = false;
          this.modifyKeybind(KeybindCapturePolicy::nextMode);
          return true;
       }

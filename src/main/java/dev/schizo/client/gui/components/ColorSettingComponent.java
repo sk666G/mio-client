@@ -48,6 +48,8 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    private boolean draggingSaturationBrightness;
    private boolean draggingHue;
    private boolean draggingAlpha;
+   private final CapturedSettingValue<Color> dragColor = new CapturedSettingValue<>();
+   private boolean dragConflict;
    private final float[] hsb = new float[3];
    private Color lastStoredColor;
    private String storedHex = "";
@@ -311,6 +313,18 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       return this.draggingSaturationBrightness || this.draggingHue || this.draggingAlpha;
    }
 
+   private void clearDragCapture() {
+      this.draggingSaturationBrightness = false;
+      this.draggingHue = false;
+      this.draggingAlpha = false;
+      this.dragColor.clear();
+   }
+
+   private void commitDragColor(Color value) {
+      this.commitColor(value);
+      this.dragColor.advance(this.storedColor());
+   }
+
    @Override
    protected boolean canSkipClippedRender() {
       // Active input must retain its lifecycle even while the row is clipped.
@@ -451,16 +465,23 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       }
       this.updateControls(mouseX, mouseY);
       this.controls.forEach(control -> control.render(poses, mouseX, mouseY));
+      if (this.dragConflict && this.acceptsControlPointer(mouseX, mouseY)) {
+         this.getClickGui().setTooltipText("Color changed externally. Drag again to edit the current color.");
+      }
    }
 
    private void applyPointer(double mouseX, double mouseY) {
-      if (!this.draggingSaturationBrightness && !this.draggingHue && !this.draggingAlpha) return;
+      if (!this.hasDragCapture()) return;
+      if (!this.dragColor.matches(this.storedColor())) {
+         this.clearDragCapture();
+         this.dragConflict = true;
+         this.refreshStoredColor();
+         return;
+      }
       int size = this.pickerSize();
       float x = ColorPickerInput.fraction(mouseX, (int)this.getPickerX() + 5, size);
       float y = ColorPickerInput.fraction(mouseY, this.squareY(), size);
       if (!Float.isFinite(x) || !Float.isFinite(y) || !TextEditorGeometry.validPointer(mouseX, mouseY)) return;
-      // A release can arrive after an external update without an intervening render.
-      this.refreshStoredColor();
       Color stored = this.storedColor();
       int alpha = stored.getAlpha();
       if (this.draggingSaturationBrightness) {
@@ -470,11 +491,11 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
       } else if (this.draggingAlpha && !this.setting.opaqueColor) {
          int requested = Math.round((1 - x) * 255);
          if (requested == alpha) return;
-         this.commitColor(ColorUtils.withAlpha(stored, requested));
+         this.commitDragColor(ColorUtils.withAlpha(stored, requested));
          return;
       } else return;
       Color rgb = Color.getHSBColor(this.hsb[0], this.hsb[1], this.hsb[2]);
-      this.commitColor(ColorUtils.withAlpha(rgb, this.setting.opaqueColor ? 255 : alpha));
+      this.commitDragColor(ColorUtils.withAlpha(rgb, this.setting.opaqueColor ? 255 : alpha));
    }
 
    private boolean visiblePointer(double mouseX, double mouseY) {
@@ -541,7 +562,11 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          } else if (!this.setting.opaqueColor && inside(mouseX, mouseY, left, this.alphaY(), size, SLIDER_HEIGHT)) {
             this.draggingAlpha = true;
          }
-         this.applyPointer(mouseX, mouseY);
+         if (this.hasDragCapture()) {
+            this.dragConflict = false;
+            this.dragColor.begin(this.storedColor());
+            this.applyPointer(mouseX, mouseY);
+         }
       }
       super.mouseClicked(mouseX, mouseY, button);
    }
@@ -572,9 +597,8 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
    @Override
    public void cancelInput() {
       super.cancelInput();
-      this.draggingSaturationBrightness=false;
-      this.draggingHue=false;
-      this.draggingAlpha=false;
+      this.clearDragCapture();
+      this.dragConflict = false;
       this.markersInitialized = false;
       this.hexOriginal = null;
       this.hexDraft = null;
@@ -590,13 +614,12 @@ public class ColorSettingComponent extends SettingComponent<Color> implements Cl
          this.cancelInput();
          return;
       }
-      if (button == 0 && this.expanded && this.parentCloseState.isOpen()) this.applyPointer(mouseX, mouseY);
-      this.controls.forEach(control -> control.mouseReleased(mouseX, mouseY, button));
-      super.mouseReleased(mouseX, mouseY, button);
-      if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-         this.draggingSaturationBrightness = false;
-         this.draggingHue = false;
-         this.draggingAlpha = false;
+      try {
+         if (button == 0 && this.expanded && this.parentCloseState.isOpen()) this.applyPointer(mouseX, mouseY);
+         this.controls.forEach(control -> control.mouseReleased(mouseX, mouseY, button));
+         super.mouseReleased(mouseX, mouseY, button);
+      } finally {
+         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) this.clearDragCapture();
       }
    }
 
