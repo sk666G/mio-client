@@ -12,60 +12,40 @@ package dev.schizo.client.modules.player;
 import dev.schizo.client.utils.inventory.TradeOfferSnapshot;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.item.trading.MerchantOffer;
 
 public final class VillagerOfferCache {
-   private final Map<Integer, Entry> entries = new HashMap<>();
+   // Older offers already require reopening after 30 seconds in AutoTrade.
+   static final int MAX_CACHED_VILLAGERS = 512;
+   static final long FRESHNESS_NANOS = TimeUnit.SECONDS.toNanos(30);
+   private final RecentOfferCache<TradeOfferSnapshot> entries =
+      new RecentOfferCache<>(MAX_CACHED_VILLAGERS, FRESHNESS_NANOS);
 
-   public synchronized long getLastUpdatedMillis(int entityId) {
-      Entry entry = this.entries.get(entityId);
-      return entry == null ? 0L : entry.lastUpdatedMillis;
-   }
-
-   public synchronized void updateOffers(AbstractVillager villager, Iterable<MerchantOffer> offers) {
-      if (villager != null) {
-         Map<Integer, Entry> capturedEntries = this.entries;
-         int entityId = villager.getId();
-         Entry entry = capturedEntries.computeIfAbsent(
-            entityId, ignoredEntityId -> new Entry()
-         );
-         entry.lastUpdatedMillis = System.currentTimeMillis();
-         entry.offers.clear();
-         Iterator<MerchantOffer> offerIterator = offers.iterator();
-
-         while (offerIterator.hasNext()) {
-            MerchantOffer offer = offerIterator.next();
-            if (offer.isOutOfStock()) {
-               entry.offers.add(TradeOfferSnapshot.OUT_OF_STOCK);
-            } else {
-               TradeOfferSnapshot snapshot = TradeOfferSnapshot.fromOffer(offer);
-               entry.offers.add(snapshot);
-            }
-         }
+   public synchronized void updateOffers(ClientLevel level, AbstractVillager villager,
+                                         Iterable<MerchantOffer> offers) {
+      if (level == null || villager == null) return;
+      List<TradeOfferSnapshot> snapshots = new ArrayList<>();
+      for (MerchantOffer offer : offers) {
+         snapshots.add(offer.isOutOfStock()
+            ? TradeOfferSnapshot.OUT_OF_STOCK : TradeOfferSnapshot.fromOffer(offer));
       }
+      this.entries.put(level, villager.getUUID(), snapshots, System.nanoTime());
    }
 
-   public synchronized List<TradeOfferSnapshot> getOffers(int entityId) {
-      Entry entry = this.entries.get(entityId);
-      return entry == null ? null : List.copyOf(entry.offers);
+   public synchronized List<TradeOfferSnapshot> getOffers(ClientLevel level, UUID villagerId) {
+      return this.entries.get(level, villagerId, System.nanoTime());
+   }
+
+   public synchronized void maintain(ClientLevel level) {
+      this.entries.maintain(level, System.nanoTime());
    }
 
    public synchronized void clear() {
       this.entries.clear();
-   }
-
-   private static class Entry {
-      private final List<TradeOfferSnapshot> offers;
-      private long lastUpdatedMillis;
-
-      private Entry() {
-         this.offers = new ArrayList<>(10);
-      }
-
    }
 }
