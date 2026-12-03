@@ -468,16 +468,14 @@ public class AutoCrystalModule extends Module {
          return null;
       }
 
-      CrystalPlacementKind placementKind = CrystalPlacementKind.NONE;
+      // A wall-obscured candidate inside the configured wall range is valid, but lower priority.
+      CrystalPlacementKind placementKind = CrystalPlacementKind.forVisibility(visible);
       if (state.currentTargetDamage != null
          && !state.currentPlacement.base().equals(scanPosition)
          && Math.round(state.currentTargetDamage.damage()) >= candidateTargetDamage.damage()) {
          return null;
       }
 
-      if (!visible && distance > this.placeWallRangeSetting.getValue().floatValue()) {
-         placementKind = CrystalPlacementKind.RAYTRACE;
-      }
 
       if (this.basePlaceSetting.getValue() && !hasCrystalBase) {
          LivingEntity predictedTarget = candidateTargetDamage.target();

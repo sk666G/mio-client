@@ -15,4 +15,8 @@ public enum CrystalPlacementKind {
    OBSIDIAN,
    NON_PLAYER;
 
+   static CrystalPlacementKind forVisibility(boolean visible) {
+      return visible ? NONE : RAYTRACE;
+   }
+
 }
