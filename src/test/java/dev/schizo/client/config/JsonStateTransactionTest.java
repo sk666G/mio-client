@@ -166,6 +166,27 @@ class JsonStateTransactionTest {
       assertThrows(IllegalStateException.class, () -> JsonStateTransaction.apply(() -> null, value -> { }, desired));
    }
 
+   @Test
+   void filteredApplicationUsesSeparateFullRollbackConsumer() {
+      JsonObject live = json("before");
+      live.addProperty("outsideFilter", "original");
+      assertThrows(IllegalArgumentException.class, () -> JsonStateTransaction.apply(
+         () -> live,
+         value -> {
+            live.addProperty("value", "partial");
+            live.addProperty("outsideFilter", "changed");
+            throw new IllegalArgumentException("rejected value");
+         },
+         snapshot -> {
+            live.add("value", snapshot.getAsJsonObject().get("value"));
+            live.add("outsideFilter", snapshot.getAsJsonObject().get("outsideFilter"));
+         },
+         json("after")
+      ));
+      assertEquals("before", live.get("value").getAsString());
+      assertEquals("original", live.get("outsideFilter").getAsString());
+   }
+
    private static JsonObject json(String value) {
       JsonObject object = new JsonObject();
       object.addProperty("value", value);

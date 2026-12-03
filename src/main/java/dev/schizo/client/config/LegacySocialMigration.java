@@ -35,23 +35,15 @@ public final class LegacySocialMigration implements ClientAccess {
    public static void migrate() throws IOException {
       Path friendsPath = ConfigurationManager.ROOT_DIRECTORY.resolve("friends.json");
       Path socialsPath = ConfigurationManager.ROOT_DIRECTORY.resolve("socials.json");
-      if (Files.notExists(friendsPath, LinkOption.NOFOLLOW_LINKS)) {
-         return;
-      }
-      if (Files.isSymbolicLink(friendsPath)
-         || !Files.isRegularFile(friendsPath, LinkOption.NOFOLLOW_LINKS)) {
-         ClientAccess.logger.warn("Skipping legacy friends migration because {} is not a regular file", friendsPath);
-         return;
-      }
       if (!Files.notExists(socialsPath, LinkOption.NOFOLLOW_LINKS)) {
-         if (Files.isSymbolicLink(socialsPath)
-            || !Files.isRegularFile(socialsPath, LinkOption.NOFOLLOW_LINKS)) {
-            ClientAccess.logger.warn(
-               "Skipping legacy friends migration because destination {} is not a regular file",
-               socialsPath
-            );
+         if (!Files.isRegularFile(socialsPath, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Social migration destination is not a regular file");
          }
          return;
+      }
+      if (Files.notExists(friendsPath, LinkOption.NOFOLLOW_LINKS)) return;
+      if (!Files.isRegularFile(friendsPath, LinkOption.NOFOLLOW_LINKS)) {
+         throw new IOException("Legacy friends configuration is not a readable regular file");
       }
 
       String friendsText = ConfigFileReader.readUtf8(

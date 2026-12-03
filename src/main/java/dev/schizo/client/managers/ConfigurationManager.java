@@ -65,6 +65,8 @@ public final class ConfigurationManager implements ClientAccess {
    private final PresetUndoState presetUndoState = new PresetUndoState();
    private final ConfigurableRegistry configurables = new ConfigurableRegistry();
    private final ConfigurationSaveGate saveGate = new ConfigurationSaveGate();
+   // Accessed only under the save gate's exclusive I/O lock.
+   private boolean applyingImport;
 
    public ModulePresetCodec getModulePresetCodec() {
       return this.modulePresetCodec;
@@ -97,7 +99,10 @@ public final class ConfigurationManager implements ClientAccess {
 
    public void load() {
       // Reject snapshots throughout the entire reload, including between config files.
-      this.saveGate.invalidatePendingAndRun(this::loadCurrentStateLocked);
+      this.saveGate.invalidatePendingAndRun(() -> {
+         if (this.applyingImport) throw new IllegalStateException("Cannot reload during a configuration import");
+         this.loadCurrentStateLocked();
+      });
    }
 
    private void loadCurrentStateLocked() {
@@ -114,9 +119,9 @@ public final class ConfigurationManager implements ClientAccess {
 
       try {
 
-         LegacySocialMigration.migrate();
+         this.saveGate.loadAndProtectOnFailure("socials.json", LegacySocialMigration::migrate);
       } catch (Exception migrationFailure) {
-         ClientAccess.logger.error("Could not migrate legacy social data", migrationFailure);
+         ClientAccess.logger.error("Could not migrate legacy social data; social saves suspended until restart", migrationFailure);
       }
 
       Iterator<?> configurableIterator = this.configurables.iterator();
@@ -252,8 +257,30 @@ public final class ConfigurationManager implements ClientAccess {
       }
       this.saveGate.restoreAndProtect(
          configName,
-         () -> this.backupManager.restoreBackup(configName, backupFileName)
+         () -> {
+            if (this.applyingImport) throw new IOException("Cannot restore during a configuration import");
+            this.backupManager.restoreBackup(configName, backupFileName);
+         }
       );
+   }
+
+   /** Prevents snapshots/publications of intermediate import or rollback state. */
+   public void applyConfigImport(Runnable operation) {
+      this.saveGate.invalidatePendingAndRun(() -> {
+         if (this.applyingImport) throw new IllegalStateException("Configuration import is already active");
+         this.applyingImport = true;
+         try {
+            operation.run();
+         } finally {
+            this.applyingImport = false;
+         }
+      });
+   }
+
+   /** A failed rollback must never replace the last known on-disk configuration. */
+   public void protectAfterFailedImport(String configName) {
+      this.saveGate.protectConfig(configName);
+      ClientAccess.logger.error("Configuration import rollback failed; preserving {} until restart", configName);
    }
 
    public void saveAsyncSnapshot() {
@@ -356,7 +383,9 @@ public final class ConfigurationManager implements ClientAccess {
          return;
       }
 
-      this.saveGate.invalidatePendingAndRun(this::saveCurrentStateLocked);
+      this.saveGate.invalidatePendingAndRun(() -> {
+         if (!this.applyingImport) this.saveCurrentStateLocked();
+      });
    }
 
    private void saveCurrentStateLocked() {
