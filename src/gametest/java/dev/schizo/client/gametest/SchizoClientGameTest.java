@@ -243,6 +243,11 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             var actualSettings = actual.getAsJsonObject("settings");
             for (var entry : expected.getAsJsonObject("settings").entrySet()) {
                String key = entry.getKey();
+               // Obsolete mini-game preference is deliberately ignored on legacy imports.
+               if ("Games".equals(key)) {
+                  if (actualSettings.has(key)) throw new IllegalStateException("Removed mini-game setting survived import");
+                  continue;
+               }
                // The current client unregisters snow outside its winter season.
                if ("Snow".equals(key) && !actualSettings.has(key)
                   && ui.getSettings().stream().noneMatch(setting -> "Snow".equals(setting.getConfigName()))) {
@@ -258,6 +263,12 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
             }
          });
          context.waitTicks(8);
+         context.runOnClient(minecraft -> {
+            var gui = (ClickGuiScreen)minecraft.screen;
+            if (gui.getPanels().stream().anyMatch(panel -> !(panel instanceof dev.schizo.client.gui.panels.ModuleCategoryPanel))) {
+               throw new IllegalStateException("Legacy Games preference introduced an unwanted non-category panel");
+            }
+         });
          context.takeScreenshot("schizo-clickgui-zio-red");
       } finally {
          context.runOnClient(minecraft -> {

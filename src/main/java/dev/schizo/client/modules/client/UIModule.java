@@ -18,7 +18,6 @@ import dev.schizo.client.events.MinecraftTickEvent;
 import dev.schizo.client.events.EventHandler;
 import dev.schizo.client.events.LocalPlayerTickEvent;
 import dev.schizo.client.events.bus.EventBus;
-import dev.schizo.client.gui.panels.Panel;
 import dev.schizo.client.gui.screens.ClickGuiScreen;
 import dev.schizo.client.gui.screens.ClientScreen;
 import dev.schizo.client.managers.TaskScheduler;
@@ -69,7 +68,6 @@ public final class UIModule extends Module {
    public final Setting<Float> scaleSetting;
    public final Setting<Boolean> compactSetting;
    public final Setting<Boolean> snowSetting;
-   public final Setting<Boolean> gamesSetting;
    public final Setting<Boolean> descriptionsSetting;
    final Setting<LanguageChoice> languageSetting;
    public final Setting<Boolean> settingsSetting;
@@ -365,7 +363,6 @@ public final class UIModule extends Module {
       this.scaleSetting = this.add(new NumberSetting<>("Scale", 1.0F, 0.1F, 2.0F));
       this.compactSetting = this.add(new BooleanSetting("Compact", false));
       this.snowSetting = this.add(new BooleanSetting("Snow", true));
-      this.gamesSetting = this.add(new BooleanSetting("Games", true));
       BooleanSetting descriptionsOption = new BooleanSetting("Descriptions", true);
       descriptionsOption.markVisibilityDependency();
       this.descriptionsSetting = this.add(descriptionsOption);
@@ -465,21 +462,6 @@ public final class UIModule extends Module {
       };
       this.modifyKeybind(keybindTransform);
       INSTANCE = this;
-      Setting<Boolean> gamesCallbackSetting = this.gamesSetting;
-      Runnable gamesChangeCallback = () -> {
-         ClickGuiScreen screen = ClientContext.clickGui;
-         if (screen == null || screen.isGamePanelUnlocked()) {
-            return;
-         }
-
-         ArrayList gamePanels = screen.getPanels();
-         Predicate<Panel> gamePanelPredicate = panel -> panel.getName().equals("Game");
-         gamePanels.removeIf(gamePanelPredicate);
-         if (this.gamesSetting.getValue()) {
-            screen.addGamePanel();
-         }
-      };
-      gamesCallbackSetting.setChangeCallback(gamesChangeCallback);
       Setting<Boolean> resetCallbackSetting = this.resetSetting;
       Runnable resetChangeCallback = () -> {
          Setting<Boolean> reset = this.resetSetting;
