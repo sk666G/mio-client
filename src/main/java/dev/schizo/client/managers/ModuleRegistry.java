@@ -265,7 +265,11 @@ public final class ModuleRegistry extends Registry<Module> implements ClientAcce
    }
 
    public boolean unregisterModule(Module module) {
-      return ModuleClassIndex.unregister(this.entries, this.modulesByClass, module);
+      return ModuleClassIndex.unregister(this.entries, this.modulesByClass, module, registered -> {
+         if (registered.isToggled()) {
+            registered.disable();
+         }
+      });
    }
 
    public ModuleConfigLoadReport.Snapshot getLastConfigLoadReport() {
