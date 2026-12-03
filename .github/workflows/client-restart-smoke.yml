@@ -2,7 +2,7 @@ name: Schizo client restart smoke
 
 on:
   push:
-    branches: [zio-rebuild-v7, 'lunyx/runtime-*', 'lunyx/final-*', lunyx/studio-final-gui-completion-v1, codex/genesis-ii-client-completion]
+    branches: [zio-rebuild-v7, 'lunyx/runtime-*', 'lunyx/final-*', lunyx/studio-final-gui-completion-v1, codex/genesis-ii-client-completion, 'schizo-agent/forge']
   workflow_dispatch:
 
 permissions:
@@ -55,7 +55,7 @@ jobs:
             pass="$1"
             out="$evidence/pass-${pass}-gradle.out"
             rm -f "$out"
-            local -a launch_args=(--no-daemon runClientGameTest)
+            local -a launch_args=(--no-daemon --console=plain runClientGameTest)
             if [ "$pass" -eq 2 ]; then
               launch_args+=(-x deleteGameTestRunDir)
             fi
@@ -72,7 +72,7 @@ jobs:
                 break
               fi
 
-              if ! grep -Eiq '429|Too Many Requests|HTTP (500|502|503|504)|Received status code (500|502|503|504)|Connection reset|Connection timed out|Read timed out|Temporary failure|Could not GET .*maven|Could not GET .*gradle' "$out"; then
+              if ! python3 .github/scripts/retryable_gradle_failure.py "$out"; then
                 return "$status"
               fi
 
@@ -81,7 +81,7 @@ jobs:
               fi
 
               printf 'Transient dependency/network failure detected; retrying restart pass %s (%s/3).\n' "$pass" "$attempt" >&2
-              sleep $((attempt * 15))
+              sleep $((attempt * 60 + RANDOM % 31))
             done
 
             run_dir="build/run/clientGameTest"
