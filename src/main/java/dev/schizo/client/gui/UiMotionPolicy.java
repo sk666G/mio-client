@@ -11,13 +11,19 @@ package dev.schizo.client.gui;
 
 /** Process-local accessibility policy shared by UI animation primitives. */
 public final class UiMotionPolicy {
-   private static volatile boolean reducedMotion;
+   // Even revisions permit animation; odd revisions request reduced motion.
+   // A revision change also invalidates segments that were not sampled while reduced motion was active.
+   private static volatile long motionRevision;
 
    private UiMotionPolicy() {
    }
 
    public static boolean isReducedMotion() {
-      return reducedMotion;
+      return (motionRevision & 1L) != 0L;
+   }
+
+   public static long motionRevision() {
+      return motionRevision;
    }
 
    /** Scale fixed-duration UI transitions consistently; malformed speed falls back to normal. */
@@ -32,7 +38,7 @@ public final class UiMotionPolicy {
       return progress * (2F - progress);
    }
 
-   public static void setReducedMotion(boolean reduced) {
-      reducedMotion = reduced;
+   public static synchronized void setReducedMotion(boolean reduced) {
+      if (isReducedMotion() != reduced) motionRevision++;
    }
 }
