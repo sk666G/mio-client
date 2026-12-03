@@ -10,6 +10,7 @@
 package dev.schizo.client.managers;
 
 import dev.schizo.client.config.ConfigFileReader;
+import dev.schizo.client.config.ConfigImportTransaction;
 import dev.schizo.client.config.PresetData;
 import dev.schizo.client.config.PresetNameValidator;
 import dev.schizo.client.config.JsonStateTransaction;
@@ -60,25 +61,22 @@ public final class PresetRegistry extends Registry<PresetData> {
       } catch (IllegalArgumentException invalidName) {
          return false;
       }
+      PresetData preset;
       synchronized (this.getRegistry()) {
-         PresetData preset = this.findPreset(normalized);
-         if (preset == null || this.category == null) return false;
-         try {
-            applyWithRollback(
-               this.category::toJson,
-               this.category::fromJson,
-               preset.copyContents()
-            );
-            return true;
-         } catch (RuntimeException failure) {
-            LOGGER.error(
-               "Could not apply {} preset {}; restored the previous category state when possible",
-               this.category.getName(),
-               preset.getName(),
-               failure
-            );
-            return false;
-         }
+         preset = this.findPreset(normalized);
+      }
+      if (preset == null || this.category == null) return false;
+      // Do not hold the registry lock while acquiring the configuration I/O gate:
+      // reload owns the gate before it refreshes preset registries.
+      try {
+         ConfigImportTransaction.applyCategory(this.category, preset.copyContents());
+         return true;
+      } catch (RuntimeException failure) {
+         LOGGER.error(
+            "Could not apply {} preset {}; restored the previous state when possible",
+            this.category.getName(), preset.getName(), failure
+         );
+         return false;
       }
    }
 
