@@ -13,6 +13,7 @@ public final class ShaderRuntimeAcceptance {
       RenderSystem.assertOnRenderThread();
       verifyLinkedProgramOwnership();
       verifyTextureSamplingRestoration();
+      verifyDrawScopeRestoration();
       dev.schizo.client.ClientAccess.logger.info("Shader runtime acceptance: linked program ownership and texture sampling restoration passed.");
    }
 
@@ -70,6 +71,70 @@ public final class ShaderRuntimeAcceptance {
       } finally {
          GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, previous);
          GL11C.glDeleteTextures(texture);
+      }
+   }
+
+   private static void verifyDrawScopeRestoration() {
+      int originalUnit = GL11C.glGetInteger(GL13C.GL_ACTIVE_TEXTURE);
+      boolean originalBlend = GL11C.glIsEnabled(GL11C.GL_BLEND);
+      int[] units = {7, 14, 15, 16};
+      int[] previous = new int[units.length];
+      for (int i = 0; i < units.length; i++) {
+         GL13C.glActiveTexture(GL13C.GL_TEXTURE0 + units[i]);
+         previous[i] = GL11C.glGetInteger(GL11C.GL_TEXTURE_BINDING_2D);
+      }
+      int texture = GL11C.glGenTextures();
+      try {
+         GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, texture);
+         GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MIN_FILTER, GL11C.GL_NEAREST);
+         GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MAG_FILTER, GL11C.GL_NEAREST);
+         GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_WRAP_S, GL11C.GL_REPEAT);
+         GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_WRAP_T, GL11C.GL_REPEAT);
+         GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, previous[3]);
+         for (int attempt = 0; attempt < 4; attempt++) {
+            boolean blend = attempt % 2 == 0;
+            if (blend) GL11C.glEnable(GL11C.GL_BLEND);
+            else GL11C.glDisable(GL11C.GL_BLEND);
+            GL13C.glActiveTexture(GL13C.GL_TEXTURE3);
+            int program = GL11C.glGetInteger(org.lwjgl.opengl.GL20C.GL_CURRENT_PROGRAM);
+            ShaderDrawState.begin(true);
+            try {
+               ShaderDrawState.bind(15, texture, ShaderDrawState.Sampling.LINEAR_CLAMP);
+               requireParameter(GL11C.GL_TEXTURE_WRAP_S, GL13C.GL_CLAMP_TO_EDGE);
+               ShaderDrawState.bind(7, texture, ShaderDrawState.Sampling.UNCHANGED);
+               ShaderDrawState.bind(14, texture, ShaderDrawState.Sampling.UNCHANGED);
+               ShaderDrawState.bind(16, texture, ShaderDrawState.Sampling.LINEAR);
+               GL11C.glDisable(GL11C.GL_BLEND);
+            } finally {
+               ShaderDrawState.end();
+            }
+            if (GL11C.glGetInteger(GL13C.GL_ACTIVE_TEXTURE) != GL13C.GL_TEXTURE3
+               || GL11C.glIsEnabled(GL11C.GL_BLEND) != blend
+               || GL11C.glGetInteger(org.lwjgl.opengl.GL20C.GL_CURRENT_PROGRAM) != program) {
+               throw new IllegalStateException("Shader draw leaked program, blend or active texture");
+            }
+            for (int i = 0; i < units.length; i++) {
+               GL13C.glActiveTexture(GL13C.GL_TEXTURE0 + units[i]);
+               if (GL11C.glGetInteger(GL11C.GL_TEXTURE_BINDING_2D) != previous[i]) {
+                  throw new IllegalStateException("Shader draw leaked texture unit " + units[i]);
+               }
+            }
+            GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, texture);
+            requireParameter(GL11C.GL_TEXTURE_MIN_FILTER, GL11C.GL_NEAREST);
+            requireParameter(GL11C.GL_TEXTURE_MAG_FILTER, GL11C.GL_NEAREST);
+            requireParameter(GL11C.GL_TEXTURE_WRAP_S, GL11C.GL_REPEAT);
+            requireParameter(GL11C.GL_TEXTURE_WRAP_T, GL11C.GL_REPEAT);
+            GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, previous[3]);
+         }
+      } finally {
+         for (int i = 0; i < units.length; i++) {
+            GL13C.glActiveTexture(GL13C.GL_TEXTURE0 + units[i]);
+            GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, previous[i]);
+         }
+         GL11C.glDeleteTextures(texture);
+         if (originalBlend) GL11C.glEnable(GL11C.GL_BLEND);
+         else GL11C.glDisable(GL11C.GL_BLEND);
+         GL13C.glActiveTexture(originalUnit);
       }
    }
 

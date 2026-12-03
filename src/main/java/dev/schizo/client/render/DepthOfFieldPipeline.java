@@ -17,8 +17,6 @@ import dev.schizo.client.settings.Setting;
 import com.mojang.blaze3d.opengl.GlTexture;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.textures.GpuTexture;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL13;
 
 public class DepthOfFieldPipeline extends ShaderPipeline {
    private static AmbienceModule ambience() {
@@ -51,7 +49,6 @@ public class DepthOfFieldPipeline extends ShaderPipeline {
       public void updateUniforms() {
          super.updateUniforms();
 
-         GL13.glActiveTexture(33998);
          AmbienceModule capturedAmbience = DepthOfFieldPipeline.ambience();
 
          RenderTarget depthTarget = capturedAmbience.getDepthRenderTarget();
@@ -59,7 +56,7 @@ public class DepthOfFieldPipeline extends ShaderPipeline {
          GlTexture glTexture = (GlTexture)depthTexture;
          int depthTextureId = glTexture.glId();
 
-         GL11.glBindTexture(3553, depthTextureId);
+         ShaderDrawState.bind(14, depthTextureId, ShaderDrawState.Sampling.UNCHANGED);
          ShaderUniforms capturedDepthUniforms = this.uniforms;
 
          capturedDepthUniforms.set("DepthSampler", 14);

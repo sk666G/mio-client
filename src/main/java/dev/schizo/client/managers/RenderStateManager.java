@@ -88,6 +88,42 @@ public final class RenderStateManager {
       }
    }
 
+   /** Scope the actual GPU submission, not the encoder method's normal-return tail. */
+   public static void drawWithRegistered(Runnable draw) {
+      if (!active) {
+         draw.run();
+         return;
+      }
+      int entered = 0;
+      Throwable primary = null;
+      try {
+         for (RenderState state : registeredStates) {
+            state.apply(true);
+            entered++;
+         }
+         draw.run();
+      } catch (RuntimeException | Error failure) {
+         primary = failure;
+         throw failure;
+      } finally {
+         Throwable cleanup = null;
+         for (int i = entered - 1; i >= 0; i--) {
+            try {
+               registeredStates.get(i).apply(false);
+            } catch (RuntimeException | Error failure) {
+               if (cleanup == null) cleanup = failure;
+               else if (cleanup != failure) cleanup.addSuppressed(failure);
+            }
+         }
+         if (cleanup != null) {
+            if (primary != null) {
+               if (primary != cleanup) primary.addSuppressed(cleanup);
+            } else if (cleanup instanceof RuntimeException runtime) throw runtime;
+            else throw (Error)cleanup;
+         }
+      }
+   }
+
    public static boolean isActive() {
       return active;
    }
