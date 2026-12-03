@@ -1299,19 +1299,20 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       this.hoverLabelOpacity.setTarget(hoverLabel.isVisible());
       float labelOpacity = this.hoverLabelOpacity.updateAndGet();
       if (labelOpacity > 0F && hoverLabel.getText() != null) {
-         FontRenderer.INSTANCE
-            .drawWithShadow(
+         FontRenderer font = FontRenderer.INSTANCE;
+         float preferredX = hoverLabel.getX() + 10F * (1F - labelOpacity)
+            * hoverLabel.getHorizontalDirection()
+            * (dev.schizo.client.gui.UiMotionPolicy.isReducedMotion() ? 0F : 1F);
+         // Include the shadow in the measured extent and clamp after animation.
+         float labelX = dev.schizo.client.render.HudWidgetPosition.clampToViewport(
+            preferredX, graphics.guiWidth(), font.getWidth(hoverLabel.getText()) + 1F);
+         float labelY = dev.schizo.client.render.HudWidgetPosition.clampToViewport(
+            hoverLabel.getY(), graphics.guiHeight(), font.getHeight() + 1F);
+         font.drawWithShadow(
                poseStack,
                hoverLabel.getText(),
-               hoverLabel.getX()
-                  + 1e+01F
-                     * (
-                        1.0F
-                           - labelOpacity
-                     )
-                     * hoverLabel.getHorizontalDirection()
-                     * (dev.schizo.client.gui.UiMotionPolicy.isReducedMotion() ? 0F : 1F),
-               hoverLabel.getY(),
+               labelX,
+               labelY,
                ColorUtils.withAlpha(
                   Color.white,
                   (int)(

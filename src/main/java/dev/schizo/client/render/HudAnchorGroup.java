@@ -82,20 +82,35 @@ public class HudAnchorGroup implements ClientAccess, GuiElement {
             poseStack.translate(hud.getParallaxOffset());
          }
 
+         boolean anchored = this.anchor != HudAnchor.NONE;
+         boolean bottom = anchored && this.anchor.getVerticalAlignment() == HudVerticalAlignment.BOTTOM;
+         float cursor = 0F;
+         if (anchored) {
+            // Measure every row before placing any row. Previously the next
+            // row was clamped against its previous frame's dimensions.
+            float totalHeight = 0F;
+            for (int i = 0; i < this.widgets.size(); i++) {
+               HudWidgetRenderer widget = (HudWidgetRenderer)this.widgets.get(i);
+               this.measureWidget(widget);
+               totalHeight += HudWidgetPosition.stackExtent(widget.getDimensions()[1]);
+            }
+            boolean right = this.anchor.getHorizontalAlignment() == HudHorizontalAlignment.RIGHT;
+            float inset = bottom ? this.getBottomMargin(hud, right)
+               : hud.getSafeY() + (right ? hud.getEffectIconOffset() : 0F);
+            cursor = HudWidgetPosition.stackEdge(screenHeight, totalHeight, inset, bottom);
+         }
+
          for (int widgetIndex = 0; widgetIndex < this.widgets.size(); widgetIndex++) {
             HudWidgetRenderer widget = (HudWidgetRenderer)this.widgets.get(widgetIndex);
-            widget.updateEnabledAnimation();
+            if (!anchored) this.measureWidget(widget);
             float enabledProgress = widget.getEnabledProgress();
             boolean visible = widget.isEnabled() || enabledProgress > 0.0F;
-            float[] size;
-            if (!visible) {
-               size = widget.useHiddenDimensions();
-            } else {
-               size = widget.calculateDimensions();
-               widget.setDimensions(size);
-            }
-            if (this.anchor != HudAnchor.NONE) {
-               this.layoutAnchoredWidget(hud, screenWidth, screenHeight, widget, size, widgetIndex);
+            float[] size = widget.getDimensions();
+            if (anchored) {
+               float height = HudWidgetPosition.stackExtent(size[1]);
+               widget.setX(this.calculateX(hud, screenWidth, size[0], this.anchor.getHorizontalAlignment()), true);
+               widget.setY(bottom ? cursor - height : cursor, true);
+               cursor += bottom ? -height : height;
             } else {
                this.layoutFreeWidget(hud, screenWidth, screenHeight, widget, size);
             }
@@ -137,12 +152,6 @@ public class HudAnchorGroup implements ClientAccess, GuiElement {
                }
             }
 
-            if (widgetIndex < this.widgets.size() - 1
-               && this.anchor != HudAnchor.NONE
-               && this.anchor.getVerticalAlignment() != HudVerticalAlignment.BOTTOM) {
-               ((HudWidgetRenderer)this.widgets.get(widgetIndex + 1))
-                  .setY(widget.getY() + size[1], true);
-            }
          }
       } finally {
          poseStack.popPose();
@@ -165,36 +174,12 @@ public class HudAnchorGroup implements ClientAccess, GuiElement {
       }
    }
 
-   private void layoutAnchoredWidget(
-      HUDModule hud, int screenWidth, int screenHeight, HudWidgetRenderer widget, float[] size, int widgetIndex
-   ) {
-      widget.setX(
-         this.calculateX(
-            hud, screenWidth, size[0],
-            this.anchor
-               .getHorizontalAlignment()
-         ),
-         true
-      );
-      if (widgetIndex == 0) {
-         widget.setY(
-            this.calculateY(
-               hud, screenHeight, size[1],
-               this.anchor
-                  .getHorizontalAlignment(),
-               this.anchor
-                  .getVerticalAlignment()
-            ),
-            true
-         );
-      } else if (this.anchor == HudAnchor.BOTTOM_LEFT
-         || this.anchor == HudAnchor.BOTTOM_RIGHT) {
-         widget.setY(
-            ((HudWidgetRenderer)this.widgets.get(widgetIndex - 1))
-                  .getY()
-               - size[1],
-            true
-         );
+   private void measureWidget(HudWidgetRenderer widget) {
+      widget.updateEnabledAnimation();
+      if (widget.isEnabled() || widget.getEnabledProgress() > 0F) {
+         widget.setDimensions(widget.calculateDimensions());
+      } else {
+         widget.useHiddenDimensions();
       }
    }
 

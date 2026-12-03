@@ -49,6 +49,42 @@ class HudWidgetPositionTest {
    }
 
    @Test
+   void stackReservesSpaceBeforeApplyingMargins() {
+      assertEquals(20F, HudWidgetPosition.stackEdge(100F, 60F, 20F, false));
+      assertEquals(80F, HudWidgetPosition.stackEdge(100F, 60F, 20F, true));
+      assertEquals(5F, HudWidgetPosition.stackEdge(100F, 95F, 20F, false));
+      assertEquals(95F, HudWidgetPosition.stackEdge(100F, 95F, 20F, true));
+      assertEquals(0F, HudWidgetPosition.stackEdge(100F, 120F, 20F, false));
+      assertEquals(100F, HudWidgetPosition.stackEdge(100F, 120F, 20F, true));
+   }
+
+   @Test
+   void stackHandlesHiddenAndInvalidGeometry() {
+      assertEquals(0F, HudWidgetPosition.stackExtent(Float.NaN));
+      assertEquals(0F, HudWidgetPosition.stackExtent(-5F));
+      assertEquals(0F, HudWidgetPosition.stackExtent(0F));
+      assertEquals(12.5F, HudWidgetPosition.stackExtent(12.5F));
+      assertEquals(0F, HudWidgetPosition.stackEdge(0F, 20F, 2F, true));
+      assertEquals(100F, HudWidgetPosition.stackEdge(100F, Float.POSITIVE_INFINITY, 2F, true));
+   }
+
+   @Test
+   void changingRowHeightKeepsAStackThatFitsInsideTheViewport() {
+      // The first row used to reserve an inset even when the last row
+      // subsequently clamped upward and overlapped its predecessor.
+      float[] heights = {40F, 35F, 20F};
+      float total = 95F;
+      for (boolean bottom : new boolean[]{false, true}) {
+         float cursor = HudWidgetPosition.stackEdge(100F, total, 15F, bottom);
+         for (float height : heights) {
+            float y = bottom ? cursor - height : cursor;
+            assertEquals(y, HudWidgetPosition.clampToViewport(y, 100F, height));
+            cursor += bottom ? -height : height;
+         }
+      }
+   }
+
+   @Test
    void treatsInvalidWidgetDimensionsAsViewportSized() {
       assertEquals(0.0F, HudWidgetPosition.clampToViewport(100.0F, 800.0F, Float.NaN));
    }

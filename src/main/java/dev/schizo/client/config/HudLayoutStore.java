@@ -160,9 +160,9 @@ public final class HudLayoutStore {
 
          JsonObject widgetObject = widget.getAsJsonObject();
          String moduleName = requiredString(widgetObject, "module");
-         requiredString(widgetObject, "anchor");
-         requiredString(widgetObject, "horizontal");
-         requiredString(widgetObject, "vertical");
+         requiredEnum(widgetObject, "anchor", dev.schizo.client.settings.options.HudAnchor.class);
+         requiredEnum(widgetObject, "horizontal", dev.schizo.client.render.HudHorizontalAlignment.class);
+         requiredEnum(widgetObject, "vertical", dev.schizo.client.render.HudVerticalAlignment.class);
          if (!moduleNames.add(moduleName)) {
             throw new IOException("HUD layout contains a duplicate widget: " + moduleName);
          }
@@ -188,6 +188,15 @@ public final class HudLayoutStore {
          throw new IOException("HUD layout widget contains an invalid " + key + " value");
       }
       return text;
+   }
+
+   private static <T extends Enum<T>> void requiredEnum(JsonObject object, String key, Class<T> type) throws IOException {
+      String value = requiredString(object, key);
+      try {
+         Enum.valueOf(type, value);
+      } catch (IllegalArgumentException invalid) {
+         throw new IOException("HUD layout contains an unknown " + key + " value", invalid);
+      }
    }
 
    private static double requiredFiniteNumber(JsonObject object, String key) throws IOException {
