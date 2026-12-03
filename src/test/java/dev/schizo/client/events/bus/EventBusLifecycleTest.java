@@ -289,6 +289,78 @@ class EventBusLifecycleTest {
       assertEquals(25L, profiler.topHudWidgets(10).getFirst().totalNanos());
    }
 
+   @Test
+   void repeatedSubscriptionsReuseUnboundFactoryAndKeepInstancesIndependent() throws Exception {
+      var method = CountingListener.class.getDeclaredMethod("onTick", TickEvent.class);
+      var factory = MethodEventListener.factoryFor(CountingListener.class, method);
+      EventBus bus = new EventBus(new EventProfiler(() -> 0L));
+      CountingListener first = new CountingListener();
+      CountingListener second = new CountingListener();
+      bus.subscribe(second);
+      for (int i = 0; i < 100; i++) {
+         bus.subscribe(first);
+         bus.subscribe(first);
+         bus.post(new TickEvent());
+         bus.unsubscribe(first);
+         bus.post(new TickEvent());
+         assertSame(factory, MethodEventListener.factoryFor(CountingListener.class,
+            CountingListener.class.getDeclaredMethod("onTick", TickEvent.class)));
+      }
+      assertEquals(100, first.calls.get());
+      assertEquals(200, second.calls.get());
+      bus.unsubscribe(second);
+      assertEquals(0, bus.cachedSubscriberCount());
+      assertFalse(bus.hasListeners(TickEvent.class));
+   }
+
+   @Test
+   void checkedHandlerFailureIsRecordedAndCleanupStillRuns() {
+      EventFailureTracker failures = new EventFailureTracker(4);
+      EventBus bus = new EventBus(new EventProfiler(() -> 0L), failures);
+      CountingListener later = new CountingListener();
+      bus.subscribe(new CheckedListener());
+      bus.subscribe(later);
+      var failure = assertThrows(IllegalStateException.class, () -> bus.postCleanup(new TickEvent()));
+      assertInstanceOf(java.io.IOException.class, failure.getCause());
+      assertEquals(1, later.calls.get());
+      assertEquals(1L, failures.totalFailures());
+   }
+
+   @Test
+   void failureHistoryRemainsExactlyBoundedAfterConcurrentWrites() throws Exception {
+      EventFailureTracker failures = new EventFailureTracker(8);
+      EventListener listener = new EventListener() {
+         @Override public boolean isStatic() { return false; }
+         @Override public Class<?> getEventType() { return TickEvent.class; }
+         @Override public int getPriority() { return 0; }
+         @Override public void call(Object event) {}
+      };
+      try (var workers = Executors.newFixedThreadPool(8)) {
+         var tasks = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+         for (int thread = 0; thread < 8; thread++) {
+            tasks.add(workers.submit(() -> {
+               for (int i = 0; i < 500; i++) {
+                  failures.record(listener, new TickEvent(), new IllegalStateException("test"));
+                  assertTrue(failures.recentFailures().size() <= 8);
+               }
+            }));
+         }
+         for (var task : tasks) task.get(10, TimeUnit.SECONDS);
+      }
+      assertEquals(4000L, failures.totalFailures());
+      assertEquals(8, failures.recentFailures().size());
+      failures.reset();
+      assertEquals(0L, failures.totalFailures());
+      assertTrue(failures.recentFailures().isEmpty());
+   }
+
+   private static final class CheckedListener {
+      @EventHandler(priority = 100)
+      private void onTick(TickEvent event) throws java.io.IOException {
+         throw new java.io.IOException("checked");
+      }
+   }
+
    private static final class MixedListener {
       @EventHandler private static void staticHandler(TickEvent event) {}
       @EventHandler private void instanceHandler(SecondEvent event) {}

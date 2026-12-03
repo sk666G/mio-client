@@ -9,11 +9,9 @@
 
 package dev.schizo.client.events.bus;
 
-import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentLinkedDeque;
-import java.util.concurrent.atomic.AtomicLong;
 
 /** Bounded diagnostics for event listener failures without changing dispatch semantics. */
 public final class EventFailureTracker {
@@ -21,8 +19,8 @@ public final class EventFailureTracker {
    public static final EventFailureTracker GLOBAL = new EventFailureTracker(DEFAULT_CAPACITY);
 
    private final int capacity;
-   private final ConcurrentLinkedDeque<FailureSnapshot> recent = new ConcurrentLinkedDeque<>();
-   private final AtomicLong totalFailures = new AtomicLong();
+   private final ArrayDeque<FailureSnapshot> recent = new ArrayDeque<>();
+   private long totalFailures;
 
    public EventFailureTracker(int capacity) {
       if (capacity < 1) {
@@ -36,29 +34,37 @@ public final class EventFailureTracker {
       Objects.requireNonNull(event, "event");
       Objects.requireNonNull(failure, "failure");
 
-      this.totalFailures.incrementAndGet();
-      this.recent.addFirst(new FailureSnapshot(
-         listener.diagnosticName(),
-         event.getClass().getSimpleName(),
-         failure.getClass().getSimpleName(),
-         truncate(failure.getMessage(), 240),
-         Thread.currentThread().getName()
-      ));
-      while (this.recent.size() > this.capacity) {
-         this.recent.pollLast();
+      // Resolve diagnostics outside the lock: custom listener/Throwable methods may reenter.
+      FailureSnapshot snapshot;
+      try {
+         snapshot = new FailureSnapshot(
+            listener.diagnosticName(),
+            event.getClass().getSimpleName(),
+            failure.getClass().getSimpleName(),
+            truncate(failure.getMessage(), 240),
+            Thread.currentThread().getName()
+         );
+      } catch (RuntimeException | Error diagnosticFailure) {
+         synchronized (this) { this.totalFailures++; }
+         throw diagnosticFailure;
+      }
+      synchronized (this) {
+         this.totalFailures++;
+         if (this.recent.size() == this.capacity) this.recent.removeLast();
+         this.recent.addFirst(snapshot);
       }
    }
 
-   public long totalFailures() {
-      return this.totalFailures.get();
+   public synchronized long totalFailures() {
+      return this.totalFailures;
    }
 
-   public List<FailureSnapshot> recentFailures() {
-      return List.copyOf(new ArrayList<>(this.recent));
+   public synchronized List<FailureSnapshot> recentFailures() {
+      return List.copyOf(this.recent);
    }
 
-   public void reset() {
-      this.totalFailures.set(0L);
+   public synchronized void reset() {
+      this.totalFailures = 0L;
       this.recent.clear();
    }
 

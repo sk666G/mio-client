@@ -16,7 +16,7 @@ import dev.schizo.client.profiling.EventProfiler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,9 +25,28 @@ import java.util.concurrent.ConcurrentHashMap;
 public class EventBus implements EventDispatcher {
    private final EventProfiler profiler;
    private final EventFailureTracker failureTracker;
-   private final Map<Object, List<EventListener>> instanceListenerCache =
-      Collections.synchronizedMap(new IdentityHashMap<>());
-   private final Map<Class<?>, List<EventListener>> staticListenerCache = new ConcurrentHashMap<>();
+   // Each ownership map is accessed only under its own monitor.
+   private final Map<Object, List<EventListener>> instanceListenerCache = new IdentityHashMap<>();
+   private final Map<Class<?>, List<EventListener>> staticListenerCache = new HashMap<>();
+
+   // Cache only class metadata, never subscriber instances or profiler handles.
+   private static final ClassValue<List<Method>> HANDLER_METHODS = new ClassValue<>() {
+      @Override
+      protected List<Method> computeValue(Class<?> listenerClass) {
+         List<Method> methods = new ArrayList<>();
+         for (Class<?> type = listenerClass; type != null; type = type.getSuperclass()) {
+            for (Method method : type.getDeclaredMethods()) {
+               if (method.isAnnotationPresent(EventHandler.class)
+                  && method.getReturnType() == void.class
+                  && method.getParameterCount() == 1
+                  && !method.getParameterTypes()[0].isPrimitive()) {
+                  methods.add(method);
+               }
+            }
+         }
+         return List.copyOf(methods);
+      }
+   };
    private final Map<Class<?>, EventListener[]> listenersByEventClass = new ConcurrentHashMap<>();
 
    public EventBus() {
@@ -81,7 +100,7 @@ public class EventBus implements EventDispatcher {
    @Override
    public void unsubscribeStatic(Class<?> listenerClass) {
       synchronized (this.staticListenerCache) {
-         List<EventListener> listeners = this.staticListenerCache.get(listenerClass);
+         List<EventListener> listeners = this.staticListenerCache.remove(listenerClass);
          if (listeners != null) {
             this.unsubscribeListeners(listeners, true);
          }
@@ -94,15 +113,10 @@ public class EventBus implements EventDispatcher {
       String ownerName = moduleName == null
          ? listenerClass.getName()
          : moduleName + " (" + listenerClass.getName() + ")";
-      for (Class<?> type = listenerClass; type != null; type = type.getSuperclass()) {
-         for (Method method : type.getDeclaredMethods()) {
-            if (method.isAnnotationPresent(EventHandler.class)
-               && (subscriber != null || Modifier.isStatic(method.getModifiers()))
-               && method.getReturnType() == void.class
-               && method.getParameterCount() == 1
-               && !method.getParameterTypes()[0].isPrimitive()) {
-               listeners.add(new MethodEventListener(type, subscriber, method, this.profiler, ownerName, moduleName));
-            }
+      for (Method method : HANDLER_METHODS.get(listenerClass)) {
+         if (subscriber != null || Modifier.isStatic(method.getModifiers())) {
+            listeners.add(new MethodEventListener(method.getDeclaringClass(), subscriber, method,
+               this.profiler, ownerName, moduleName));
          }
       }
       return List.copyOf(listeners);
