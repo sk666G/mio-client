@@ -32,6 +32,33 @@ public final class HudWidgetPosition {
       return Math.max(0.0F, Math.min(position, maximumPosition));
    }
 
+   /** Invalid dimensions must not poison the remaining stack coordinates. */
+   static float stackExtent(float extent) {
+      return Float.isFinite(extent) && extent > 0F ? extent : 0F;
+   }
+
+   /**
+    * Return the leading or trailing stack edge. If the stack fits, reserve
+    * space for every row before applying the preferred margin. On overflow
+    * retain the anchor edge; individual widgets still use viewport clamping.
+    */
+   static float stackEdge(float viewport, float totalHeight, float inset, boolean bottom) {
+      if (!Float.isFinite(viewport) || viewport <= 0F) return 0F;
+      if (!Float.isFinite(totalHeight) || totalHeight >= viewport) return bottom ? viewport : 0F;
+      float extent = Math.max(0F, totalHeight);
+      float margin = Float.isFinite(inset) ? Math.max(0F, inset) : 0F;
+      float available = viewport - extent;
+      return bottom ? viewport - Math.min(margin, available) : Math.min(margin, available);
+   }
+
+   /** Limit a common presentation translation without changing stored positions or row spacing. */
+   static double clampTranslation(double requested, float viewport, float leading, float extent) {
+      if (!Double.isFinite(requested) || !Float.isFinite(viewport) || !Float.isFinite(leading)
+         || !Float.isFinite(extent) || viewport <= 0F || extent <= 0F || leading < 0F
+         || (double)leading + extent > viewport) return 0D;
+      return Math.max(-(double)leading, Math.min(requested, (double)viewport - leading - extent));
+   }
+
    /** Align content against an already sampled widget position, retaining arithmetic order. */
    static float contentX(float widgetX, float widgetWidth, float contentWidth,
                          boolean centered, int horizontalDirection) {
