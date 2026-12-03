@@ -354,6 +354,146 @@ class EventBusLifecycleTest {
       assertTrue(failures.recentFailures().isEmpty());
    }
 
+   @Test
+   void staticHandlerHasOneDispatchAndSurvivesUntilLastOwnerLeaves() {
+      EventBus bus = new EventBus(new EventProfiler(() -> 0L));
+      SharedHandler first = new SharedHandler();
+      SharedHandler second = new SharedHandler();
+      bus.subscribe(first);
+      bus.subscribe(first);
+      bus.subscribe(second);
+      bus.subscribeStatic(SharedHandler.class);
+      bus.subscribeStatic(SharedHandler.class);
+      MixedOwnershipEvent event = new MixedOwnershipEvent();
+      bus.post(event);
+      assertEquals(1, event.staticCalls);
+      assertEquals(2, event.instanceCalls);
+      bus.unsubscribe(first);
+      bus.unsubscribeStatic(SharedHandler.class);
+      bus.unsubscribeStatic(SharedHandler.class);
+      event = new MixedOwnershipEvent();
+      bus.post(event);
+      assertEquals(1, event.staticCalls);
+      assertEquals(1, event.instanceCalls);
+      bus.unsubscribe(second);
+      assertFalse(bus.hasListeners(MixedOwnershipEvent.class));
+   }
+
+   @Test
+   void inheritedStaticHandlerIsSharedAcrossExplicitClassOwners() {
+      EventBus bus = new EventBus(new EventProfiler(() -> 0L));
+      bus.subscribeStatic(SharedHandler.class);
+      bus.subscribeStatic(DerivedSharedHandler.class);
+      MixedOwnershipEvent event = new MixedOwnershipEvent();
+      bus.post(event);
+      assertEquals(1, event.staticCalls);
+      bus.unsubscribeStatic(SharedHandler.class);
+      event = new MixedOwnershipEvent();
+      bus.post(event);
+      assertEquals(1, event.staticCalls);
+      bus.unsubscribeStatic(DerivedSharedHandler.class);
+      assertFalse(bus.hasListeners(MixedOwnershipEvent.class));
+   }
+
+   @Test
+   void annotatedOverrideRunsOnceWhilePrivateAncestorHandlersRemainDistinct() {
+      EventBus bus = new EventBus(new EventProfiler(() -> 0L));
+      var listener = new DerivedVirtualHandler();
+      bus.subscribe(listener);
+      var event = new InheritedEvent();
+      bus.post(event);
+      assertEquals(java.util.List.of("override", "base-private", "derived-private"), event.calls);
+      bus.unsubscribe(listener);
+      assertFalse(bus.hasListeners(InheritedEvent.class));
+   }
+
+   @Test
+   void unannotatedOverrideStillReceivesInheritedAnnotatedHandler() {
+      EventBus bus = new EventBus(new EventProfiler(() -> 0L));
+      bus.subscribe(new UnannotatedOverride());
+      var event = new InheritedEvent();
+      bus.post(event);
+      assertEquals(java.util.List.of("base-private", "unannotated-override"), event.calls);
+   }
+
+   @Test
+   void concurrentInstanceAndClassOwnershipDoesNotDuplicateOrLoseStaticHandler() throws Exception {
+      EventBus bus = new EventBus(new EventProfiler(() -> 0L));
+      var subscriber = new SharedHandler();
+      bus.subscribeStatic(SharedHandler.class);
+      try (var workers = Executors.newFixedThreadPool(2)) {
+         for (int i = 0; i < 250; i++) {
+            var instance = workers.submit(() -> {
+               bus.subscribe(subscriber);
+               bus.unsubscribe(subscriber);
+            });
+            var explicit = workers.submit(() -> {
+               bus.subscribeStatic(DerivedSharedHandler.class);
+               bus.unsubscribeStatic(DerivedSharedHandler.class);
+            });
+            instance.get(5, TimeUnit.SECONDS);
+            explicit.get(5, TimeUnit.SECONDS);
+            var event = new MixedOwnershipEvent();
+            bus.post(event);
+            assertEquals(1, event.staticCalls);
+            assertEquals(0, event.instanceCalls);
+         }
+      }
+      bus.unsubscribeStatic(SharedHandler.class);
+      assertFalse(bus.hasListeners(MixedOwnershipEvent.class));
+   }
+
+   @Test
+   void reentrantRemovalKeepsCurrentSnapshotButAffectsNestedDispatch() {
+      EventBus bus = new EventBus(new EventProfiler(() -> 0L));
+      var later = new CountingListener();
+      Object first = new Object() {
+         @EventHandler(priority = 100)
+         private void onTick(TickEvent event) {
+            bus.unsubscribe(this);
+            bus.unsubscribe(later);
+            bus.post(new TickEvent());
+         }
+      };
+      bus.subscribe(first);
+      bus.subscribe(later);
+      bus.post(new TickEvent());
+      assertEquals(1, later.calls.get());
+      assertEquals(0, bus.cachedSubscriberCount());
+      assertFalse(bus.hasListeners(TickEvent.class));
+   }
+
+   private static final class MixedOwnershipEvent {
+      int staticCalls;
+      int instanceCalls;
+   }
+
+   private static class SharedHandler {
+      @EventHandler private static void shared(MixedOwnershipEvent event) { event.staticCalls++; }
+      @EventHandler private void instance(MixedOwnershipEvent event) { event.instanceCalls++; }
+   }
+
+   private static final class DerivedSharedHandler extends SharedHandler {}
+
+   private static final class InheritedEvent {
+      final java.util.List<String> calls = new java.util.ArrayList<>();
+   }
+
+   private static class BaseVirtualHandler {
+      @EventHandler protected void virtual(InheritedEvent event) { event.calls.add("base"); }
+      @EventHandler(priority = 10) private void privateHandler(InheritedEvent event) { event.calls.add("base-private"); }
+   }
+
+   private static final class DerivedVirtualHandler extends BaseVirtualHandler {
+      @Override @EventHandler(priority = 20)
+      protected void virtual(InheritedEvent event) { event.calls.add("override"); }
+      @EventHandler private void privateHandler(InheritedEvent event) { event.calls.add("derived-private"); }
+   }
+
+   private static final class UnannotatedOverride extends BaseVirtualHandler {
+      @Override protected void virtual(InheritedEvent event) { event.calls.add("unannotated-override"); }
+   }
+
    private static final class CheckedListener {
       @EventHandler(priority = 100)
       private void onTick(TickEvent event) throws java.io.IOException {
