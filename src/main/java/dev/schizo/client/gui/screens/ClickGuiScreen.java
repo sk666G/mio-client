@@ -12,7 +12,6 @@ package dev.schizo.client.gui.screens;
 import dev.schizo.client.ClientAccess;
 import dev.schizo.client.ClientContext;
 import dev.schizo.client.gui.panels.Panel;
-import dev.schizo.client.gui.panels.GamePanel;
 import dev.schizo.client.gui.panels.ModuleCategoryPanel;
 import dev.schizo.client.render.GuiDrawUtils;
 import dev.schizo.client.gui.components.SettingComponent;
@@ -23,7 +22,6 @@ import dev.schizo.client.utils.ElapsedTimer;
 import dev.schizo.client.render.ColorUtils;
 import dev.schizo.client.render.FontRenderer;
 import dev.schizo.client.gui.components.ModuleComponent;
-import dev.schizo.client.managers.ConfigurationManager;
 import dev.schizo.client.render.GuiScaleUtils;
 import dev.schizo.client.modules.HudWidgetModule;
 import dev.schizo.client.modules.Keybind;
@@ -35,10 +33,6 @@ import dev.schizo.mixin.EditBoxSelectionAccessor;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
@@ -69,59 +63,16 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    private boolean searchViewportActive;
    private Panel selectedPanel;
 
-   private static final int[] GAME_PANEL_UNLOCK_SEQUENCE = {
-      GLFW.GLFW_KEY_UP, GLFW.GLFW_KEY_UP,
-      GLFW.GLFW_KEY_DOWN, GLFW.GLFW_KEY_DOWN,
-      GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_RIGHT,
-      GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_RIGHT,
-      GLFW.GLFW_KEY_B, GLFW.GLFW_KEY_A
-   };
-
    private SettingComponent<?> editingSetting = null;
    private KeybindComponent keybindCapture;
    private ModuleComponent keyboardFocus;
    private dev.schizo.client.gui.GuiElement keyboardSetting;
-   private int secretSequenceIndex = 0;
-   private boolean gamePanelUnlocked;
    private boolean searchCursorVisible;
    private final ElapsedTimer searchCursorTimer = new ElapsedTimer();
    public EditBox searchBox;
    private String searchCompletion;
    private String normalizedSearchQuery = "";
    public List openModuleComponents = new ArrayList();
-
-   private void handleSecretSequence(int keyCode) {
-      if (!this.gamePanelUnlocked
-         && GAME_PANEL_UNLOCK_SEQUENCE[this.secretSequenceIndex]
-            == keyCode) {
-         this.secretSequenceIndex++;
-         if (this.secretSequenceIndex
-            == GAME_PANEL_UNLOCK_SEQUENCE.length) {
-            try {
-               Path markerPath = ConfigurationManager.GAME_PANEL_UNLOCK_MARKER_PATH;
-               markerPath.toFile().createNewFile();
-               java.nio.file.attribute.DosFileAttributeView dos = Files.getFileAttributeView(
-                  markerPath, java.nio.file.attribute.DosFileAttributeView.class, LinkOption.NOFOLLOW_LINKS
-               );
-               if (dos != null) {
-                  try {
-                     dos.setHidden(true);
-                  } catch (UnsupportedOperationException unavailable) {
-
-                  }
-               }
-            } catch (IOException unlockFailure) {
-               ClientAccess.logger.warn("Could not persist game panel unlock state", unlockFailure);
-            }
-
-            this.gamePanelUnlocked = true;
-            this.secretSequenceIndex = 0;
-            this.addGamePanel();
-         }
-      } else {
-         this.secretSequenceIndex = 0;
-      }
-   }
 
    private static boolean isControlDown() {
       long window = ClientAccess.schizoMinecraft.getWindow().handle();
@@ -229,13 +180,9 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    }
 
    public ClickGuiScreen() {
-      this.gamePanelUnlocked = ConfigurationManager.GAME_PANEL_UNLOCK_MARKER_PATH
-         .toFile()
-         .exists();
       for (ModuleCategory category : ModuleCategory.values()) {
          if (category != ModuleCategory.HUD) this.panels.add(new ModuleCategoryPanel(category));
       }
-      if (this.gamePanelUnlocked) this.addGamePanel();
       this.selectedPanel = this.panels.isEmpty() ? null : this.panels.getFirst();
    }
 
@@ -834,7 +781,6 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          this.closeWithTransition();
          return true;
       } else {
-         this.handleSecretSequence(event.key());
          this.handlePresetPaste(event.key());
          return true;
       }
@@ -851,16 +797,6 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          return true;
       }
       return super.charTyped(event);
-   }
-
-   public void addGamePanel() {
-      GamePanel gamePanel = new GamePanel();
-      this.panels.add(gamePanel);
-      if (this.positionsInitialized) {
-         int x = PANEL_START_X;
-         for (Panel panel : this.panels) if (panel != gamePanel) x += panel.getWidth() + PANEL_GAP;
-         this.restoreFloatingPosition(gamePanel, x, this.defaultRowWidth());
-      }
    }
 
    private static String floatingId(Panel panel) {
@@ -947,10 +883,6 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       this.clearKeyboardFocus();
       super.closeWithTransition();
       ClientContext.configurationManager.saveAsyncSnapshot();
-   }
-
-   public boolean isGamePanelUnlocked() {
-      return this.gamePanelUnlocked;
    }
 
 }
