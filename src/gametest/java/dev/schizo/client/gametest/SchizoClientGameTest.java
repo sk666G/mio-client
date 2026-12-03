@@ -129,6 +129,48 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
       }
    }
 
+   /** Explicitly choosing red must not leave synced or rainbow UI colors active. */
+   private static void verifyExplicitRedPalette(ClientGameTestContext context) {
+      context.runOnClient(minecraft -> {
+         var ui = ClientContext.getModule(UIModule.class);
+         var notifications = ClientContext.getModule(dev.schizo.client.modules.client.NotificationsModule.class);
+         var original = ui.toJson().deepCopy();
+         var oldWatermark = notifications.watermarkSetting.toJson().deepCopy();
+         var oldBrackets = notifications.bracketsSetting.toJson().deepCopy();
+         var colors = java.util.List.of(ui.colorSetting, ui.backgroundSetting, ui.buttonSetting, ui.enabledSetting,
+            ui.tintSetting, ui.gradientColorSetting, ui.textColorSetting, ui.enabledColorSetting);
+         try {
+            ui.paletteSetting.setValue(UIModule.PaletteChoice.CUSTOM);
+            for (var setting : colors) {
+               var color = (dev.schizo.client.settings.ColorSetting)setting;
+               color.setValue(java.awt.Color.MAGENTA);
+               color.setRainbow(true);
+               color.setSynced(true);
+            }
+            ui.paletteSetting.setValue(UIModule.PaletteChoice.ZIO_RED);
+            if (!ui.snapshotPalette().equals(UIModule.PaletteChoice.ZIO_RED.getPalette())
+               || !new java.awt.Color(159, 0, 0, 255).equals(ui.textColorSetting.getValue())
+               || !new java.awt.Color(126, 0, 0, 255).equals(ui.enabledColorSetting.getValue())) {
+               throw new IllegalStateException("Explicit Zio Red selection did not restore fixed reference colors");
+            }
+            for (var setting : colors) {
+               var color = (dev.schizo.client.settings.ColorSetting)setting;
+               if (color.isStoredRainbow() || color.isSynced()) {
+                  throw new IllegalStateException("Explicit Zio Red left a dynamic color override active");
+               }
+            }
+         } finally {
+            ui.fromJson(original);
+            notifications.watermarkSetting.fromJson(oldWatermark);
+            notifications.bracketsSetting.fromJson(oldBrackets);
+         }
+         if (!original.equals(ui.toJson())) {
+            throw new IllegalStateException("Explicit red palette test failed to restore original UI");
+         }
+         dev.schizo.client.ClientAccess.logger.info("Explicit Zio Red selection overrides dynamic UI colors.");
+      });
+   }
+
    /** Exercise a legacy visual-only import in the initialized client, then restore its preferences. */
    private static void verifyLegacyRedUiImport(ClientGameTestContext context) {
       var original = new AtomicReference<com.google.gson.JsonElement>();
@@ -460,6 +502,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          });
          context.takeScreenshot("schizo-clickgui");
          verifyLegacyRedUiImport(context);
+         verifyExplicitRedPalette(context);
          verifyFloatingScaleGeometry(context);
          verifyFloatingWindowResize(context);
          verifyFloatingScrollReachability(context);

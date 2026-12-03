@@ -212,13 +212,34 @@ public final class UIModule extends Module {
       return new PaletteTransaction.Step(() -> setting.setValue(next), () -> setting.setValue(previous));
    }
 
-   private void appendPaletteSteps(java.util.List<PaletteTransaction.Step> steps, UiPalette palette) {
-      steps.add(colorStep(this.colorSetting, palette.accent()));
-      steps.add(colorStep(this.backgroundSetting, palette.background()));
-      steps.add(colorStep(this.buttonSetting, palette.button()));
-      steps.add(colorStep(this.enabledSetting, palette.enabled()));
-      steps.add(colorStep(this.tintSetting, palette.tint()));
-      steps.add(colorStep(this.gradientColorSetting, palette.gradient()));
+   /** An explicit fixed palette must replace inherited and animated presentation modes too. */
+   private static PaletteTransaction.Step fixedColorStep(Setting<Color> setting, Color next) {
+      if (!(setting instanceof ColorSetting color)) return colorStep(setting, next);
+      Color previous = color.getStoredColor();
+      boolean rainbow = color.isStoredRainbow(), synced = color.isSynced();
+      return new PaletteTransaction.Step(() -> {
+         color.setRainbow(false);
+         color.setSynced(false);
+         color.setValue(next);
+      }, () -> {
+         try {
+            color.setValue(previous);
+         } finally {
+            color.setRainbow(rainbow);
+            color.setSynced(synced);
+         }
+      });
+   }
+
+   private void appendPaletteSteps(java.util.List<PaletteTransaction.Step> steps, UiPalette palette, boolean fixed) {
+      java.util.function.BiFunction<Setting<Color>, Color, PaletteTransaction.Step> step =
+         fixed ? UIModule::fixedColorStep : UIModule::colorStep;
+      steps.add(step.apply(this.colorSetting, palette.accent()));
+      steps.add(step.apply(this.backgroundSetting, palette.background()));
+      steps.add(step.apply(this.buttonSetting, palette.button()));
+      steps.add(step.apply(this.enabledSetting, palette.enabled()));
+      steps.add(step.apply(this.tintSetting, palette.tint()));
+      steps.add(step.apply(this.gradientColorSetting, palette.gradient()));
    }
 
    private void applySelectedPalette() {
@@ -234,10 +255,11 @@ public final class UIModule extends Module {
       this.applyingPalette = true;
       try {
          var steps = new ArrayList<PaletteTransaction.Step>(10);
-         this.appendPaletteSteps(steps, palette);
-         if (this.paletteSetting.getValue() == PaletteChoice.ZIO_RED) {
-            steps.add(colorStep(this.textColorSetting, ZIO_RED_TEXT));
-            steps.add(colorStep(this.enabledColorSetting, ZIO_RED_ENABLED_TEXT));
+         boolean fixedRed = this.paletteSetting.getValue() == PaletteChoice.ZIO_RED;
+         this.appendPaletteSteps(steps, palette, fixedRed);
+         if (fixedRed) {
+            steps.add(fixedColorStep(this.textColorSetting, ZIO_RED_TEXT));
+            steps.add(fixedColorStep(this.enabledColorSetting, ZIO_RED_ENABLED_TEXT));
          } else if (this.paletteSetting.getValue() == PaletteChoice.MIO || this.paletteSetting.getValue() == PaletteChoice.SCHIZO) {
             steps.add(colorStep(this.textColorSetting, MIO_TEXT));
             steps.add(colorStep(this.enabledColorSetting, MIO_ENABLED_TEXT));
@@ -286,7 +308,7 @@ public final class UIModule extends Module {
          PaletteChoice previous = this.paletteSetting.getValue();
          steps.add(new PaletteTransaction.Step(() -> this.paletteSetting.setValue(targetChoice),
             () -> this.paletteSetting.setValue(previous)));
-         this.appendPaletteSteps(steps, palette);
+         this.appendPaletteSteps(steps, palette, false);
          PaletteTransaction.apply(steps);
          return true;
       } finally {
