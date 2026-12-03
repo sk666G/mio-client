@@ -33,7 +33,7 @@ public class AutoRespawnModule extends Module {
    private final ElapsedTimer respawnTimer = new ElapsedTimer();
    private final Setting<Boolean> saySetting;
    private final Setting<String> messageSetting;
-   private long lifecycleGeneration;
+   private volatile long lifecycleGeneration;
 
    @EventHandler
    private void onLocalPlayerTickEvent(LocalPlayerTickEvent event) {
@@ -41,6 +41,9 @@ public class AutoRespawnModule extends Module {
          ElapsedTimer timer = this.respawnTimer;
          if (timer.hasElapsed(100L)) {
             LocalPlayer player = ClientAccess.schizoMinecraft.player;
+            if (player == null) {
+               return;
+            }
             player.respawn();
             this.respawnTimer.reset();
          }
@@ -92,11 +95,13 @@ public class AutoRespawnModule extends Module {
    @Override
    public void onEnable() {
       this.lifecycleGeneration++;
+      this.respawnTimer.clear();
    }
 
    @Override
    public void onDisable() {
       this.lifecycleGeneration++;
+      this.respawnTimer.clear();
    }
 
    @EventHandler
