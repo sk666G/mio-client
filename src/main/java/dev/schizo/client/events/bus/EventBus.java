@@ -16,7 +16,7 @@ import dev.schizo.client.profiling.EventProfiler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,10 +25,64 @@ import java.util.concurrent.ConcurrentHashMap;
 public class EventBus implements EventDispatcher {
    private final EventProfiler profiler;
    private final EventFailureTracker failureTracker;
-   private final Map<Object, List<EventListener>> instanceListenerCache =
-      Collections.synchronizedMap(new IdentityHashMap<>());
-   private final Map<Class<?>, List<EventListener>> staticListenerCache = new ConcurrentHashMap<>();
+   // Instance and explicit class subscriptions may share the same static handler.
+   // Serialize ownership mutations together; dispatch still uses lock-free snapshots.
+   private final Object ownershipLock = new Object();
+   private final Map<Object, List<HandlerBinding>> instanceListenerCache = new IdentityHashMap<>();
+   private final Map<Class<?>, List<HandlerBinding>> staticListenerCache = new HashMap<>();
+   private final Map<Method, StaticRegistration> staticRegistrations = new HashMap<>();
+
+   private record HandlerBinding(Method method, EventListener listener) {}
+
+   private static final class StaticRegistration {
+      private final EventListener listener;
+      private int owners = 1;
+
+      private StaticRegistration(EventListener listener) {
+         this.listener = listener;
+      }
+   }
+
+   // Cache only class metadata, never subscriber instances or profiler handles.
+   private static final ClassValue<List<Method>> HANDLER_METHODS = new ClassValue<>() {
+      @Override
+      protected List<Method> computeValue(Class<?> listenerClass) {
+         List<Method> methods = new ArrayList<>();
+         for (Class<?> type = listenerClass; type != null; type = type.getSuperclass()) {
+            for (Method method : type.getDeclaredMethods()) {
+               if (method.isAnnotationPresent(EventHandler.class)
+                  && method.getReturnType() == void.class
+                  && method.getParameterCount() == 1
+                  && !method.getParameterTypes()[0].isPrimitive()) {
+                  // Virtual invocation of an annotated ancestor reaches the overriding method.
+                  // If that override is already annotated, keep its priority and invoke it once.
+                  if (methods.stream().noneMatch(derived -> overrides(derived, method))) {
+                     methods.add(method);
+                  }
+               }
+            }
+         }
+         return List.copyOf(methods);
+      }
+   };
    private final Map<Class<?>, EventListener[]> listenersByEventClass = new ConcurrentHashMap<>();
+
+   private static boolean overrides(Method derived, Method ancestor) {
+      int baseFlags = ancestor.getModifiers();
+      int derivedFlags = derived.getModifiers();
+      Class<?> baseClass = ancestor.getDeclaringClass();
+      Class<?> derivedClass = derived.getDeclaringClass();
+      if (baseClass == derivedClass || !baseClass.isAssignableFrom(derivedClass)
+         || Modifier.isPrivate(baseFlags) || Modifier.isStatic(baseFlags)
+         || Modifier.isPrivate(derivedFlags) || Modifier.isStatic(derivedFlags)
+         || !ancestor.getName().equals(derived.getName())
+         || ancestor.getParameterTypes()[0] != derived.getParameterTypes()[0]) {
+         return false;
+      }
+      return Modifier.isPublic(baseFlags) || Modifier.isProtected(baseFlags)
+         || (baseClass.getPackageName().equals(derivedClass.getPackageName())
+            && baseClass.getClassLoader() == derivedClass.getClassLoader());
+   }
 
    public EventBus() {
       this(EventProfiler.GLOBAL, EventFailureTracker.GLOBAL);
@@ -45,82 +99,118 @@ public class EventBus implements EventDispatcher {
 
    @Override
    public void subscribe(Object subscriber) {
-      synchronized (this.instanceListenerCache) {
-         List<EventListener> listeners = this.instanceListenerCache.computeIfAbsent(
-            subscriber, key -> this.collectListeners(key.getClass(), key));
-         this.subscribeListeners(listeners, false);
+      java.util.Objects.requireNonNull(subscriber, "subscriber");
+      synchronized (this.ownershipLock) {
+         if (this.instanceListenerCache.containsKey(subscriber)) return;
+         List<HandlerBinding> listeners = this.collectListeners(subscriber.getClass(), subscriber);
+         this.subscribeBindings(listeners);
+         this.instanceListenerCache.put(subscriber, listeners);
       }
    }
 
    @Override
    public void unsubscribe(Object subscriber) {
-      synchronized (this.instanceListenerCache) {
-         List<EventListener> listeners = this.instanceListenerCache.remove(subscriber);
-         if (listeners != null) {
-            this.unsubscribeListeners(listeners, false);
-         }
+      synchronized (this.ownershipLock) {
+         List<HandlerBinding> listeners = this.instanceListenerCache.remove(subscriber);
+         if (listeners != null) this.unsubscribeBindings(listeners);
       }
    }
 
    int cachedSubscriberCount() {
-      synchronized (this.instanceListenerCache) {
+      synchronized (this.ownershipLock) {
          return this.instanceListenerCache.size();
       }
    }
 
    @Override
    public void subscribeStatic(Class<?> listenerClass) {
-      // Serialize whole static subscriber mutations, not just individual event arrays.
-      // Dispatch remains lock-free and may observe a previously captured snapshot.
-      synchronized (this.staticListenerCache) {
-         this.subscribeListeners(this.staticListenerCache.computeIfAbsent(
-            listenerClass, type -> this.collectListeners(type, null)), true);
+      java.util.Objects.requireNonNull(listenerClass, "listenerClass");
+      synchronized (this.ownershipLock) {
+         if (this.staticListenerCache.containsKey(listenerClass)) return;
+         List<HandlerBinding> listeners = this.collectListeners(listenerClass, null);
+         this.subscribeBindings(listeners);
+         this.staticListenerCache.put(listenerClass, listeners);
       }
    }
 
    @Override
    public void unsubscribeStatic(Class<?> listenerClass) {
-      synchronized (this.staticListenerCache) {
-         List<EventListener> listeners = this.staticListenerCache.get(listenerClass);
-         if (listeners != null) {
-            this.unsubscribeListeners(listeners, true);
-         }
+      synchronized (this.ownershipLock) {
+         List<HandlerBinding> listeners = this.staticListenerCache.remove(listenerClass);
+         if (listeners != null) this.unsubscribeBindings(listeners);
       }
    }
 
-   private List<EventListener> collectListeners(Class<?> listenerClass, Object subscriber) {
-      List<EventListener> listeners = new ArrayList<>();
+   // Called only under ownershipLock. Construct all callbacks before changing dispatch state.
+   private List<HandlerBinding> collectListeners(Class<?> listenerClass, Object subscriber) {
+      List<HandlerBinding> listeners = new ArrayList<>();
       String moduleName = subscriber instanceof Module module ? module.getName() : null;
       String ownerName = moduleName == null
          ? listenerClass.getName()
          : moduleName + " (" + listenerClass.getName() + ")";
-      for (Class<?> type = listenerClass; type != null; type = type.getSuperclass()) {
-         for (Method method : type.getDeclaredMethods()) {
-            if (method.isAnnotationPresent(EventHandler.class)
-               && (subscriber != null || Modifier.isStatic(method.getModifiers()))
-               && method.getReturnType() == void.class
-               && method.getParameterCount() == 1
-               && !method.getParameterTypes()[0].isPrimitive()) {
-               listeners.add(new MethodEventListener(type, subscriber, method, this.profiler, ownerName, moduleName));
-            }
+      for (Method method : HANDLER_METHODS.get(listenerClass)) {
+         if (Modifier.isStatic(method.getModifiers())) {
+            StaticRegistration shared = this.staticRegistrations.get(method);
+            EventListener listener = shared == null
+               ? new MethodEventListener(method.getDeclaringClass(), null, method, this.profiler,
+                  method.getDeclaringClass().getName(), null)
+               : shared.listener;
+            listeners.add(new HandlerBinding(method, listener));
+         } else if (subscriber != null) {
+            listeners.add(new HandlerBinding(method,
+               new MethodEventListener(method.getDeclaringClass(), subscriber, method,
+                  this.profiler, ownerName, moduleName)));
          }
       }
       return List.copyOf(listeners);
    }
 
-   private void subscribeListeners(List<EventListener> listeners, boolean staticOnly) {
-      for (EventListener listener : listeners) {
-         if (!staticOnly || listener.isStatic()) {
-            this.subscribeListener(listener);
+   private void subscribeBindings(List<HandlerBinding> bindings) {
+      int installed = 0;
+      try {
+         for (HandlerBinding binding : bindings) {
+            EventListener listener = binding.listener();
+            if (listener.isStatic()) {
+               StaticRegistration shared = this.staticRegistrations.get(binding.method());
+               if (shared == null) {
+                  this.subscribeListener(listener);
+                  this.staticRegistrations.put(binding.method(), new StaticRegistration(listener));
+               } else {
+                  shared.owners++;
+               }
+            } else {
+               this.subscribeListener(listener);
+            }
+            installed++;
          }
+      } catch (RuntimeException | Error failure) {
+         for (int i = installed - 1; i >= 0; i--) {
+            try {
+               this.unsubscribeBinding(bindings.get(i));
+            } catch (RuntimeException | Error rollbackFailure) {
+               if (rollbackFailure != failure) failure.addSuppressed(rollbackFailure);
+            }
+         }
+         throw failure;
       }
    }
 
-   private void unsubscribeListeners(List<EventListener> listeners, boolean staticOnly) {
-      for (EventListener listener : listeners) {
-         if (!staticOnly || listener.isStatic()) {
-            this.unsubscribeListener(listener);
-         }
+   private void unsubscribeBindings(List<HandlerBinding> bindings) {
+      for (HandlerBinding binding : bindings) this.unsubscribeBinding(binding);
+   }
+
+   private void unsubscribeBinding(HandlerBinding binding) {
+      if (!binding.listener().isStatic()) {
+         this.unsubscribeListener(binding.listener());
+         return;
+      }
+      StaticRegistration shared = this.staticRegistrations.get(binding.method());
+      if (shared == null) return;
+      if (shared.owners == 1) {
+         this.unsubscribeListener(shared.listener);
+         this.staticRegistrations.remove(binding.method());
+      } else {
+         shared.owners--;
       }
    }
 
