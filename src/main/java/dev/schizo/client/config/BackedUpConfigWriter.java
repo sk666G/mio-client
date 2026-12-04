@@ -201,7 +201,7 @@ public final class BackedUpConfigWriter {
 
    // Validate exactly what the strict UTF-8 writer will encode, without allocating a second
    // complete byte array or rotating backups for an invalid payload.
-   private static void validateUtf8Size(String text, long limit) throws IOException {
+   static void validateUtf8Size(String text, long limit) throws IOException {
       if (text.length() > limit) {
          throw new IOException("Configuration exceeds the " + limit + "-byte read limit");
       }
