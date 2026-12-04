@@ -9,15 +9,12 @@
 
 package dev.schizo.client.config;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonParser;
 import dev.schizo.client.utils.FileUtils;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystemException;
 import java.nio.file.DirectoryStream;
@@ -57,9 +54,10 @@ public final class ConfigurationBackupManager {
     * Returns null when no existing config file is present or the latest backup is identical.
     */
    public synchronized BackupRecord backupBeforeSave(String configName) throws IOException {
-      Path source = this.resolveConfig(configName);
+      this.resolveConfig(configName);
       this.requireRootDirectory();
-      if (!Files.exists(source, LinkOption.NOFOLLOW_LINKS)) {
+      Path source = ConfigPathGuard.resolveForRead(this.root, configName);
+      if (Files.notExists(source, LinkOption.NOFOLLOW_LINKS)) {
          return null;
       }
       this.requireSafeConfigParent(source);
@@ -138,7 +136,7 @@ public final class ConfigurationBackupManager {
          if (Files.isSymbolicLink(this.root) || !Files.isDirectory(this.root, LinkOption.NOFOLLOW_LINKS)) {
             return new ConfigDiagnostic(configName, ConfigStatus.UNSAFE, -1L, "Configuration root is not a real directory");
          }
-         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+         if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
             return new ConfigDiagnostic(configName, ConfigStatus.MISSING, 0L, "File does not exist");
          }
          this.requireSafeConfigParent(file);
@@ -163,10 +161,7 @@ public final class ConfigurationBackupManager {
 
          try {
             String decoded = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(contents)).toString();
-            JsonElement json = JsonParser.parseString(decoded);
-            if (!json.isJsonObject()) {
-               return new ConfigDiagnostic(configName, ConfigStatus.CORRUPT, size, "JSON root is not an object");
-            }
+            ConfigJson.parseObject(decoded);
             return new ConfigDiagnostic(configName, ConfigStatus.VALID, size, "Valid JSON object");
          } catch (CharacterCodingException malformedEncoding) {
             return new ConfigDiagnostic(configName, ConfigStatus.CORRUPT, size, "Invalid UTF-8");
@@ -187,7 +182,7 @@ public final class ConfigurationBackupManager {
       }
       this.requireRootDirectory();
       Path configBackupDirectory = this.backupDirectoryFor(configName);
-      if (!Files.exists(configBackupDirectory, LinkOption.NOFOLLOW_LINKS)) {
+      if (Files.notExists(configBackupDirectory, LinkOption.NOFOLLOW_LINKS)) {
          return List.of();
       }
       this.requireRealBackupDirectory(configName);
@@ -227,19 +222,19 @@ public final class ConfigurationBackupManager {
       }
       String selectedSnapshot = this.readJsonObject(source);
 
-      Path temporary = Files.createTempFile(this.root, ".config-restore-", ".tmp");
+      Path temporary = Files.createTempFile(destination.getParent(), ".config-restore-", ".tmp");
       Throwable primaryFailure = null;
       try {
          // Stage the exact validated snapshot before the pre-restore backup can prune it.
          Files.writeString(temporary, selectedSnapshot, StandardCharsets.UTF_8,
             StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS);
          FileUtils.forceStagedFile(temporary);
-         if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+         if (!Files.notExists(destination, LinkOption.NOFOLLOW_LINKS)) {
             this.backupBeforeSave(configName);
          }
          this.requireRootDirectory();
          this.requireSafeConfigParent(destination);
-         if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+         if (!Files.notExists(destination, LinkOption.NOFOLLOW_LINKS)) {
             this.requireRegularFile(destination, "Configuration");
          }
          this.moveAtomically(temporary, destination, true);
@@ -400,10 +395,7 @@ public final class ConfigurationBackupManager {
    private String readJsonObject(Path file) throws IOException {
       String snapshot = ConfigFileReader.readUtf8(file, (int)MAX_CONFIG_BYTES);
       try {
-         JsonElement json = JsonParser.parseString(snapshot);
-         if (!json.isJsonObject()) {
-            throw new IOException("Backup must contain a JSON object");
-         }
+         ConfigJson.parseObject(snapshot);
       } catch (RuntimeException malformed) {
          throw new IOException("Backup contains invalid JSON", malformed);
       }
@@ -453,7 +445,27 @@ public final class ConfigurationBackupManager {
 
    private void pruneBackups(String configName) throws IOException {
       List<BackupRecord> backups = this.listBackups(configName);
-      for (int index = MAX_BACKUPS_PER_CONFIG; index < backups.size(); index++) {
+      if (backups.size() <= MAX_BACKUPS_PER_CONFIG) return;
+      // Retain the newest syntactically restorable snapshot even if repeated corrupt
+      // manual backups would otherwise evict it. Raw corrupt snapshots are still kept.
+      int protectedIndex = -1;
+      for (int index = 0; index < backups.size(); index++) {
+         Path path = this.resolveBackup(configName, backups.get(index).fileName());
+         this.requireRegularFile(path, "Backup");
+         try {
+            String text = ConfigFileReader.readUtf8(path, (int)MAX_CONFIG_BYTES);
+            ConfigJson.parseObject(text);
+            protectedIndex = index;
+            break;
+         } catch (CharacterCodingException | IllegalArgumentException corrupt) {
+            // Invalid bytes/JSON are evidence, not a restorable configuration.
+         }
+         // Other I/O failures deliberately abort pruning rather than misclassify data.
+      }
+      int cutoff = protectedIndex >= MAX_BACKUPS_PER_CONFIG
+         ? MAX_BACKUPS_PER_CONFIG - 1 : MAX_BACKUPS_PER_CONFIG;
+      for (int index = cutoff; index < backups.size(); index++) {
+         if (index == protectedIndex) continue;
          Path obsolete = this.resolveBackup(configName, backups.get(index).fileName());
          this.requireRegularFile(obsolete, "Backup");
          Files.deleteIfExists(obsolete);
@@ -488,11 +500,8 @@ public final class ConfigurationBackupManager {
          publishNewBackup(source, target);
          return;
       }
-      try {
-         Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-      } catch (AtomicMoveNotSupportedException unsupported) {
-         Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
-      }
+      // Recovery must fail closed on providers that cannot replace atomically.
+      Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
    }
 
    public record BackupRecord(String fileName, long createdAtMillis, long sizeBytes) {
