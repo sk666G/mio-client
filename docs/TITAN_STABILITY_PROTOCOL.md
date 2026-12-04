@@ -24,9 +24,12 @@ rather than replace those checks:
 
 Shared-file overlap: one invocation in SchizoClientGameTest.java, inside its
 existing SCHIZO_STABILITY_SMOKE block. Coordinate that invocation with the
-GUI/GameTest owner when integrating. The helper is independent. No workflow
-trigger changes are included, because CI is shared. Check parallel-agent work
-before merging.
+GUI/GameTest owner when integrating. The helper is independent. The dated
+specialist integration stack now has an explicit pull_request branch filter in
+client-gametest.yml; the workflow sets SCHIZO_STABILITY_SMOKE=1 for PRs targeting
+schizo-agent/*-integration-20261204. Keep that trigger and opt-in condition
+together, or the stress helper will not execute on PRs. Check parallel-agent
+work before merging.
 
 ## Failure triage
 
