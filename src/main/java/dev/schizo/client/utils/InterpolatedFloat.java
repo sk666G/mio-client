@@ -46,6 +46,7 @@ public class InterpolatedFloat {
             this.previousValue = this.timedAnimation.retarget(value,
                UiMotionPolicy.durationMillis(this.baseDurationMillis, multiplier),
                this.easingEnabled ? EASE_OUT : null);
+            this.currentValue = this.previousValue;
             this.targetValue = value;
          }
          return;
@@ -147,6 +148,11 @@ public class InterpolatedFloat {
    }
 
    public void setEasingEnabled(boolean easingEnabled) {
+      if (this.easingEnabled == easingEnabled) return;
+      if (this.timedAnimation != null) {
+         this.currentValue = this.timedAnimation.changeEasing(this.easingEnabled ? EASE_OUT : null);
+         this.previousValue = this.currentValue;
+      }
       this.easingEnabled = easingEnabled;
    }
 
