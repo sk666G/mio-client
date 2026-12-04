@@ -52,13 +52,19 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
-            if ./gradlew --no-daemon clean build; then
+            set +e
+            ./gradlew --no-daemon --console=plain clean build 2>&1 | tee "gradle-build-attempt-${attempt}.out"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then
               exit 0
             fi
-            if [ "$attempt" -eq 3 ]; then
-              exit 1
+            if [ "$attempt" -eq 3 ] || ! python3 .github/scripts/retryable_gradle_failure.py "gradle-build-attempt-${attempt}.out"; then
+              exit "$status"
             fi
-            sleep $((attempt * 15))
+            delay=$((attempt * 60 + RANDOM % 31))
+            printf 'Transient dependency HTTP failure before task execution; retrying in %s seconds.\n' "$delay" >&2
+            sleep "$delay"
           done
 
       - name: Verify remapped artifacts and record provenance
@@ -67,6 +73,8 @@ jobs:
           SOURCE_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
+          actual_commit="$(git rev-parse HEAD)"
+          test "$actual_commit" = "$GITHUB_SHA"
           mapfile -t jars < <(find build/libs -maxdepth 1 -type f -name 'schizo-*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' | sort)
           if [ "${#jars[@]}" -ne 1 ]; then
             printf 'Expected exactly one runnable Schizo JAR, found %s\n' "${#jars[@]}" >&2
@@ -103,6 +111,14 @@ jobs:
           )
           printf '%s\n' "$SOURCE_COMMIT_SHA" > build/libs/COMMIT_SHA.txt
           printf '%s\n' "$GITHUB_SHA" > build/libs/BUILD_COMMIT_SHA.txt
+
+      - name: Preserve Gradle attempt logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: schizo-gradle-attempt-logs
+          path: gradle-build-attempt-*.out
+          if-no-files-found: ignore
 
       - name: Upload verified remapped mod jar
         uses: actions/upload-artifact@v6
