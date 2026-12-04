@@ -16,12 +16,11 @@ import dev.schizo.client.gui.components.ActionButtonComponent;
 import dev.schizo.client.gui.components.ButtonComponent;
 import dev.schizo.client.config.EnumJsonConverter;
 import dev.schizo.client.config.ConfigFileReader;
+import dev.schizo.client.config.ConfigJson;
 import dev.schizo.client.config.PresetData;
 import dev.schizo.client.settings.options.PresetCategory;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -180,16 +179,11 @@ public final class PresetImportScreen extends ClientScreen {
          throw new IOException("Dropped preset is not a regular file");
       }
       String jsonText = ConfigFileReader.readUtf8(sourcePath, PresetData.MAX_PRESET_BYTES);
-      JsonElement parsedJson;
       try {
-         parsedJson = JsonParser.parseString(jsonText);
+         return ConfigJson.parseObject(jsonText);
       } catch (RuntimeException malformed) {
          throw new IOException("Dropped preset is not valid JSON", malformed);
       }
-      if (!parsedJson.isJsonObject()) {
-         throw new IOException("Dropped preset must contain a JSON object");
-      }
-      return parsedJson.getAsJsonObject();
    }
 
    private PresetCategory readPresetCategory(JsonObject jsonObject) {
