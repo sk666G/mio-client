@@ -18,9 +18,9 @@ def retryable(log: str) -> bool:
         return False
     if log.count("FAILURE: Build failed with an exception.") != 1:
         return False
-    failure = log.split("* What went wrong:", 1)
-    if len(failure) != 2:
+    if log.count("* What went wrong:") != 1:
         return False
+    failure = log.split("* What went wrong:", 1)
     cause = failure[1].split("* Try:", 1)[0]
     if not re.search(r"(?i)Could not resolve all (?:artifacts|files) for configuration", cause):
         return False
@@ -32,8 +32,14 @@ def retryable(log: str) -> bool:
     if re.search(r"(?i)could not find\b|no matching variant|checksum|verification failed|"
                  r"dependency verification|unsupported class file|could not compile", cause):
         return False
+    # The status must describe the response, not appear inside a quoted URL
+    # or in unrelated diagnostic text following the request.
     return all(
-        re.search(r"Received status code (?:429|500|502|503|504)\b", line)
+        re.fullmatch(
+            r"""\s*(?:>\s*)?Could not (?:GET|HEAD) (?P<quote>['"])https?://[^'"\r\n]+(?P=quote)\.\s+Received status code (?:429|500|502|503|504) from server:[^\r\n]*\s*""",
+            line,
+            flags=re.IGNORECASE,
+        )
         for line in requests
     )
 
