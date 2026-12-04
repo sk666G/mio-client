@@ -27,6 +27,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 public final class LegacySocialMigration implements ClientAccess {
    private LegacySocialMigration() {
@@ -65,6 +67,7 @@ public final class LegacySocialMigration implements ClientAccess {
       if (parent == null || !Files.isDirectory(parent, LinkOption.NOFOLLOW_LINKS)) {
          throw new IOException("Social migration parent is not a real directory");
       }
+      BackedUpConfigWriter.validateUtf8Size(serializedSocials, ConfigurationBackupManager.MAX_CONFIG_BYTES);
       ConfigJson.parseObject(serializedSocials);
       Path staged = Files.createTempFile(parent, ".social-migration-", ".tmp");
       Throwable primaryFailure = null;
@@ -86,18 +89,27 @@ public final class LegacySocialMigration implements ClientAccess {
 
    static JsonObject mergeFriends(JsonObject current, List<String> friends) {
       JsonObject detached = current.deepCopy();
-      JsonArray socials = detached.getAsJsonArray("socials");
-      for (String name : friends) {
-         for (int i = socials.size() - 1; i >= 0; i--) {
-            if (socials.get(i).getAsJsonObject().get("name").getAsString().equalsIgnoreCase(name)) {
-               socials.remove(i);
-            }
-         }
+      // Keep untouched entries in their original order, then append each legacy
+      // name at its last occurrence. The case-insensitive comparator preserves
+      // the previous equalsIgnoreCase matching semantics without quadratic scans.
+      Map<String, Integer> lastOccurrences = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+      for (int i = 0; i < friends.size(); i++) {
+         lastOccurrences.put(friends.get(i), i);
+      }
+      JsonArray socials = new JsonArray();
+      for (JsonElement existing : detached.getAsJsonArray("socials")) {
+         String name = existing.getAsJsonObject().get("name").getAsString();
+         if (!lastOccurrences.containsKey(name)) socials.add(existing);
+      }
+      for (int i = 0; i < friends.size(); i++) {
+         String name = friends.get(i);
+         if (lastOccurrences.get(name) != i) continue;
          JsonObject entry = new JsonObject();
          entry.addProperty("name", name);
          entry.addProperty("role", "friend");
          socials.add(entry);
       }
+      detached.add("socials", socials);
       return detached;
    }
 
