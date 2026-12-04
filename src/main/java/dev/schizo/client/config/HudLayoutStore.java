@@ -33,6 +33,9 @@ public final class HudLayoutStore {
    private static final int MAX_WIDGETS = 512;
    private static final int MAX_LAYOUT_BYTES = 1_048_576;
    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+   private static final java.util.Set<String> SCHEMA_V1_ANCHORS = java.util.Set.of(
+      "NONE", "TOP_LEFT", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_RIGHT", "TOP_CENTER"
+   );
 
    private final Path directory;
 
@@ -160,9 +163,13 @@ public final class HudLayoutStore {
 
          JsonObject widgetObject = widget.getAsJsonObject();
          String moduleName = requiredString(widgetObject, "module");
-         requiredString(widgetObject, "anchor");
-         requiredString(widgetObject, "horizontal");
-         requiredString(widgetObject, "vertical");
+         // Schema-v1 anchor names are fixed. Do not initialize HudAnchor here:
+         // it implements ClientAccess, which initializes Minecraft-dependent services.
+         if (!SCHEMA_V1_ANCHORS.contains(requiredString(widgetObject, "anchor"))) {
+            throw new IOException("HUD layout contains an unknown anchor value");
+         }
+         requiredEnum(widgetObject, "horizontal", dev.schizo.client.render.HudHorizontalAlignment.class);
+         requiredEnum(widgetObject, "vertical", dev.schizo.client.render.HudVerticalAlignment.class);
          if (!moduleNames.add(moduleName)) {
             throw new IOException("HUD layout contains a duplicate widget: " + moduleName);
          }
@@ -188,6 +195,15 @@ public final class HudLayoutStore {
          throw new IOException("HUD layout widget contains an invalid " + key + " value");
       }
       return text;
+   }
+
+   private static <T extends Enum<T>> void requiredEnum(JsonObject object, String key, Class<T> type) throws IOException {
+      String value = requiredString(object, key);
+      try {
+         Enum.valueOf(type, value);
+      } catch (IllegalArgumentException invalid) {
+         throw new IOException("HUD layout contains an unknown " + key + " value", invalid);
+      }
    }
 
    private static double requiredFiniteNumber(JsonObject object, String key) throws IOException {
