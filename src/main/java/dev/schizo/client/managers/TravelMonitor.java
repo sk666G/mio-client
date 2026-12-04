@@ -4,6 +4,7 @@ import dev.schizo.client.ClientAccess;
 import dev.schizo.client.events.EventHandler;
 import dev.schizo.client.events.LocalPlayerTickEvent;
 import dev.schizo.client.events.MinecraftDisconnectEvent;
+import dev.schizo.client.events.MinecraftRunTickEvent;
 import dev.schizo.client.utils.TravelSession;
 
 public final class TravelMonitor {
@@ -21,6 +22,12 @@ public final class TravelMonitor {
          return;
       }
       SESSION.sample(player, ClientAccess.schizoMinecraft.level, player.getX(), player.getY(), player.getZ(), System.nanoTime());
+   }
+
+   @EventHandler
+   private void onFrame(MinecraftRunTickEvent event) {
+      var minecraft = ClientAccess.schizoMinecraft;
+      SESSION.invalidateUnlessOwnedBy(minecraft.player, minecraft.level);
    }
 
    @EventHandler
