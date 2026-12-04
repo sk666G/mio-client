@@ -43,4 +43,31 @@ class RenderStateManagerTest {
 
       assertFalse(RenderStateManager.isActive());
    }
+
+   @Test
+   void restoresEnteredStatesInReverseOrderWhenSubmissionThrows() {
+      var order = new java.util.ArrayList<String>();
+      RenderState first = entering -> order.add(entering ? "first+" : "first-");
+      RenderState second = entering -> order.add(entering ? "second+" : "second-");
+      IllegalStateException expected = new IllegalStateException("submission");
+      assertSame(expected, assertThrows(IllegalStateException.class, () ->
+         RenderStateManager.runWithStates(() ->
+            RenderStateManager.drawWithRegistered(() -> { throw expected; }), first, second)));
+      assertEquals(java.util.List.of("first+", "second+", "second-", "first-"), order);
+      assertFalse(RenderStateManager.isActive());
+   }
+
+   @Test
+   void retainsPrimaryFailureAndAttemptsAllCleanup() {
+      var restored = new java.util.ArrayList<String>();
+      var primary = new IllegalStateException("submission");
+      var cleanup = new IllegalArgumentException("cleanup");
+      RenderState first = entering -> { if (!entering) restored.add("first"); };
+      RenderState second = entering -> { if (!entering) throw cleanup; };
+      assertSame(primary, assertThrows(IllegalStateException.class, () ->
+         RenderStateManager.runWithStates(() ->
+            RenderStateManager.drawWithRegistered(() -> { throw primary; }), first, second)));
+      assertEquals(java.util.List.of("first"), restored);
+      assertArrayEquals(new Throwable[]{cleanup}, primary.getSuppressed());
+   }
 }
