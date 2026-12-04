@@ -21,8 +21,6 @@ import dev.schizo.client.settings.Setting;
 import java.awt.Color;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL13;
 
 public class CustomShaderPass extends PreprocessedShaderPass implements ReloadableShaderPass {
 
@@ -30,9 +28,8 @@ public class CustomShaderPass extends PreprocessedShaderPass implements Reloadab
    public void updateUniforms() {
       super.updateUniforms();
 
-      GL13.glActiveTexture(GL13.GL_TEXTURE7);
       int overlayTextureId = PostProcessShaderPass.overlayTextureId;
-      GL11.glBindTexture(GL11.GL_TEXTURE_2D, overlayTextureId);
+      ShaderDrawState.bind(7, overlayTextureId, ShaderDrawState.Sampling.UNCHANGED);
       ShaderUniforms capturedProgramForImageEnabled = this.uniforms;
 
       boolean imageEnabled = (shaderModule().imageSetting.getValue());
