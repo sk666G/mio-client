@@ -104,6 +104,25 @@ class HudLayoutStoreTest {
    }
 
    @Test
+   void invalidPlacementEnumsCannotReplaceOrLoadASavedLayout() throws IOException {
+      HudLayoutStore store = new HudLayoutStore(this.temporaryDirectory.resolve("hud-layouts"));
+      JsonObject valid = this.layoutWithWidget();
+      store.save("valid", valid);
+      Path file = store.getDirectory().resolve("valid.json");
+      byte[] before = Files.readAllBytes(file);
+      for (String key : new String[]{"anchor", "horizontal", "vertical"}) {
+         JsonObject invalid = valid.deepCopy();
+         invalid.getAsJsonArray("widgets").get(0).getAsJsonObject().addProperty(key, "UNKNOWN");
+         assertThrows(IOException.class, () -> store.save("valid", invalid), key);
+         assertArrayEquals(before, Files.readAllBytes(file), key);
+         Path rejected = store.getDirectory().resolve("rejected.json");
+         Files.writeString(rejected, invalid.toString());
+         assertThrows(IOException.class, () -> store.load("rejected"), key);
+         assertEquals(invalid.toString(), Files.readString(rejected));
+      }
+   }
+
+   @Test
    void rejectsTooManyWidgetsAndOversizedLayoutFiles() throws IOException {
       HudLayoutStore store = new HudLayoutStore(this.temporaryDirectory.resolve("hud-layouts"));
       JsonObject tooMany = this.emptyLayout();

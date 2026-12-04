@@ -372,8 +372,9 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    private boolean cancelPendingLayoutGesture() {
       peerGuideX=peerGuideY=null;
       boolean hadGesture = this.layoutHistory.hasPendingEdit() || this.draggedWidget != null
-         || this.resizedWidget != null || this.groupDrag != null;
+         || this.resizedWidget != null || this.groupDrag != null || this.marginController.active();
 
+      this.marginController.cancel();
       if (this.draggedWidget != null) {
          this.draggedWidget.setSelected(false);
          this.draggedWidget = null;
@@ -504,6 +505,10 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+      if (this.marginController.active()) {
+         this.marginController.mouseDragged(event.x(), event.y(), event.button());
+         return true;
+      }
       if (this.pressedToolbarAction != null && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) return true;
       if (this.groupDrag != null && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
          this.updateGroupDrag(event.x(), event.y());
@@ -551,7 +556,10 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public boolean mouseReleased(MouseButtonEvent event) {
-      this.marginController.mouseReleased(event.button());
+      if (this.marginController.active()) {
+         this.marginController.mouseReleased(event.x(), event.y(), event.button());
+         return true;
+      }
       if (this.pressedToolbarAction != null && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
          HudToolbar.Action pressed = this.pressedToolbarAction;
          this.pressedToolbarAction = null;
@@ -652,13 +660,13 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-      if (this.toolbarLayout().contains(mouseX, mouseY)) return true;
+      if (this.marginController.active() || this.toolbarLayout().contains(mouseX, mouseY)) return true;
       return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
    }
 
    @Override
    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-      this.marginController.mouseReleased(event.button());
+      if (this.marginController.active()) return true;
       if (this.closing || this.layoutHistory.hasPendingEdit() || this.draggedWidget != null || this.resizedWidget != null || this.groupDrag != null) {
          return true;
       }
@@ -724,7 +732,7 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
          }
          return true;
       }
-      this.marginController.mouseClicked(event.x(), event.y(), event.button());
+      if (this.marginController.mouseClicked(event.x(), event.y(), event.button())) return true;
 
       return super.mouseClicked(event, doubleClick);
    }
@@ -922,7 +930,6 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       this.keyboardToolbarAction = null;
       this.toolbarHover.clear();
       this.selection.clear();
-      this.marginController.mouseReleased(GLFW.GLFW_MOUSE_BUTTON_LEFT);
       this.cancelPendingLayoutGesture();
       super.init();
       this.centerPanelPending = true;
@@ -930,6 +937,10 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
 
    @Override
    public boolean keyPressed(KeyEvent event) {
+      if (this.marginController.active()) {
+         if (event.key() == GLFW.GLFW_KEY_ESCAPE) this.cancelPendingLayoutGesture();
+         return true;
+      }
       if (this.pressedToolbarAction != null) {
          if (event.key() == GLFW.GLFW_KEY_ESCAPE) this.pressedToolbarAction = HudToolbar.Action.BACKGROUND;
          return true;
@@ -1176,17 +1187,21 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
    }
 
    @Override
-   public void removed() {
+   protected void cancelTransientInput() {
       try {
          this.pressedToolbarAction = null;
          this.keyboardToolbarAction = null;
          this.toolbarHover.clear();
-         this.selection.clear();
-         this.marginController.mouseReleased(GLFW.GLFW_MOUSE_BUTTON_LEFT);
          this.cancelPendingLayoutGesture();
       } finally {
-         super.removed();
+         super.cancelTransientInput();
       }
+   }
+
+   @Override
+   public void removed() {
+      this.selection.clear();
+      super.removed();
    }
 
    @Override
@@ -1299,19 +1314,20 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
       this.hoverLabelOpacity.setTarget(hoverLabel.isVisible());
       float labelOpacity = this.hoverLabelOpacity.updateAndGet();
       if (labelOpacity > 0F && hoverLabel.getText() != null) {
-         FontRenderer.INSTANCE
-            .drawWithShadow(
+         FontRenderer font = FontRenderer.INSTANCE;
+         float preferredX = hoverLabel.getX() + 10F * (1F - labelOpacity)
+            * hoverLabel.getHorizontalDirection()
+            * (dev.schizo.client.gui.UiMotionPolicy.isReducedMotion() ? 0F : 1F);
+         // Include the shadow in the measured extent and clamp after animation.
+         float labelX = dev.schizo.client.render.HudWidgetPosition.clampToViewport(
+            preferredX, graphics.guiWidth(), font.getWidth(hoverLabel.getText()) + 1F);
+         float labelY = dev.schizo.client.render.HudWidgetPosition.clampToViewport(
+            hoverLabel.getY(), graphics.guiHeight(), font.getHeight() + 1F);
+         font.drawWithShadow(
                poseStack,
                hoverLabel.getText(),
-               hoverLabel.getX()
-                  + 1e+01F
-                     * (
-                        1.0F
-                           - labelOpacity
-                     )
-                     * hoverLabel.getHorizontalDirection()
-                     * (dev.schizo.client.gui.UiMotionPolicy.isReducedMotion() ? 0F : 1F),
-               hoverLabel.getY(),
+               labelX,
+               labelY,
                ColorUtils.withAlpha(
                   Color.white,
                   (int)(
@@ -1389,7 +1405,8 @@ public class HudEditorScreen extends ClientScreen implements ClientAccess {
 
    private boolean toolbarEnabled(HudToolbar.Action action) {
       if (this.closing || this.focusedSetting() != null || this.layoutHistory.hasPendingEdit()
-         || this.draggedWidget != null || this.resizedWidget != null || this.groupDrag != null) return false;
+         || this.draggedWidget != null || this.resizedWidget != null || this.groupDrag != null
+         || this.marginController.active()) return false;
       if (action==HudToolbar.Action.POSITION) return this.selection.size()==1 && this.selection.getFirst().isEnabled();
       if (action.isScaleAction()) {
          var widget = this.selectedResizable();

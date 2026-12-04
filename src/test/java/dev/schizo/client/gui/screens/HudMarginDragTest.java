@@ -17,6 +17,29 @@ class HudMarginDragTest {
    }
 
    @Test
+   void relativeGrabPreservesMarginWithoutMovement() {
+      var drag = new HudMarginDrag();
+      drag.press(true, false, false, false);
+      var gesture = drag.grab(2.5, 800, 8);
+      assertEquals(8, gesture.valueAt(2.5, 20));
+      assertEquals(12, gesture.valueAt(6.5, 20));
+      assertEquals(0, gesture.valueAt(-100, 20));
+      assertEquals(20, gesture.valueAt(100, 20));
+   }
+
+   @Test
+   void farEdgeUsesOppositeDirectionAndIgnoresInvalidCoordinates() {
+      var drag = new HudMarginDrag();
+      drag.press(false, true, false, true);
+      var gesture = drag.grab(596, 600, 6);
+      assertEquals(6, gesture.valueAt(596, 10));
+      assertEquals(9, gesture.valueAt(593, 10));
+      assertEquals(0, gesture.valueAt(610, 10));
+      assertEquals(6, gesture.valueAt(Double.NaN, 10));
+      assertEquals(6, gesture.valueAt(Double.POSITIVE_INFINITY, 10));
+   }
+
+   @Test
    void newPressOutsideMarginsAndReleaseClearOwnership() {
       var drag = new HudMarginDrag();
       drag.press(true, false, false, false);

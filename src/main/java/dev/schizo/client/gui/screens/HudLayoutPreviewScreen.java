@@ -41,6 +41,8 @@ public final class HudLayoutPreviewScreen extends Screen {
             boolean committed=preview.commit();
             if(committed) minecraft.setScreen(null);
             else {
+               // A rejected draft is terminal. Do not revive Keep on resize.
+               preview=null;
                status="Another layout replaced this preview. Close to continue.";
                button.active=false;
             }
