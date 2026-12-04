@@ -47,7 +47,7 @@ public final class ConfigPathGuard {
    }
 
    static boolean ensureRealDirectoryComponent(Path directory, boolean createMissing) throws IOException {
-      if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+      if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) {
          if (!createMissing) {
             return false;
          }
@@ -107,7 +107,7 @@ public final class ConfigPathGuard {
          }
       }
 
-      if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)
+      if (!Files.notExists(target, LinkOption.NOFOLLOW_LINKS)
          && (Files.isSymbolicLink(target)
             || !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS))) {
          throw new IOException("Configuration target is not a regular file");
