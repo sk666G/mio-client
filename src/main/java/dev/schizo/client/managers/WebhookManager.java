@@ -11,6 +11,7 @@ package dev.schizo.client.managers;
 
 import dev.schizo.client.ClientAccess;
 import dev.schizo.client.utils.network.HttpRequests;
+import dev.schizo.client.utils.network.BoundedWebhookResponse;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -50,7 +51,8 @@ public final class WebhookManager implements JsonConfigurable {
    }
 
    public WebhookManager() {
-      this(HttpRequests::sendAsync, () -> !dev.schizo.client.utils.CoordinatePrivacy.isEnabled());
+      this(request -> HttpRequests.sendAsync(request, ignored -> new BoundedWebhookResponse(BoundedWebhookResponse.MAX_BYTES)),
+         () -> !dev.schizo.client.utils.CoordinatePrivacy.isEnabled());
    }
 
    WebhookManager(RequestSender requestSender) {
