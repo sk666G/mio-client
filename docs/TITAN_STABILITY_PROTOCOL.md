@@ -85,3 +85,7 @@ alone. Stop on crash, failed reload, incorrect state, persistent input capture,
 or increasing event failures, and attach the shortest reproduction to the
 responsible subsystem owner. Compare runs against the same verified baseline
 before setting performance thresholds. No measured improvement is claimed.
+
+## Pull-request stress gate
+
+For pull requests targeting dated `schizo-agent/*-integration-20261204` branches, the client GameTest workflow sets `SCHIZO_STABILITY_SMOKE=1`. The verification step requires both the existing 25-cycle HUD/Crosshair marker and the TITAN 12-cycle ClickGUI/Performance Center plus three-resource-reload marker. A normal GameTest run without both markers is not accepted as stress verification.
