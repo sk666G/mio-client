@@ -93,7 +93,8 @@ public class ClientScreen extends Screen implements ClientAccess {
    protected String tooltipText = "";
    private final TooltipLayoutCache tooltipLayoutCache = new TooltipLayoutCache();
    protected long lastHoverNanos = 0L;
-   protected long transitionStartedNanos;
+   private final ScreenTransitionTiming transition = new ScreenTransitionTiming(TRANSITION_DURATION_NANOS);
+   private boolean resizing;
    private Screen parentScreen;
    protected boolean escapeCloseAllowed;
    private boolean skipOpeningTransition;
@@ -130,11 +131,7 @@ public class ClientScreen extends Screen implements ClientAccess {
    }
 
    public float getTransitionOpacity() {
-      if (UiMotionPolicy.isReducedMotion()) {
-         return this.closing ? 0.0F : 1.0F;
-      }
-      return ScreenTransitionTiming.opacity(System.nanoTime(), this.transitionStartedNanos,
-         TRANSITION_DURATION_NANOS, this.closing);
+      return this.transition.opacity();
    }
 
    public void setPanelDragging(boolean dragging) {
@@ -233,8 +230,7 @@ public class ClientScreen extends Screen implements ClientAccess {
          this.windowWasFocused = focused;
       }
       if (this.closing && ClientAccess.schizoMinecraft.screen == this
-         && ScreenTransitionTiming.complete(System.nanoTime(), this.transitionStartedNanos,
-            TRANSITION_DURATION_NANOS, UiMotionPolicy.isReducedMotion())) {
+         && this.transition.complete()) {
          for (Panel panel : this.panels) {
             panel.setDragging(false);
          }
@@ -411,6 +407,17 @@ public class ClientScreen extends Screen implements ClientAccess {
    }
 
    @Override
+   public void resize(int width, int height) {
+      boolean wasResizing = this.resizing;
+      this.resizing = true;
+      try {
+         super.resize(width, height);
+      } finally {
+         this.resizing = wasResizing;
+      }
+   }
+
+   @Override
    protected void init() {
       this.clearTooltipCache();
       int screenWidth = ClientAccess.schizoMinecraft.getWindow().getGuiScaledWidth();
@@ -437,7 +444,7 @@ public class ClientScreen extends Screen implements ClientAccess {
       this.guiScale = this.resolveGuiScale(
          UIModule.INSTANCE.scaleSetting.getValue()
       );
-      this.closing = false;
+      if (!this.resizing) this.closing = false;
       this.windowWasFocused = true;
 
       double scale = GuiScaleUtils.calculateScaleMultiplier(this.guiScale);
@@ -446,11 +453,10 @@ public class ClientScreen extends Screen implements ClientAccess {
          panel.placeWithinViewport(panel.getX(), panel.getY(), screenWidth / scale, screenHeight / scale);
       }
 
-      if (this.skipOpeningTransition) {
-         this.transitionStartedNanos = System.nanoTime() - TRANSITION_DURATION_NANOS;
+      // Native resize reinitializes layout, not the screen's animation lifecycle.
+      if (!this.resizing) {
+         this.transition.open(this.skipOpeningTransition);
          this.skipOpeningTransition = false;
-      } else {
-         this.transitionStartedNanos = System.nanoTime();
       }
    }
 
@@ -740,10 +746,7 @@ public class ClientScreen extends Screen implements ClientAccess {
 
    public void closeWithTransition() {
       if (this.closing || ClientAccess.schizoMinecraft.screen != this) return;
-      long now = System.nanoTime();
-      float opacity = UiMotionPolicy.isReducedMotion() ? 1F :
-         ScreenTransitionTiming.opacity(now, this.transitionStartedNanos, TRANSITION_DURATION_NANOS, false);
-      this.transitionStartedNanos = ScreenTransitionTiming.closingStart(now, TRANSITION_DURATION_NANOS, opacity);
+      this.transition.close();
       // Publish before callbacks: disabling UIModule can re-enter this method.
       this.closing = true;
       this.cancelTransientInput();
