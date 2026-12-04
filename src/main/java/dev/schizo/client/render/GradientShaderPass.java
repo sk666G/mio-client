@@ -16,8 +16,6 @@ import dev.schizo.client.modules.render.ShaderModule;
 import dev.schizo.client.settings.Setting;
 
 import java.awt.Color;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL13;
 
 public class GradientShaderPass extends PreprocessedShaderPass {
 
@@ -25,11 +23,10 @@ public class GradientShaderPass extends PreprocessedShaderPass {
    public void updateUniforms() {
       super.updateUniforms();
 
-      GL13.glActiveTexture(GL13.GL_TEXTURE7);
 
       int overlayTextureId = PostProcessShaderPass.overlayTextureId;
 
-      GL11.glBindTexture(GL11.GL_TEXTURE_2D, overlayTextureId);
+      ShaderDrawState.bind(7, overlayTextureId, ShaderDrawState.Sampling.UNCHANGED);
       ShaderUniforms capturedProgramForImageEnabled = this.uniforms;
 
       boolean imageEnabled = (shaderModule().imageSetting.getValue());
