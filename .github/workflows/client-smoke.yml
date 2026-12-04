@@ -3,6 +3,8 @@ name: Schizo client launch smoke
 on:
   push:
     branches: [zio-rebuild-v7, 'lunyx/runtime-*', 'lunyx/final-*']
+  pull_request:
+    branches: ['schizo-agent/config-integration-20261204']
   workflow_dispatch:
 
 permissions:
@@ -56,19 +58,19 @@ jobs:
           for attempt in 1 2; do
             set +e
             timeout --signal=TERM --kill-after=15s 240s \
-              ./gradlew --no-daemon classes configureLaunch > client-smoke-prepare.out 2>&1
+              ./gradlew --no-daemon --console=plain classes configureLaunch > client-smoke-prepare.out 2>&1
             status=$?
             set -e
             if [ "$status" -eq 0 ]; then
               tail -n 40 client-smoke-prepare.out
               exit 0
             fi
-            if [ "$attempt" -eq 2 ] || ! grep -Eiq '429|Too Many Requests|HTTP (500|502|503|504)|Received status code (500|502|503|504)|Connection reset|Connection timed out|Read timed out|Temporary failure|Could not GET .*maven|Could not GET .*gradle' client-smoke-prepare.out; then
+            if [ "$attempt" -eq 2 ] || ! python3 .github/scripts/retryable_gradle_failure.py client-smoke-prepare.out; then
               tail -n 250 client-smoke-prepare.out >&2
               exit "$status"
             fi
             printf '%s\n' 'Transient dependency/network failure during preparation; retrying.' >&2
-            sleep 15
+            sleep $((60 + RANDOM % 31))
           done
 
       - name: Launch Fabric client and verify Schizo initialization
@@ -88,7 +90,7 @@ jobs:
             set +e
             timeout --signal=TERM --kill-after=15s 150s \
               xvfb-run -a -s "-screen 0 1280x720x24" \
-              ./gradlew --no-daemon runClient > client-smoke.out 2>&1
+              ./gradlew --no-daemon --console=plain runClient > client-smoke.out 2>&1
             launch_status=$?
             set -e
 
@@ -96,7 +98,7 @@ jobs:
               break
             fi
 
-            if ! grep -Eiq '429|Too Many Requests|HTTP (500|502|503|504)|Received status code (500|502|503|504)|Connection reset|Connection timed out|Read timed out|Temporary failure|Could not GET .*maven|Could not GET .*gradle' client-smoke.out; then
+            if ! python3 .github/scripts/retryable_gradle_failure.py client-smoke.out; then
               break
             fi
 
@@ -105,7 +107,7 @@ jobs:
             fi
 
             printf 'Transient dependency/network failure detected; retrying client launch smoke (%s/3).\n' "$attempt" >&2
-            sleep $((attempt * 15))
+            sleep $((attempt * 60 + RANDOM % 31))
           done
 
           printf 'Client launch process exit status: %s\n' "$launch_status"
