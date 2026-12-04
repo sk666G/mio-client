@@ -23,7 +23,17 @@ public final class JsonStateTransaction {
       Consumer<JsonElement> applier,
       JsonElement desiredState
    ) {
-      if (snapshotSupplier == null || applier == null || desiredState == null) {
+      apply(snapshotSupplier, applier, applier, desiredState);
+   }
+
+   /** A filtered import can use a broader, unfiltered rollback snapshot. */
+   public static void apply(
+      Supplier<JsonElement> snapshotSupplier,
+      Consumer<JsonElement> applier,
+      Consumer<JsonElement> rollback,
+      JsonElement desiredState
+   ) {
+      if (snapshotSupplier == null || applier == null || rollback == null || desiredState == null) {
          throw new IllegalArgumentException("JSON state transaction inputs must not be null");
       }
 
@@ -38,7 +48,7 @@ public final class JsonStateTransaction {
          applier.accept(detachedDesired);
       } catch (RuntimeException | Error applyFailure) {
          try {
-            applier.accept(previousState);
+            rollback.accept(previousState);
          } catch (RuntimeException | Error rollbackFailure) {
             if (rollbackFailure != applyFailure) {
                applyFailure.addSuppressed(rollbackFailure);

@@ -14,6 +14,7 @@ import dev.schizo.client.ClientContext;
 import dev.schizo.client.NamedFeature;
 import dev.schizo.client.gui.screens.PresetScreen;
 import dev.schizo.client.config.PresetData;
+import dev.schizo.client.config.ConfigImportTransaction;
 import dev.schizo.client.config.PresetUndoState;
 import dev.schizo.client.config.PresetUndoAction;
 import dev.schizo.client.config.LegacyBranding;
@@ -39,6 +40,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
@@ -317,7 +319,7 @@ public final class PresetCommand extends Command {
          return 0;
       }
       PresetUndoAction undoAction = PresetUndoAction.beforeLoad(category, preset.getName());
-      owner.loadMatchingModules(preset, candidate -> ((Module)candidate).getCategory() == moduleCategory);
+      if (!owner.loadMatchingModules(preset, candidate -> ((Module)candidate).getCategory() == moduleCategory)) return 0;
       configurationManager.getPresetUndoState().push(undoAction);
 
       String presetName = preset.getName();
@@ -348,7 +350,7 @@ public final class PresetCommand extends Command {
       }
       Predicate matchesSelectedModule = candidate -> moduleClasses.contains(candidate.getClass());
       PresetUndoAction undoAction = PresetUndoAction.beforeLoad(category, preset.getName());
-      owner.loadMatchingModules(preset, matchesSelectedModule);
+      if (!owner.loadMatchingModules(preset, matchesSelectedModule)) return 0;
       configurationManager.getPresetUndoState().push(undoAction);
 
       String presetName = preset.getName();
@@ -401,7 +403,7 @@ public final class PresetCommand extends Command {
       ModulePresetCodec.DecodedPreset decodedConfig = moduleConfigCodec.decode(clipboardConfig);
       Module module = decodedConfig.module();
       JsonObject moduleConfig = decodedConfig.json();
-      module.fromJson(moduleConfig);
+      ConfigImportTransaction.applyModule(module, moduleConfig);
 
       MutableComponent messagePrefix = Component.literal("Successfully loaded ");
       String moduleName = module.getName();
@@ -466,23 +468,17 @@ public final class PresetCommand extends Command {
       return (String)moduleNames.collect(Collectors.joining(", "));
    }
 
-   private void loadMatchingModules(PresetData preset, Predicate matchesModule) {
-      ModuleRegistry moduleRegistry = ClientContext.moduleRegistry;
-      Iterator modules = ((List)moduleRegistry.getRegistry()).iterator();
-
-      while (modules.hasNext()) {
-         Module module = (Module)modules.next();
-         if (!(module instanceof HudWidgetModule) && matchesModule.test(module)) {
-            try {
-
-               JsonObject presetContents = preset.contents();
-               JsonObject contentsObject = presetContents.getAsJsonObject();
-               String moduleConfigName = module.getConfigName();
-               JsonElement moduleConfig = LegacyBranding.findModuleConfig(contentsObject, moduleConfigName);
-               module.fromJson(moduleConfig);
-            } catch (Exception ignoredLoadFailure) {
-            }
-         }
+   private boolean loadMatchingModules(PresetData preset, Predicate matchesModule) {
+      List<Module> selected = new ArrayList<>();
+      for (Module module : ClientContext.moduleRegistry.getRegistry()) {
+         if (!(module instanceof HudWidgetModule) && matchesModule.test(module)) selected.add(module);
+      }
+      try {
+         ConfigImportTransaction.applySelectedModules(selected, preset.contents());
+         return true;
+      } catch (RuntimeException failure) {
+         reportImportFailure(failure);
+         return false;
       }
    }
 
