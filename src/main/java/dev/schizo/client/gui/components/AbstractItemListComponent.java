@@ -26,6 +26,9 @@ public abstract class AbstractItemListComponent<T> extends AbstractComponent {
    protected final Predicate<T> filter;
    private T selection = null;
    private double scrollPosition;
+   // Reuse a tiny snapshot of the last rendered rows, not a second catalog.
+   private final List<T> renderedRows = new ArrayList<>(8);
+   private int renderedOffset = -1;
 
    public AbstractItemListComponent(Panel panel, Predicate<T> filter, int initialCapacity) {
       super(panel);
@@ -39,6 +42,8 @@ public abstract class AbstractItemListComponent<T> extends AbstractComponent {
 
    @Override
    public void render(PoseStack stack, double mouseX, double mouseY) {
+      this.renderedOffset = -1;
+      this.renderedRows.clear();
       super.render(stack, mouseX, mouseY);
       stack.pushPose();
       try {
@@ -63,7 +68,9 @@ public abstract class AbstractItemListComponent<T> extends AbstractComponent {
                (16 - FontRenderer.INSTANCE.getHeight()) / 2.0F + hoverTextOffset + 16 * row,
                textColor
             );
+            this.renderedRows.add(entry);
          }
+         this.renderedOffset = scrollOffset;
       } finally {
          stack.popPose();
       }
@@ -75,12 +82,18 @@ public abstract class AbstractItemListComponent<T> extends AbstractComponent {
       this.selection = null;
       if (button == 0 && this.isMouseOver(mouseX, mouseY)) {
          this.clampScrollOffset();
-         int index = ItemListLayout.selectionAt(button, mouseY - this.panel.getY() - this.yOffset,
-            ItemListLayout.visibleOffset(this.scrollPosition, this.entries.size()), this.entries.size());
-         if (index >= 0) {
-            this.selection = this.entries.get(index);
-         }
+         this.selection = ItemListLayout.selectionFromRenderedRows(button,
+            mouseY - this.panel.getY() - this.yOffset,
+            ItemListLayout.visibleOffset(this.scrollPosition, this.entries.size()), this.entries,
+            this.renderedOffset, this.renderedRows, this::canSelectEntry);
       }
+   }
+
+   @Override
+   public boolean isMouseOver(double mouseX, double mouseY) {
+      return this.panel.isExpanded() && ItemListLayout.hit(mouseX, mouseY, this.panel.getX(),
+         this.panel.getWidth(), this.panel.getY() + this.yOffset, this.getHeight(),
+         this.panel.getY() + this.panel.getHeaderHeight(), this.panel.getY() + this.panel.getVisibleHeight());
    }
 
    @Override
@@ -99,8 +112,24 @@ public abstract class AbstractItemListComponent<T> extends AbstractComponent {
       return ItemListLayout.fitLabel(label, this.getPanel().getWidth() - 20.0F, text -> FontRenderer.INSTANCE.getWidth(text));
    }
 
+   protected boolean canSelectEntry(T entry) {
+      return this.filter.test(entry);
+   }
+
+   /** Consume a click once; an intervening filter/catalog change must not revive it. */
    public T getSelectedEntry() {
-      return this.selection!=null && this.entries.contains(this.selection)?this.selection:null;
+      T selected = this.selection;
+      this.selection = null;
+      return selected != null && this.panel.isExpanded() && this.entries.contains(selected)
+         && this.canSelectEntry(selected) ? selected : null;
+   }
+
+   @Override
+   public void cancelInput() {
+      this.selection = null;
+      this.renderedOffset = -1;
+      this.renderedRows.clear();
+      super.cancelInput();
    }
 
    @Override

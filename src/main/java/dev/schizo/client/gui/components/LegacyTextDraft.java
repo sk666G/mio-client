@@ -101,6 +101,15 @@ final class LegacyTextDraft {
       replaceSelection(input);
    }
 
+   /** A single-line editor cannot safely present embedded line breaks or control characters.
+    * Reject the entire insertion so a selected range is never lost on invalid paste. */
+   boolean insertSingleLine(String input) {
+      if (input == null || input.isEmpty()) return false;
+      if (input.codePoints().anyMatch(cp -> Character.isISOControl(cp) || cp == 0x2028 || cp == 0x2029)) return false;
+      this.insert(input);
+      return true;
+   }
+
    private void replaceSelection(String input) {
       int start = selectionStart(), end = selectionEnd();
       text = text.substring(0, start) + input + text.substring(end);

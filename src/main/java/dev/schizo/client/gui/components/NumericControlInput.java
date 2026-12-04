@@ -41,10 +41,13 @@ final class NumericControlInput {
    static Double parse(String input,double min,double max,boolean whole) {
       if(input == null || !validRange(min,max)) return null;
       try {
-         double value=Double.parseDouble(input.strip());
+         // Parse whole-number settings exactly, before a binary floating-point conversion
+         // can round a fractional decimal into an apparently valid integer.
+         double value = whole ? new java.math.BigDecimal(input.strip()).intValueExact()
+            : Double.parseDouble(input.strip());
          if(!Double.isFinite(value)||value<min||value>max||whole&&value!=Math.rint(value)) return null;
          return value;
-      } catch(NumberFormatException invalid) {return null;}
+      } catch(NumberFormatException | ArithmeticException invalid) {return null;}
    }
 
    /** Validate float input after conversion to its actual storage precision. */
