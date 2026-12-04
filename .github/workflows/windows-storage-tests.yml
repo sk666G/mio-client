@@ -4,7 +4,7 @@ on:
   push:
     branches: [zio-rebuild-v7, 'lunyx/runtime-*', 'lunyx/final-*']
   pull_request:
-    branches: ['schizo-agent/config-integration-20261204']
+    branches: ['schizo-agent/*-integration-20261204']
   workflow_dispatch:
 
 permissions:
