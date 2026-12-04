@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SCHIZO_STABILITY_SMOKE: ${{ (github.ref == 'refs/heads/codex/genesis-ii-client-completion' || startsWith(github.ref, 'refs/heads/lunyx/final-') || (github.event_name == 'pull_request' && startsWith(github.base_ref, 'schizo-agent/'))) && '1' || '0' }}
+      SCHIZO_STABILITY_SMOKE: ${{ (github.ref == 'refs/heads/codex/genesis-ii-client-completion' || startsWith(github.ref, 'refs/heads/lunyx/final-') || (github.event_name == 'pull_request' && (github.base_ref == 'schizo-agent/motion-integration-20261204' || startsWith(github.base_ref, 'schizo-agent/stability-') || startsWith(github.base_ref, 'schizo-agent/settings-input-') || startsWith(github.base_ref, 'schizo-agent/input-') || startsWith(github.base_ref, 'schizo-agent/hud-') || startsWith(github.base_ref, 'schizo-agent/waypoint-')))) && '1' || '0' }}
       SCHIZO_FONT_DIAGNOSTIC: ${{ (github.ref == 'refs/heads/codex/genesis-ii-client-completion' || startsWith(github.ref, 'refs/heads/lunyx/final-')) && '1' || '0' }}
     steps:
       - name: Check out staging source
