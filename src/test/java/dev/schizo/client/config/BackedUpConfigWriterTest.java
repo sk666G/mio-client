@@ -201,6 +201,52 @@ class BackedUpConfigWriterTest {
    }
 
    @Test
+   void equalLengthStageRewriteWithRestoredTimestampIsRejected() throws IOException {
+      Path target = Files.writeString(directory.resolve("modules.json"), "{\"original\":true}");
+      Path[] modified = new Path[1];
+
+      assertThrows(IOException.class, () ->
+         BackedUpConfigWriter.writeAfterBackup(target, "{\"x\":1}", () -> {
+            try (var entries = Files.list(directory)) {
+               modified[0] = entries.filter(path -> path.getFileName().toString().startsWith(".config-save-"))
+                  .findFirst().orElseThrow();
+            }
+            var timestamp = Files.getLastModifiedTime(modified[0]);
+            Files.writeString(modified[0], "{\"x\":2}");
+            Files.setLastModifiedTime(modified[0], timestamp);
+         }));
+
+      assertEquals("{\"original\":true}", Files.readString(target));
+      assertNotNull(modified[0]);
+      assertEquals("{\"x\":2}", Files.readString(modified[0]));
+   }
+
+   @Test
+   void concurrentLiveConfigurationUpdateIsPreserved() throws IOException {
+      Path target = Files.writeString(directory.resolve("modules.json"), "{}");
+
+      assertThrows(IOException.class, () ->
+         BackedUpConfigWriter.writeAfterBackup(target, "{\"ours\":true}", () ->
+            Files.writeString(target, "{\"external\":true}")));
+
+      assertEquals("{\"external\":true}", Files.readString(target));
+      try (var entries = Files.list(directory)) {
+         assertEquals(1, entries.count(), "Unchanged owned staging file should be removed");
+      }
+   }
+
+   @Test
+   void concurrentlyCreatedDestinationIsNotOverwritten() throws IOException {
+      Path target = directory.resolve("new.json");
+
+      assertThrows(IOException.class, () ->
+         BackedUpConfigWriter.writeAfterBackup(target, "{}", () ->
+            Files.writeString(target, "{\"external\":true}")));
+
+      assertEquals("{\"external\":true}", Files.readString(target));
+   }
+
+   @Test
    void initialWriteWorksWhenBackupCheckFindsNoPriorFile() throws Exception {
       Path target = this.directory.resolve("new.json");
 
