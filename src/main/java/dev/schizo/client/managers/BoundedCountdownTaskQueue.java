@@ -115,6 +115,7 @@ final class BoundedCountdownTaskQueue {
                continue;
             }
             reservation.state = ReservationState.CANCELLED;
+            reservation.releasePayload();
             iterator.remove();
             this.outstanding--;
             cancelled++;
@@ -188,6 +189,7 @@ final class BoundedCountdownTaskQueue {
                continue;
             }
             reservation.state = ReservationState.CANCELLED;
+            reservation.releasePayload();
             iterator.remove();
             this.outstanding--;
             cancelled++;
@@ -231,6 +233,7 @@ final class BoundedCountdownTaskQueue {
             return;
          }
          reservation.state = ReservationState.COMPLETED;
+         reservation.releasePayload();
          this.reservations.remove(reservation);
          this.outstanding--;
       }
@@ -238,6 +241,7 @@ final class BoundedCountdownTaskQueue {
 
    private void cancelLocked(Reservation reservation) {
       reservation.state = ReservationState.CANCELLED;
+      reservation.releasePayload();
       this.reservations.remove(reservation);
       this.outstanding--;
    }
@@ -251,8 +255,10 @@ final class BoundedCountdownTaskQueue {
 
    static final class Reservation {
       private final BoundedCountdownTaskQueue owner;
-      private final Object taskOwner;
-      private final Runnable action;
+      // Accessed under the queue lock, except by the sole running action.
+      // A retained terminal reservation must not keep its former payload alive.
+      private Object taskOwner;
+      private Runnable action;
       private final int delayPasses;
       private long readyAtPass;
       private ReservationState state = ReservationState.RESERVED;
@@ -262,6 +268,11 @@ final class BoundedCountdownTaskQueue {
          this.taskOwner = taskOwner;
          this.action = action;
          this.delayPasses = delayPasses;
+      }
+
+      private void releasePayload() {
+         this.taskOwner = null;
+         this.action = null;
       }
    }
 
