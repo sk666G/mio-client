@@ -16,16 +16,25 @@ import dev.schizo.client.events.MinecraftDisconnectEvent;
 import dev.schizo.client.events.RotationRequestEvent;
 import dev.schizo.client.events.bus.EventBus;
 import dev.schizo.client.modules.Module;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.util.thread.BlockableEventLoop;
 
 public final class TaskScheduler implements ClientAccess {
-   private final ClientThreadTaskQueue rotationTasks = new ClientThreadTaskQueue("rotation");
-   private final ClientThreadTaskQueue runTickTasks = new ClientThreadTaskQueue("run-tick");
+   private final ClientThreadTaskQueue rotationTasks;
+   private final ClientThreadTaskQueue runTickTasks;
 
    public TaskScheduler() {
+      this(() -> Minecraft.getInstance() != null);
+   }
+
+   // The availability check is separate from task admission; neither touches world state.
+   TaskScheduler(BooleanSupplier clientAvailable) {
+      Objects.requireNonNull(clientAvailable, "clientAvailable");
+      this.rotationTasks = new ClientThreadTaskQueue("rotation", clientAvailable);
+      this.runTickTasks = new ClientThreadTaskQueue("run-tick", clientAvailable);
       EventBus eventBus = ClientAccess.eventBus;
       eventBus.subscribe(this);
    }
@@ -35,8 +44,7 @@ public final class TaskScheduler implements ClientAccess {
    }
 
    public boolean scheduleRotationTask(Object owner, Runnable task, int delay) {
-      Runnable guardedTask = guardOwnedTask(owner, task);
-      return guardedTask != null && this.rotationTasks.enqueue(owner, guardedTask, delay);
+      return this.rotationTasks.enqueue(owner, task, delay);
    }
 
    public boolean scheduleRunTickTask(Runnable task) {
@@ -44,24 +52,7 @@ public final class TaskScheduler implements ClientAccess {
    }
 
    public boolean scheduleRunTickTask(Object owner, Runnable task) {
-      Runnable guardedTask = guardOwnedTask(owner, task);
-      return guardedTask != null && this.runTickTasks.enqueue(owner, guardedTask, 1);
-   }
-
-   private static Runnable guardOwnedTask(Object owner, Runnable task) {
-      java.util.Objects.requireNonNull(task, "task");
-      if (!(owner instanceof Module module)) {
-         return task;
-      }
-      long expectedGeneration = module.getLifecycleGeneration();
-      if (!ownsTask(module, expectedGeneration)) {
-         return null;
-      }
-      return () -> {
-         if (ownsTask(module, expectedGeneration)) {
-            task.run();
-         }
-      };
+      return this.runTickTasks.enqueue(owner, task, 1);
    }
 
    static boolean ownsTask(Module module, long expectedGeneration) {
@@ -115,6 +106,7 @@ public final class TaskScheduler implements ClientAccess {
 
    private static final class ClientThreadTaskQueue {
       private final String name;
+      private final BooleanSupplier clientAvailable;
       private final BoundedCountdownTaskQueue tasks = new BoundedCountdownTaskQueue(
          BoundedCountdownTaskQueue.DEFAULT_CAPACITY,
          BoundedCountdownTaskQueue.DEFAULT_MAX_TASKS_PER_PASS
@@ -122,47 +114,53 @@ public final class TaskScheduler implements ClientAccess {
       private final AtomicBoolean capacityWarningLogged = new AtomicBoolean();
       private final AtomicBoolean shutdown = new AtomicBoolean();
 
-      private ClientThreadTaskQueue(String name) {
+      private ClientThreadTaskQueue(String name, BooleanSupplier clientAvailable) {
          this.name = name;
+         this.clientAvailable = clientAvailable;
       }
 
       private boolean enqueue(Object owner, Runnable task, int delay) {
-         if (this.shutdown.get()) {
+         Objects.requireNonNull(task, "task");
+         Module module = owner instanceof Module ownedModule ? ownedModule : null;
+         long expectedGeneration = module == null ? 0L : module.getLifecycleGeneration();
+         if (module != null && !ownsTask(module, expectedGeneration)) {
+            return false;
+         }
+         if (this.shutdown.get() || !this.clientAvailable.getAsBoolean()) {
             return false;
          }
 
-         BoundedCountdownTaskQueue.Reservation reservation = this.tasks.reserve(owner, task, delay);
-         if (reservation == null) {
-            if (!this.shutdown.get()) {
-               this.warnCapacity();
+         // Only the client event handlers drain this bounded queue. No separate
+         // Minecraft dispatch closure can outlive a cancelled reservation.
+         boolean accepted;
+         if (module == null) {
+            accepted = this.tasks.offer(owner, task, delay);
+         } else {
+            // Reserve before rechecking the activation. If disable completed
+            // during admission, either the check rejects stale work or owner
+            // cancellation invalidates the reservation before enqueue.
+            var reservation = this.tasks.reserve(owner, () -> {
+               if (ownsTask(module, expectedGeneration)) task.run();
+            }, delay);
+            if (reservation == null) {
+               if (!this.shutdown.get()) this.warnCapacity();
+               return false;
             }
-            return false;
-         }
-
-         Minecraft minecraft = Minecraft.getInstance();
-         if (minecraft == null) {
-            this.tasks.cancel(reservation);
-            return false;
-         }
-         if (minecraft.isSameThread()) {
-            boolean accepted = this.tasks.enqueue(reservation);
-            if (accepted) {
-               this.capacityWarningLogged.set(false);
+            accepted = false;
+            try {
+               if (!ownsTask(module, expectedGeneration)) return false;
+               accepted = this.tasks.enqueue(reservation);
+               if (!accepted) return false;
+            } finally {
+               if (!accepted) this.tasks.cancel(reservation);
             }
-            return accepted;
          }
-
-         try {
-            ((BlockableEventLoop<Runnable>)minecraft).executeIfPossible(() -> this.tasks.enqueue(reservation));
+         if (accepted) {
             this.capacityWarningLogged.set(false);
-            return true;
-         } catch (RuntimeException dispatchFailure) {
-            this.tasks.cancel(reservation);
-            if (!this.shutdown.get()) {
-               ClientAccess.logger.warn("Could not dispatch {} task to the Minecraft client thread", this.name, dispatchFailure);
-            }
-            return false;
+         } else if (!this.shutdown.get()) {
+            this.warnCapacity();
          }
+         return accepted;
       }
 
       private void run() {
