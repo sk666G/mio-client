@@ -54,7 +54,7 @@ jobs:
             rm -f client-gametest-gradle.out
             rm -rf build/run/clientGameTest/screenshots
             set +e
-            ./gradlew --no-daemon --console=plain runClientGameTest 2>&1 | tee client-gametest-gradle.out
+            ./gradlew --no-daemon runClientGameTest 2>&1 | tee client-gametest-gradle.out
             gradle_status=${PIPESTATUS[0]}
             set -e
 
@@ -67,7 +67,7 @@ jobs:
               exit "$gradle_status"
             fi
 
-            if ! python3 .github/scripts/retryable_gradle_failure.py client-gametest-gradle.out; then
+            if ! grep -Eiq 'HTTP (429|500|502|503|504)|Received status code (429|500|502|503|504)|Too Many Requests|Connection reset|Connection timed out|Read timed out|Temporary failure in name resolution|Could not GET .*maven|Could not GET .*gradle' client-gametest-gradle.out; then
               exit "$gradle_status"
             fi
 
@@ -76,7 +76,7 @@ jobs:
             fi
 
             printf 'Transient dependency/network failure detected; retrying client gametest (%s/3).\n' "$attempt" >&2
-            sleep $((attempt * 60 + RANDOM % 31))
+            sleep $((attempt * 15))
           done
 
       - name: Verify client gametest evidence and clean Schizo diagnostics
