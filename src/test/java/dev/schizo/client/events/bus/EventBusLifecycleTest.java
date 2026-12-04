@@ -355,6 +355,67 @@ class EventBusLifecycleTest {
    }
 
    @Test
+   void resetDiscardsInFlightFailureDiagnostics() throws Exception {
+      verifyResetDuringFailureRecording(false);
+   }
+
+   @Test
+   void resetDiscardsCountFromInFlightDiagnosticFailure() throws Exception {
+      verifyResetDuringFailureRecording(true);
+   }
+
+   private static void verifyResetDuringFailureRecording(boolean failDiagnostic) throws Exception {
+      EventFailureTracker tracker = new EventFailureTracker(4);
+      var started = new java.util.concurrent.CountDownLatch(1);
+      var release = new java.util.concurrent.CountDownLatch(1);
+      IllegalStateException diagnosticFailure = new IllegalStateException("diagnostic failed");
+      EventListener slow = new EventListener() {
+         @Override public boolean isStatic() { return false; }
+         @Override public Class<?> getEventType() { return TickEvent.class; }
+         @Override public int getPriority() { return 0; }
+         @Override public void call(Object event) {}
+         @Override public String diagnosticName() {
+            started.countDown();
+            try {
+               if (!release.await(5, TimeUnit.SECONDS)) throw new AssertionError("diagnostic release timed out");
+            } catch (InterruptedException interrupted) {
+               Thread.currentThread().interrupt();
+               throw new AssertionError(interrupted);
+            }
+            if (failDiagnostic) throw diagnosticFailure;
+            return "old listener";
+         }
+      };
+      EventListener fresh = new EventListener() {
+         @Override public boolean isStatic() { return false; }
+         @Override public Class<?> getEventType() { return TickEvent.class; }
+         @Override public int getPriority() { return 0; }
+         @Override public void call(Object event) {}
+         @Override public String diagnosticName() { return "new listener"; }
+      };
+      try (var worker = Executors.newSingleThreadExecutor()) {
+         var old = worker.submit(() -> tracker.record(slow, new TickEvent(), new IllegalStateException("old")));
+         try {
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            tracker.reset();
+            tracker.record(fresh, new TickEvent(), new IllegalStateException("new"));
+         } finally {
+            release.countDown();
+         }
+         if (failDiagnostic) {
+            var failure = assertThrows(java.util.concurrent.ExecutionException.class,
+               () -> old.get(5, TimeUnit.SECONDS));
+            assertSame(diagnosticFailure, failure.getCause());
+         } else {
+            old.get(5, TimeUnit.SECONDS);
+         }
+         assertEquals(1L, tracker.totalFailures());
+         assertEquals(1, tracker.recentFailures().size());
+         assertEquals("new listener", tracker.recentFailures().getFirst().listener());
+      }
+   }
+
+   @Test
    void staticHandlerHasOneDispatchAndSurvivesUntilLastOwnerLeaves() {
       EventBus bus = new EventBus(new EventProfiler(() -> 0L));
       SharedHandler first = new SharedHandler();
