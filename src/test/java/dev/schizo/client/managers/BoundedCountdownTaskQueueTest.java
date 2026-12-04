@@ -16,6 +16,82 @@ import org.junit.jupiter.api.Test;
 
 class BoundedCountdownTaskQueueTest {
    @Test
+   void bulkCancellationPreservesSurvivorOrderAndUsesOwnerIdentity() {
+      BoundedCountdownTaskQueue queue = new BoundedCountdownTaskQueue(8, 8);
+      Object owner = new String("owner");
+      Object equalButDifferentOwner = new String("owner");
+      List<Integer> executed = new ArrayList<>();
+      assertTrue(queue.offer(owner, () -> fail("cancelled"), 0));
+      assertTrue(queue.offer(equalButDifferentOwner, () -> executed.add(1), 0));
+      assertTrue(queue.offer(owner, () -> fail("cancelled"), 0));
+      assertNotNull(queue.reserve(owner, () -> fail("cancelled reservation"), 0));
+      assertTrue(queue.offer(null, () -> executed.add(2), 0));
+
+      assertEquals(3, queue.cancelOwner(owner));
+      assertEquals(2, queue.queuedCount());
+      assertEquals(2, queue.outstandingCount());
+      assertEquals(0, queue.runPass(failure -> fail(failure)));
+      assertEquals(2, queue.runPass(failure -> fail(failure)));
+      assertEquals(List.of(1, 2), executed);
+      assertEquals(0, queue.outstandingCount());
+   }
+
+   @Test
+   void terminalReservationsReleasePayloadEvenIfTheHandleIsRetained() throws Exception {
+      var queue = new BoundedCountdownTaskQueue(8, 8);
+      Object owner = new Object();
+      var calls = new AtomicInteger();
+
+      var cancelled = queue.reserve(owner, () -> fail("cancelled task ran"), 0);
+      assertTrue(queue.cancel(cancelled));
+      assertReleased(cancelled);
+      assertFalse(queue.enqueue(cancelled));
+
+      var ownerCancelled = queue.reserve(owner, () -> fail("owner-cancelled task ran"), 0);
+      assertTrue(queue.enqueue(ownerCancelled));
+      assertEquals(1, queue.cancelOwner(owner));
+      assertReleased(ownerCancelled);
+
+      var cleared = queue.reserve(owner, () -> fail("cleared task ran"), 0);
+      assertEquals(1, queue.clear());
+      assertReleased(cleared);
+
+      var completed = queue.reserve(owner, calls::incrementAndGet, 0);
+      assertTrue(queue.enqueue(completed));
+      queue.runPass(failure -> fail(failure));
+      assertEquals(1, queue.runPass(failure -> fail(failure)));
+      assertEquals(1, calls.get());
+      assertReleased(completed);
+
+      var closed = queue.reserve(owner, () -> fail("closed task ran"), 0);
+      queue.close();
+      assertReleased(closed);
+      assertEquals(0, queue.outstandingCount());
+   }
+
+   @Test
+   void failingActionAlsoReleasesItsReservationPayload() throws Exception {
+      var queue = new BoundedCountdownTaskQueue(2, 2);
+      var expected = new IllegalStateException("task failed");
+      var reservation = queue.reserve(new Object(), () -> { throw expected; }, 0);
+      assertTrue(queue.enqueue(reservation));
+      queue.runPass(failure -> fail(failure));
+      assertEquals(1, queue.runPass(failure -> assertSame(expected, failure)));
+      assertReleased(reservation);
+      assertEquals(0, queue.outstandingCount());
+   }
+
+   private static void assertReleased(BoundedCountdownTaskQueue.Reservation reservation)
+      throws ReflectiveOperationException {
+      assertNotNull(reservation);
+      for (String name : List.of("taskOwner", "action")) {
+         var field = reservation.getClass().getDeclaredField(name);
+         field.setAccessible(true);
+         assertNull(field.get(reservation), name + " retained after terminal transition");
+      }
+   }
+
+   @Test
    void reservationsCountAgainstCapacityBeforeClientThreadDispatch() {
       BoundedCountdownTaskQueue queue = new BoundedCountdownTaskQueue(2, 2);
       BoundedCountdownTaskQueue.Reservation first = queue.reserve(() -> { }, 0);

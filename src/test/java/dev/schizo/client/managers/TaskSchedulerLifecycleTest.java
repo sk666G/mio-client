@@ -4,6 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.schizo.client.ClientAccess;
 import dev.schizo.client.events.MinecraftRunTickEvent;
+import dev.schizo.client.events.MinecraftDisconnectEvent;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.Minecraft;
 import org.junit.jupiter.api.Test;
 
@@ -111,6 +115,99 @@ class TaskSchedulerLifecycleTest {
 
       @dev.schizo.client.events.EventHandler
       private void onProbe(SubscriptionProbe event) {}
+   }
+
+   @Test
+   void backgroundAdmissionIsBoundedAndCancellationDoesNotNeedMinecraftDispatch() throws Exception {
+      TaskScheduler scheduler = new TaskScheduler(() -> true);
+      var producer = Executors.newSingleThreadExecutor();
+      Object owner = new Object();
+      try {
+         producer.submit(() -> {
+            for (int cycle = 0; cycle < 3; cycle++) {
+               for (int i = 0; i < BoundedCountdownTaskQueue.DEFAULT_CAPACITY; i++) {
+                  assertTrue(scheduler.scheduleRunTickTask(owner, () -> fail("cancelled task")));
+               }
+               assertFalse(scheduler.scheduleRunTickTask(owner, () -> fail("rejected task")));
+               assertEquals(BoundedCountdownTaskQueue.DEFAULT_CAPACITY, scheduler.snapshot().runTickQueued());
+               assertEquals(BoundedCountdownTaskQueue.DEFAULT_CAPACITY, scheduler.cancelOwnedTasks(owner));
+               assertEquals(0, scheduler.snapshot().totalOutstanding());
+            }
+         }).get(5, TimeUnit.SECONDS);
+
+         AtomicInteger executed = new AtomicInteger();
+         producer.submit(() -> assertTrue(scheduler.scheduleRunTickTask(owner, executed::incrementAndGet)))
+            .get(5, TimeUnit.SECONDS);
+         assertEquals(0, executed.get());
+         ClientAccess.eventBus.post(new MinecraftDisconnectEvent());
+         for (int i = 0; i < 4; i++) {
+            ClientAccess.eventBus.post(new MinecraftRunTickEvent(true));
+         }
+         assertEquals(0, executed.get());
+         assertEquals(0, scheduler.snapshot().totalOutstanding());
+
+         producer.submit(() -> assertTrue(scheduler.scheduleRunTickTask(owner, executed::incrementAndGet)))
+            .get(5, TimeUnit.SECONDS);
+         ClientAccess.eventBus.post(new MinecraftRunTickEvent(true));
+         ClientAccess.eventBus.post(new MinecraftRunTickEvent(true));
+         assertEquals(0, executed.get());
+         ClientAccess.eventBus.post(new MinecraftRunTickEvent(true));
+         assertEquals(1, executed.get());
+      } finally {
+         scheduler.shutdown();
+         producer.shutdownNow();
+      }
+   }
+
+   @Test
+   void changedActivationDuringAdmissionCannotLeaveStaleQueuedWork() {
+      var previous = dev.schizo.client.ClientContext.taskScheduler;
+      TestModule module = new TestModule();
+      var calls = new AtomicInteger();
+      var availabilityChecks = new AtomicInteger();
+      TaskScheduler scheduler = new TaskScheduler(() -> {
+         if (availabilityChecks.getAndIncrement() == 0) {
+            module.disable();
+            module.enable();
+         }
+         return true;
+      });
+      dev.schizo.client.ClientContext.taskScheduler = scheduler;
+      try {
+         module.enable();
+         long original = module.getLifecycleGeneration();
+         assertFalse(scheduler.scheduleRunTickTask(module, () -> fail("stale activation task")));
+         assertNotEquals(original, module.getLifecycleGeneration());
+         assertTrue(module.isToggled());
+         assertEquals(0, scheduler.snapshot().totalOutstanding());
+         assertTrue(scheduler.scheduleRunTickTask(module, calls::incrementAndGet));
+         assertEquals(0, calls.get());
+         for (int i = 0; i < 3; i++) {
+            ClientAccess.eventBus.post(new MinecraftRunTickEvent(true));
+         }
+         assertEquals(1, calls.get());
+         assertEquals(0, scheduler.snapshot().totalOutstanding());
+      } finally {
+         try {
+            if (module.isToggled()) module.disable();
+         } finally {
+            dev.schizo.client.ClientContext.taskScheduler = previous;
+            scheduler.shutdown();
+         }
+      }
+   }
+
+   @Test
+   void disabledModuleCannotConsumeSchedulerCapacity() {
+      TaskScheduler scheduler = new TaskScheduler(() -> true);
+      TestModule module = new TestModule();
+      try {
+         assertFalse(scheduler.scheduleRotationTask(module, () -> fail("disabled owner"), 0));
+         assertFalse(scheduler.scheduleRunTickTask(module, () -> fail("disabled owner")));
+         assertEquals(0, scheduler.snapshot().totalOutstanding());
+      } finally {
+         scheduler.shutdown();
+      }
    }
 
    @Test
