@@ -116,8 +116,14 @@ public final class MipmapFontTexture extends AbstractTexture {
       if (this.closed || this.mipImages == null || this.mipLevelCount != 1) {
          throw new IllegalStateException("Single-level replacement requires an open single-level texture");
       }
-      if (image != this.mipImages[0]) this.uploaded = false;
-      replaceSingleLevelImage(this.mipImages, image, NativeImage::close);
+      NativeImage previous = this.mipImages[0];
+      try {
+         replaceSingleLevelImage(this.mipImages, image, NativeImage::close);
+      } finally {
+         // A rejected candidate must not invalidate an already uploaded image.
+         // A published candidate does, including when retiring the predecessor throws.
+         if (this.mipImages[0] != previous) this.uploaded = false;
+      }
    }
 
    static void replaceSingleLevelImage(NativeImage[] owned, NativeImage image,
