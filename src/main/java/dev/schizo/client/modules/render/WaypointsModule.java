@@ -39,11 +39,11 @@ import dev.schizo.client.utils.math.MathUtils;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Color;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.LevelReader;
@@ -64,7 +64,7 @@ public class WaypointsModule extends Module {
    private final Setting<Color> colorSetting;
    private final Setting<Color> textSetting;
    private final Setting<Integer> beamAlphaSetting;
-   private volatile List<Waypoint> visibleWaypoints;
+   private volatile WaypointRenderWorkload.Snapshot<Waypoint> visibleWaypoints;
 
    private static final int DISTANCE_UNITS_PER_KILOMETER = 1_000;
    private static final double FAR_WAYPOINT_DISTANCE = 120.0D;
@@ -74,18 +74,25 @@ public class WaypointsModule extends Module {
 
    @Override
    public void onDisable() {
-      this.visibleWaypoints = List.of();
+      this.visibleWaypoints = WaypointRenderWorkload.Snapshot.empty();
    }
 
    @EventHandler
    private void onMinecraftDisconnectEvent(MinecraftDisconnectEvent event) {
-      this.visibleWaypoints = List.of();
+      this.visibleWaypoints = WaypointRenderWorkload.Snapshot.empty();
    }
 
    @EventHandler
    private void onLocalPlayerTickEvent(LocalPlayerTickEvent event) {
-      LocalPlayer player = ClientAccess.schizoMinecraft.player;
-      if (player.tickCount % 2 == 0) {
+      Minecraft minecraft = ClientAccess.schizoMinecraft;
+      LocalPlayer player = minecraft.player;
+      ClientLevel level = minecraft.level;
+      if (player == null || level == null) {
+         this.visibleWaypoints = WaypointRenderWorkload.Snapshot.empty();
+         return;
+      }
+      // Refresh immediately in a new level, even when its first tick is even.
+      if (player.tickCount % 2 == 0 && this.visibleWaypoints.belongsTo(level)) {
          return;
       }
 
@@ -103,7 +110,6 @@ public class WaypointsModule extends Module {
       }
 
       List<Waypoint> nextVisibleWaypoints = new ArrayList<>();
-      Minecraft minecraft = ClientAccess.schizoMinecraft;
       String currentServer = minecraft.getCurrentServer() == null
          ? null
          : minecraft.getCurrentServer().ip;
@@ -124,16 +130,19 @@ public class WaypointsModule extends Module {
          }
       }
 
-      nextVisibleWaypoints.sort(Comparator.comparingDouble(
-         waypoint -> player.distanceToSqr(waypoint.getPosition())
-      ));
-      this.visibleWaypoints = List.copyOf(nextVisibleWaypoints);
+      WaypointRenderWorkload.sortByKey(nextVisibleWaypoints,
+         waypoint -> player.distanceToSqr(waypoint.getPosition()));
+      this.visibleWaypoints = new WaypointRenderWorkload.Snapshot<>(level, nextVisibleWaypoints);
    }
 
    public static Vec3 getPositionInCurrentDimension(Waypoint waypoint) {
+      return getPositionInDimension(waypoint, WorldUtils.getDimensionId());
+   }
+
+   private static Vec3 getPositionInDimension(Waypoint waypoint, String dimension) {
       Vec3 position = waypoint.getPosition();
       double scale = dev.schizo.client.utils.world.DimensionCoordinates.scale(
-         waypoint.getDimension(), WorldUtils.getDimensionId());
+         waypoint.getDimension(), dimension);
       return Double.isNaN(scale) ? null : position.multiply(scale, 1.0D, scale);
    }
 
@@ -152,8 +161,8 @@ public class WaypointsModule extends Module {
       return new Vec3(x, y, z);
    }
 
-   private void renderWaypoint(PoseStack poseStack, Vec3 cameraPosition, Waypoint waypoint) {
-      Vec3 waypointPosition = getPositionInCurrentDimension(waypoint);
+   private void renderWaypoint(PoseStack poseStack, Vec3 cameraPosition, Waypoint waypoint, String dimension) {
+      Vec3 waypointPosition = getPositionInDimension(waypoint, dimension);
       if (waypointPosition == null) {
          return;
       }
@@ -239,14 +248,18 @@ public class WaypointsModule extends Module {
          return;
       }
 
+      Minecraft minecraft = ClientAccess.schizoMinecraft;
+      if (minecraft.player == null || minecraft.level == null) return;
+      List<Waypoint> visibleWaypoints = this.visibleWaypoints.entriesFor(minecraft.level);
+      if (visibleWaypoints.isEmpty()) return;
+      String dimension = WorldUtils.getDimensionId();
       PoseStack poseStack = event.getPoseStack();
-      Vec3 cameraPosition = ClientAccess.schizoMinecraft.gameRenderer.getMainCamera().position();
+      Vec3 cameraPosition = minecraft.gameRenderer.getMainCamera().position();
       LineMeshRenderer.begin(event, this.lineWidthSetting.getValue());
-      List<Waypoint> visibleWaypoints = this.visibleWaypoints;
       for (Waypoint waypoint : visibleWaypoints) {
          if (waypoint != null && waypoint.getDimension() != null
             && waypoint.getName() != null && waypoint.getServer() != null) {
-            this.renderWaypoint(poseStack, cameraPosition, waypoint);
+            this.renderWaypoint(poseStack, cameraPosition, waypoint, dimension);
          }
       }
       LineMeshRenderer.draw();
@@ -268,7 +281,7 @@ public class WaypointsModule extends Module {
       this.colorSetting = this.add(new ColorSetting("Color", new Color(-457336321, true)));
       this.textSetting = this.add(new ColorSetting("Text", new Color(-1, true)));
       this.beamAlphaSetting = this.add(new NumberSetting<>("BeamAlpha", 40, 0, 255));
-      this.visibleWaypoints = List.of();
+      this.visibleWaypoints = WaypointRenderWorkload.Snapshot.empty();
       Setting<Float> distanceSettingForLabel = this.distanceSetting;
 
       SettingLabelCondition unlimitedBoundary = SettingLabelCondition.MAX;
