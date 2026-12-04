@@ -4,8 +4,6 @@ name: PRISM font and display evidence
 on:
   push:
     branches: [schizo-agent/prism]
-  pull_request:
-    branches: ['schizo-agent/*-integration-20261204']
   workflow_dispatch:
 
 permissions:
