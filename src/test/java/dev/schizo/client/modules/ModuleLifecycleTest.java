@@ -55,6 +55,42 @@ class ModuleLifecycleTest {
    }
 
    @Test
+   void failedSubscriptionReleasesOwnedInputWithoutClearingOtherOwners() throws Exception {
+      InputOverrideManager previous = ClientContext.inputOverrides;
+      InputOverrideManager manager = new InputOverrideManager();
+      TestModule module = new TestModule();
+      Object otherOwner = new Object();
+      IllegalStateException failure = new IllegalStateException("listener registration failure");
+      dev.schizo.client.events.bus.EventListener poison = new dev.schizo.client.events.bus.EventListener() {
+         public boolean isStatic() { return false; }
+         public Class<?> getEventType() { return ProbeEvent.class; }
+         public int getPriority() { return 0; }
+         public boolean equals(Object other) {
+            if (other == this) return true;
+            manager.requestJump(module, true);
+            throw failure;
+         }
+         public void call(Object event) {}
+      };
+      ClientContext.inputOverrides = manager;
+      ClientAccess.eventBus.subscribeListener(poison);
+      try {
+         manager.requestForward(otherOwner, true);
+         assertSame(failure, assertThrows(IllegalStateException.class, module::enable));
+         assertFalse(module.isToggled());
+         assertFalse(isPending(manager, "pendingJump"));
+         assertTrue(isPending(manager, "pendingForward"));
+         assertEquals(0, module.enableCalls.get());
+      } finally {
+         ClientAccess.eventBus.unsubscribeListener(poison);
+         if (module.isToggled()) module.disable();
+         manager.clearRequests(otherOwner);
+         ClientContext.inputOverrides = previous;
+         ClientAccess.eventBus.unsubscribe(manager);
+      }
+   }
+
+   @Test
    void selfDisableDuringToggleDoesNotRunEnableHookAfterCleanup() {
       TestModule module = new TestModule();
       module.disableOnToggle = true;
