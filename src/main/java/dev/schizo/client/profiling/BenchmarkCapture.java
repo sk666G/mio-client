@@ -107,7 +107,7 @@ public final class BenchmarkCapture {
       samples[count++] = duration;
       sum += duration;
       max = Math.max(max, duration);
-      if (duration > 50_000_000L) hitches++;
+      if (FrameStatistics.isHitch(duration)) hitches++;
       int bucket = (int)(elapsed / 1_000_000_000L);
       bucketTotals[bucket] += duration / 1_000_000.0;
       bucketCounts[bucket]++;
@@ -120,7 +120,7 @@ public final class BenchmarkCapture {
       if (samples == null) return completed;
       if (count > 0) {
          Arrays.sort(samples, 0, count);
-         long p99 = samples[Math.min(count - 1, (int)Math.ceil(count * 0.99) - 1)];
+         long p99 = FrameStatistics.nearestRank(samples, count, 990);
          int last = bucketCounts.length - 1;
          while (last > 0 && bucketCounts[last] == 0) last--;
          List<Double> timeline = new ArrayList<>(last + 1);
