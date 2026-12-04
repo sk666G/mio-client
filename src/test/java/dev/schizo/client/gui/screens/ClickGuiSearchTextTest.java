@@ -162,4 +162,25 @@ class ClickGuiSearchTextTest {
       assertEquals(5, ClickGuiSearchText.caretAt(window, text, 16, measure));
       assertEquals(6, ClickGuiSearchText.caretAt(window, text, 100, measure));
    }
+   @Test void exactMatchSupersedesAnEarlierPrefixSuggestion() {
+      String first = ClickGuiSearchText.completionSuffix("ExamplePanel", "Example");
+      String exact = ClickGuiSearchText.completionSuffix("Example", "Example");
+      assertEquals("Panel", ClickGuiSearchText.preferredSuffix(null, first));
+      assertEquals("Panel", ClickGuiSearchText.preferredSuffix(first, "Other"));
+      assertEquals("", ClickGuiSearchText.preferredSuffix(first, exact));
+      assertEquals("", ClickGuiSearchText.preferredSuffix(exact, first));
+   }
+
+   @Test void enterDoesNotApplyInvisibleCompletionDuringAnEdit() {
+      assertEquals("Crosshair", ClickGuiSearchText.submittedQuery("Crosshai", "r",
+         ClickGuiSearchText.selection(8, 8, 8)));
+      assertEquals("Crosshai", ClickGuiSearchText.submittedQuery("Crosshai", "r",
+         ClickGuiSearchText.selection(8, 2, 8)));
+      assertEquals("Crosshai", ClickGuiSearchText.submittedQuery("Crosshai", "r",
+         ClickGuiSearchText.selection(8, 8, 2)));
+      assertEquals("Crosshai", ClickGuiSearchText.submittedQuery("Crosshai", "r",
+         ClickGuiSearchText.selection(8, 2, 2)));
+      assertEquals("Crosshair", ClickGuiSearchText.submittedQuery("Crosshair", "",
+         ClickGuiSearchText.selection(9, 2, 2)));
+   }
 }
