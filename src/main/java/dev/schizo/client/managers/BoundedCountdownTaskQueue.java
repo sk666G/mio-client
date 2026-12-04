@@ -94,8 +94,14 @@ final class BoundedCountdownTaskQueue {
    }
 
    boolean offer(Runnable action, int delayPasses) {
-      Reservation reservation = this.reserve(action, delayPasses);
-      return reservation != null && this.enqueue(reservation);
+      return this.offer(null, action, delayPasses);
+   }
+
+   boolean offer(Object taskOwner, Runnable action, int delayPasses) {
+      synchronized (this.lock) {
+         Reservation reservation = this.reserve(taskOwner, action, delayPasses);
+         return reservation != null && this.enqueue(reservation);
+      }
    }
 
    int cancelOwner(Object taskOwner) {
@@ -108,13 +114,15 @@ final class BoundedCountdownTaskQueue {
             if (reservation.taskOwner != taskOwner || reservation.state == ReservationState.RUNNING) {
                continue;
             }
-            if (reservation.state == ReservationState.QUEUED) {
-               this.queue.remove(reservation);
-            }
             reservation.state = ReservationState.CANCELLED;
+            reservation.releasePayload();
             iterator.remove();
             this.outstanding--;
             cancelled++;
+         }
+         // Compact once instead of searching the deque separately for every owner task.
+         if (cancelled != 0) {
+            this.queue.removeIf(reservation -> reservation.state == ReservationState.CANCELLED);
          }
          return cancelled;
       }
@@ -181,6 +189,7 @@ final class BoundedCountdownTaskQueue {
                continue;
             }
             reservation.state = ReservationState.CANCELLED;
+            reservation.releasePayload();
             iterator.remove();
             this.outstanding--;
             cancelled++;
@@ -224,6 +233,7 @@ final class BoundedCountdownTaskQueue {
             return;
          }
          reservation.state = ReservationState.COMPLETED;
+         reservation.releasePayload();
          this.reservations.remove(reservation);
          this.outstanding--;
       }
@@ -231,6 +241,7 @@ final class BoundedCountdownTaskQueue {
 
    private void cancelLocked(Reservation reservation) {
       reservation.state = ReservationState.CANCELLED;
+      reservation.releasePayload();
       this.reservations.remove(reservation);
       this.outstanding--;
    }
@@ -244,8 +255,10 @@ final class BoundedCountdownTaskQueue {
 
    static final class Reservation {
       private final BoundedCountdownTaskQueue owner;
-      private final Object taskOwner;
-      private final Runnable action;
+      // Accessed under the queue lock, except by the sole running action.
+      // A retained terminal reservation must not keep its former payload alive.
+      private Object taskOwner;
+      private Runnable action;
       private final int delayPasses;
       private long readyAtPass;
       private ReservationState state = ReservationState.RESERVED;
@@ -255,6 +268,11 @@ final class BoundedCountdownTaskQueue {
          this.taskOwner = taskOwner;
          this.action = action;
          this.delayPasses = delayPasses;
+      }
+
+      private void releasePayload() {
+         this.taskOwner = null;
+         this.action = null;
       }
    }
 
