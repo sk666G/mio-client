@@ -241,4 +241,49 @@ class FrameTimingTest {
       timing.recordFrameAt(2_000_000_000);
       assertEquals(1000.0/1990.0,timing.getOnePercentLowFramesPerSecondAt(2_000_000_000),0.001);
    }
+
+   @Test void exposesCoherentPercentilesAndRejectsDuplicateIntervals() {
+      var timing = new FrameTiming();
+      long now = 0L;
+      timing.recordFrameAt(now);
+      for (int i = 1; i <= 20; i++) {
+         now += i * 1_000_000L;
+         timing.recordFrameAt(now);
+      }
+      timing.recordFrameAt(now);
+      assertEquals(22, timing.getFramesPerSecond());
+      assertEquals(20, timing.getRecentFrameTimesMillis(100).length);
+      assertEquals(20.0F, timing.getFrameTimeMillis());
+      var percentiles = timing.getFrameTimePercentilesAt(now);
+      assertEquals(10.0, percentiles.p50Millis());
+      assertEquals(19.0, percentiles.p95Millis());
+      assertEquals(20.0, percentiles.p99Millis());
+      assertEquals(50.0F, timing.getOnePercentLowFramesPerSecondAt(now));
+      timing.recordFrameAt(-1);
+      assertEquals(0.0, timing.getFrameTimePercentilesAt(-1).p99Millis());
+   }
+
+   @Test void varianceRecoversAfterHugePauseLeavesNonemptyWindow() {
+      var timing = new FrameTiming();
+      long now = 0L;
+      timing.recordFrameAt(now);
+      now += 1_000_000_000_000_000L;
+      timing.recordFrameAt(now);
+      // Retain a normal interval exactly on the final window boundary.
+      timing.recordFrameAt(now + 10_000_000L);
+      timing.recordFrameAt(now + 1_010_000_000L);
+      assertEquals(2, timing.getRecentFrameTimesMillis(10).length);
+      assertEquals(245025.0F, timing.getFrameTimeVarianceMillisSquared(), 0.1F);
+      assertEquals(1, timing.getStuttersPerSecond());
+   }
+
+   @Test void hitchBoundaryIsStrictlyGreaterThanFiftyMillis() {
+      var timing = new FrameTiming();
+      timing.recordFrameAt(0L);
+      timing.recordFrameAt(50_000_000L);
+      assertFalse(timing.isLastFrameLong());
+      timing.recordFrameAt(100_000_001L);
+      assertTrue(timing.isLastFrameLong());
+      assertEquals(1, timing.getStuttersPerSecond());
+   }
 }
