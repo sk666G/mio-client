@@ -14,7 +14,10 @@ import dev.schizo.client.ClientAccess;
 import dev.schizo.client.events.InputPressEvent;
 import dev.schizo.client.events.MouseHandlerOnScrollEvent;
 import dev.schizo.client.events.MouseHandlerTurnPlayerEvent;
+import dev.schizo.client.utils.InputOwnership;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
+import org.lwjgl.glfw.GLFW;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.player.LocalPlayer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -30,12 +33,15 @@ public class MouseHandlerMixin {
    private void postMouseButtonPressEvent(
       long windowHandle, MouseButtonInfo buttonInfo, int action, CallbackInfo callback
    ) {
-      if (action != 1) {
+      Minecraft minecraft = Minecraft.getInstance();
+      if (!InputOwnership.canDispatchPress(action, windowHandle == minecraft.getWindow().handle(),
+         minecraft.screen != null, () -> GLFW.glfwGetWindowAttrib(windowHandle, GLFW.GLFW_FOCUSED) == GLFW.GLFW_TRUE)
+         || !InputOwnership.validMouseButton(buttonInfo.button())) {
          return;
       }
       InputPressEvent event = new InputPressEvent(buttonInfo.button(), true);
       ClientAccess.eventBus.post(event);
-      if (event.isCancelled()) {
+      if (InputOwnership.cancelVanillaPress(event.isCancelled(), minecraft.screen != null)) {
          callback.cancel();
       }
    }
