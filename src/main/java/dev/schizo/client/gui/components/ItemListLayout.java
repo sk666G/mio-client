@@ -1,5 +1,8 @@
 package dev.schizo.client.gui.components;
 
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 
 final class ItemListLayout {
@@ -29,6 +32,22 @@ final class ItemListLayout {
       }
       int row = (int)y / 16;
       return row < size - offset ? offset + row : -1;
+   }
+
+   static boolean hit(double x, double y, int left, int width, int top, int height, int clipTop, int clipBottom) {
+      return dev.schizo.client.gui.AnimatedRowClip.contains(x, y, left, width, top, height, clipTop, clipBottom);
+   }
+
+   /** Refuse a click if scrolling or a catalog/filter update has invalidated the displayed row. */
+   static <T> T selectionFromRenderedRows(int button, double y, int currentOffset, List<T> currentRows,
+      int renderedOffset, List<T> renderedRows, Predicate<? super T> currentFilter) {
+      if (currentOffset != renderedOffset) return null;
+      int index = selectionAt(button, y, currentOffset, currentRows.size());
+      if (index < 0) return null;
+      int row = index - currentOffset;
+      if (row >= renderedRows.size()) return null;
+      T current = currentRows.get(index);
+      return Objects.equals(current, renderedRows.get(row)) && currentFilter.test(current) ? current : null;
    }
 
    static String fitLabel(String label, float width, ToDoubleFunction<String> measure) {

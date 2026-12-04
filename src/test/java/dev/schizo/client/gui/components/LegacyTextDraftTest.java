@@ -127,6 +127,19 @@ class LegacyTextDraftTest {
       assertEquals("a b c", draft.text());
    }
 
+   @Test void singleLineInsertionRejectsMultilineAndControlPasteAtomically() {
+      var draft = new LegacyTextDraft("original");
+      draft.selectAll();
+      for (String invalid : new String[]{"a\nb", "a\rb", "a\tb", "a\u2028b", "a\u2029b", "a" + (char)0 + "b"}) {
+         assertFalse(draft.insertSingleLine(invalid));
+         assertEquals("original", draft.text());
+         assertEquals("original", draft.selectedText());
+      }
+      assertTrue(draft.insertSingleLine("new 😀 text"));
+      assertEquals("new 😀 text", draft.text());
+      assertFalse(draft.hasSelection());
+   }
+
    @Test void pointerOffsetInsideSurrogatePairSnapsToBoundary() {
       var draft = new LegacyTextDraft("a😀b");
       draft.moveTo(2, false);

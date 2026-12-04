@@ -47,6 +47,40 @@ class ColorPickerInputTest {
       assertEquals(new Color(255, 0, 0, 0), ColorPickerInput.parse("#00FF0000", 60, false));
    }
 
+   @Test void hexCommitRejectsStaleAndInvalidInputBeforeWriting() {
+      var writes = new java.util.ArrayList<Color>();
+      Color initial = new Color(120, 0, 0, 90);
+      assertEquals(ColorPickerInput.CommitResult.STALE,
+         ColorPickerInput.commitDraft("#FF0000", initial, Color.BLUE, false, writes::add));
+      assertEquals(ColorPickerInput.CommitResult.INVALID,
+         ColorPickerInput.commitDraft("#XX0000", initial, initial, false, writes::add));
+      assertEquals(ColorPickerInput.CommitResult.APPLIED,
+         ColorPickerInput.commitDraft(ColorPickerInput.format(initial, false), initial, initial, false, writes::add));
+      assertTrue(writes.isEmpty());
+      assertEquals(ColorPickerInput.CommitResult.APPLIED,
+         ColorPickerInput.commitDraft("#F00", initial, initial, false, writes::add));
+      assertEquals(java.util.List.of(new Color(255, 0, 0, 90)), writes);
+   }
+
+   @Test void validationRejectionLeavesHexDraftRetryable() {
+      Color initial = new Color(120, 0, 0, 90);
+      var draft = new LegacyTextDraft("#FF0000");
+      draft.selectAll();
+      assertEquals(ColorPickerInput.CommitResult.REJECTED,
+         ColorPickerInput.commitDraft(draft.text(), initial, initial, false, color -> {
+            throw new IllegalArgumentException("rejected");
+         }));
+      assertEquals("#FF0000", draft.selectedText());
+      assertThrows(IllegalStateException.class, () ->
+         ColorPickerInput.commitDraft(draft.text(), initial, initial, false, color -> {
+            throw new IllegalStateException("unexpected");
+         }));
+      var writes = new java.util.ArrayList<Color>();
+      assertEquals(ColorPickerInput.CommitResult.APPLIED,
+         ColorPickerInput.commitDraft(draft.text(), initial, initial, false, writes::add));
+      assertEquals(java.util.List.of(new Color(255, 0, 0, 90)), writes);
+   }
+
    @Test void hexDraftSupportsSelectionReplacementAndPartialInput() {
       var draft = new LegacyTextDraft("#FF0000");
       draft.selectAll();

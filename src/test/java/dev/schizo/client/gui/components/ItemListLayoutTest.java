@@ -1,6 +1,7 @@
 package dev.schizo.client.gui.components;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ItemListLayoutTest {
@@ -45,6 +46,31 @@ class ItemListLayoutTest {
       assertEquals(4, ItemListLayout.entryAt(15.99, 4, 5));
       assertEquals(-1, ItemListLayout.entryAt(-0.5, 0, 10));
       assertEquals(-1, ItemListLayout.entryAt(128, 0, 10));
+   }
+
+   @Test
+   void clicksRejectRowsNotYetRenderedAfterScrollingOrFiltering() {
+      var current = List.of("a", "b", "c", "d", "e", "f", "g", "h", "i", "j");
+      var rendered = current.subList(0, 8);
+      assertEquals("a", ItemListLayout.selectionFromRenderedRows(0, 0, 0, current, 0, rendered, x -> true));
+      assertNull(ItemListLayout.selectionFromRenderedRows(0, 0, 1, current, 0, rendered, x -> true));
+      assertNull(ItemListLayout.selectionFromRenderedRows(0, 0, 0, List.of("b", "a"), 0, rendered, x -> true));
+      assertNull(ItemListLayout.selectionFromRenderedRows(0, 0, 0, current, 0, rendered, x -> !x.equals("a")));
+      assertNull(ItemListLayout.selectionFromRenderedRows(0, 0, 0, current, -1, List.of(), x -> true));
+      assertNull(ItemListLayout.selectionFromRenderedRows(1, 0, 0, current, 0, rendered, x -> true));
+      assertEquals("b", ItemListLayout.selectionFromRenderedRows(0, 0, 1, current, 1, current.subList(1, 9), x -> true));
+      assertNull(ItemListLayout.selectionFromRenderedRows(0, 16, 0, current, 0, List.of("a"), x -> true));
+   }
+
+   @Test
+   void listPointerUsesTheVisibleHalfOpenClipAndRejectsInvalidCoordinates() {
+      assertTrue(ItemListLayout.hit(10, 25, 10, 90, 20, 128, 25, 80));
+      assertTrue(ItemListLayout.hit(99.99, 79.99, 10, 90, 20, 128, 25, 80));
+      assertFalse(ItemListLayout.hit(100, 25, 10, 90, 20, 128, 25, 80));
+      assertFalse(ItemListLayout.hit(10, 24.99, 10, 90, 20, 128, 25, 80));
+      assertFalse(ItemListLayout.hit(10, 80, 10, 90, 20, 128, 25, 80));
+      assertFalse(ItemListLayout.hit(10, 25, 10, 90, 20, 128, 80, 80));
+      assertFalse(ItemListLayout.hit(Double.NaN, 25, 10, 90, 20, 128, 25, 80));
    }
 
    @Test
