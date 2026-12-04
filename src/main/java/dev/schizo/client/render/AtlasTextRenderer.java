@@ -83,8 +83,7 @@ public final class AtlasTextRenderer {
       if (glyphMesh.isBuilding()) {
          glyphBatchOwner.flush(FontAtlas::isActiveTexture, () -> {
             boolean antiAlias = fonts().antiAliasSetting.getValue();
-            MeshDrawContext.setRenderType(ClientRenderTypes.font(FontAtlas.ATLAS_TEXTURE, antiAlias));
-            MeshBuffer.draw(glyphMesh);
+            glyphMesh.draw(ClientRenderTypes.font(FontAtlas.ATLAS_TEXTURE, antiAlias));
          }, glyphMesh::discardPending);
       } else {
          glyphBatchOwner.reconcile(false, glyphMesh::discardPending);
