@@ -1,4 +1,5 @@
 name: PRISM font and display evidence
+# This workflow is also registered on the base branch for integration PR validation.
 
 on:
   push:
