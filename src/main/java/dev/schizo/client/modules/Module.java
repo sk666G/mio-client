@@ -122,13 +122,12 @@ public class Module extends NamedFeature implements Toggleable, ClientAccess, Re
       } catch (RuntimeException | Error subscriptionFailure) {
          this.lifecycleGeneration++;
          this.enabled = false;
-         try {
-            eventBus.unsubscribe(this);
-         } catch (RuntimeException | Error cleanupFailure) {
-            if (cleanupFailure != subscriptionFailure) {
-               subscriptionFailure.addSuppressed(cleanupFailure);
-            }
-         }
+         // A partially installed listener may have acquired owned work before
+         // registration failed. Invalidate the activation and release that work
+         // even when subscription rollback itself fails.
+         Throwable failure = this.releaseOwnedWork(subscriptionFailure);
+         failure = attemptCleanup(failure, () -> eventBus.unsubscribe(this));
+         this.releaseOwnedWork(failure);
          throw subscriptionFailure;
       }
 
