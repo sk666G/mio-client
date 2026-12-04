@@ -74,7 +74,7 @@ public sealed interface PresetUndoAction {
    record Load(String name, PresetCategory category, JsonElement snapshot) implements PresetUndoAction {
       @Override
       public void undo() {
-         JsonStateTransaction.apply(this.category::toJson,this.category::fromJson,this.snapshot);
+         ConfigImportTransaction.applyCategory(this.category, this.snapshot);
       }
    }
 
