@@ -10,6 +10,7 @@
 package dev.schizo.client.gui.screens;
 
 import dev.schizo.client.ClientAccess;
+import dev.schizo.client.config.ConfigImportTransaction;
 import dev.schizo.client.gui.panels.Panel;
 import dev.schizo.client.gui.components.ActionButtonComponent;
 import dev.schizo.client.gui.components.ButtonComponent;
@@ -24,15 +25,16 @@ public class ModuleImportConfirmationScreen extends ClientScreen {
    private final Screen returnScreen;
    private final Module module;
    private final JsonObject moduleJson;
+   private String importStatus;
 
    public ModuleImportConfirmationScreen(Screen previousScreen, Module targetModule, JsonObject importedJson) {
       this.returnScreen = previousScreen;
       this.module = targetModule;
-      this.moduleJson = importedJson;
+      this.moduleJson = importedJson.deepCopy();
       Panel confirmationPanel = new Panel("Confirmation");
       ButtonComponent moduleLabel = new ButtonComponent(
          confirmationPanel,
-         "Module: " + targetModule.getName()
+         () -> this.importStatus == null ? "Module: " + targetModule.getName() : this.importStatus
       );
       ActionButtonComponent importButton = new ActionButtonComponent(
          confirmationPanel, "Import", this::importModule
@@ -47,14 +49,20 @@ public class ModuleImportConfirmationScreen extends ClientScreen {
    }
 
    private void importModule() {
-      this.module.fromJson(this.moduleJson);
-      this.closeWithTransition();
+      try {
+         ConfigImportTransaction.applyModule(this.module, this.moduleJson);
+         this.closeWithTransition();
+      } catch (RuntimeException failure) {
+         ClientAccess.logger.warn("Module preset import failed", failure);
+         this.importStatus = "Import failed";
+      }
    }
 
    @Override
    public boolean keyPressed(KeyEvent event) {
       if (event.key() == 257) {
          this.importModule();
+         return true;
       }
 
       return super.keyPressed(event);
