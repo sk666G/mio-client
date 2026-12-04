@@ -154,6 +154,17 @@ class NumericControlInputTest {
       assertEquals(0.7D, NumericControlInput.parseForStorage("0.7", 0.1D, 0.7D, 0.3D), 0D);
    }
 
+   @Test void integerEditorRejectsDecimalsThatRoundToWholeBinaryValues() {
+      assertNull(NumericControlInput.parseForStorage("1.0000000000000001", -10, 10, 1));
+      assertNull(NumericControlInput.parseForStorage("-1.0000000000000001", -10, 10, -1));
+      assertNull(NumericControlInput.parseForStorage("2147483647.000000001", Integer.MIN_VALUE, Integer.MAX_VALUE, 0));
+      assertNull(NumericControlInput.parseForStorage("1e-400", -10, 10, 0));
+      assertNull(NumericControlInput.parseForStorage("2147483648", Integer.MIN_VALUE, Integer.MAX_VALUE, 0));
+      assertEquals(1D, NumericControlInput.parseForStorage("1.000", -10, 10, 0), 0D);
+      assertEquals(10D, NumericControlInput.parseForStorage("1e1", -10, 10, 0), 0D);
+      assertEquals((double)Integer.MIN_VALUE, NumericControlInput.parseForStorage("-2147483648", Integer.MIN_VALUE, Integer.MAX_VALUE, 0), 0D);
+   }
+
    @Test void sliderPressAndReleaseClampToTrackEndpoints() {
       assertEquals(0.0, NumericControlInput.slider(6, 6, 88, 0, 10, false));
       assertEquals(5.0, NumericControlInput.slider(50, 6, 88, 0, 10, false));
