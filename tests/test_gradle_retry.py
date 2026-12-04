@@ -41,6 +41,22 @@ class GradleRetryTest(unittest.TestCase):
         self.assertFalse(MODULE.retryable(REQUEST))
         self.assertFalse(MODULE.retryable(PREFIX + REQUEST + PREFIX + REQUEST))
 
+    def test_status_must_be_an_actual_dependency_response(self):
+        for line in (
+            "   > Could not GET 'https://example.com/Received status code 503'. Read timed out",
+            "   > Could not GET 'https://example.com/a'. Read timed out (previous request Received status code 503)",
+            "   > Could not GET 'https://example.com/a'. Received status code 5030 from server: unknown",
+            "   > Could not GET 'https://example.com/a'. Received status code 503",
+        ):
+            self.assertFalse(MODULE.retryable(PREFIX + line + "\n"))
+        self.assertTrue(MODULE.retryable(PREFIX + REQUEST.replace("GET", "HEAD")))
+        self.assertTrue(MODULE.retryable(PREFIX + REQUEST.replace("'", '"')))
+
+    def test_multiple_failure_sections_are_not_retryable(self):
+        self.assertFalse(MODULE.retryable(
+            PREFIX + REQUEST + "\n* What went wrong:\n> Another configuration error\n"
+        ))
+
     def test_suggestion_does_not_count_as_failure(self):
         self.assertFalse(MODULE.retryable(PREFIX + "\n* Try:\n" + REQUEST))
 
