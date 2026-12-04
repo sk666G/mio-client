@@ -36,6 +36,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
    private int sliderX;
    private int sliderY;
    private boolean dragging;
+   private final CapturedSettingValue<N> dragValue = new CapturedSettingValue<>();
    private boolean cursorVisible = false;
    private LegacyTextDraft draft;
    private float editScroll;
@@ -77,9 +78,11 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
    }
 
    private void beginEditing() {
+      if (this.editing && this.draft != null) return;
       this.getClickGui().setEditingSetting(this);
       this.editing = true;
       this.dragging = false;
+      this.dragValue.clear();
       this.selecting = false;
       this.lastSelectionX = Double.NaN;
       this.inputError = "";
@@ -90,9 +93,12 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
    }
 
    private void insertText(String input) {
-      if (this.draft != null && NumericControlInput.insertDraft(this.draft, input)) {
+      if (this.draft == null || input == null || input.isEmpty()) return;
+      if (NumericControlInput.insertDraft(this.draft, input)) {
          this.inputError = "";
          this.resetBlink();
+      } else {
+         this.inputError = "Invalid numeric input.";
       }
    }
 
@@ -125,17 +131,18 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       switch (keyCode) {
          case GLFW.GLFW_KEY_A -> { if (ctrl) this.draft.selectAll(); }
          case GLFW.GLFW_KEY_C -> {
-            if (ctrl && this.draft.hasSelection()) ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(this.draft.selectedText());
+            if (ctrl && !DraftClipboard.copySelection(this.draft, false, ClientAccess.schizoMinecraft.keyboardHandler::setClipboard))
+               this.inputError = "Clipboard unavailable.";
          }
          case GLFW.GLFW_KEY_X -> {
             if (ctrl && this.draft.hasSelection()) {
-               ClientAccess.schizoMinecraft.keyboardHandler.setClipboard(this.draft.selectedText());
-               this.draft.delete();
-               this.inputError = "";
+               this.inputError = DraftClipboard.copySelection(this.draft, true, ClientAccess.schizoMinecraft.keyboardHandler::setClipboard)
+                  ? "" : "Clipboard unavailable. Selection retained.";
             }
          }
          case GLFW.GLFW_KEY_V -> {
-            if (ctrl) this.insertText(ClientAccess.schizoMinecraft.keyboardHandler.getClipboard());
+            if (ctrl && !DraftClipboard.paste(ClientAccess.schizoMinecraft.keyboardHandler::getClipboard, this::insertText))
+               this.inputError = "Clipboard unavailable.";
          }
          case GLFW.GLFW_KEY_ESCAPE -> {
             ClientContext.getClickGui().suppressEscapeClose();
@@ -178,10 +185,17 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
    private int trackWidth() { return this.panel.getWidth() - (this.trackInset() == 0 ? 2 : 2 * this.trackInset()); }
 
    private void applyPointer(double mouseX) {
+      if (!this.dragValue.matches(this.setting.getValue())) {
+         this.dragging = false;
+         this.dragValue.clear();
+         this.inputError = "Value changed externally. Drag again to edit the current value.";
+         return;
+      }
       double proposed = NumericControlInput.slider(mouseX, this.panel.getX() + this.trackInset(), this.trackWidth(),
          this.setting.getMinimumValue().doubleValue(), this.setting.getMaximumValue().doubleValue(), this.setting.getValue() instanceof Integer);
       if (Double.isFinite(proposed) && NumericControlInput.changesValue(proposed, this.setting.getValue())) {
          this.numberSetting.setNumber(proposed);
+         this.dragValue.advance(this.setting.getValue());
       }
    }
 
@@ -259,6 +273,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
 
          this.editing = false;
          this.dragging=false;
+         this.dragValue.clear();
          this.inputError="";
          return;
       }
@@ -389,7 +404,10 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          return;
       }
       if (button == 0) {
+         if (this.dragging) return;
          this.dragging = true;
+         this.inputError = "";
+         this.dragValue.begin(this.setting.getValue());
          this.applyPointer(mouseX);
          this.snapSliderToStoredValue();
       }
@@ -406,6 +424,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
    public void update(double mouseX, double mouseY) {
       if (this.isUnavailable()) {
          this.dragging = false;
+         this.dragValue.clear();
          this.selecting = false;
          this.sliderInitialized = false;
          return;
@@ -431,6 +450,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          .doubleValue();
       if (sliderWidth <= 0 || !Double.isFinite(maximumValue - minimumValue) || maximumValue <= minimumValue) {
          this.dragging = false;
+         this.dragValue.clear();
          this.sliderFillAnimation.setValue(0.0F);
          this.sliderInitialized = false;
          return;
@@ -461,6 +481,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       super.cancelInput();
       this.sliderInitialized = false;
       this.dragging=false;
+      this.dragValue.clear();
       this.selecting=false;
       this.lastSelectionX=Double.NaN;
       this.draft = null;
@@ -484,9 +505,13 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
       }
       boolean wasDragging = this.dragging;
       this.dragging = false;
-      if (wasDragging && !this.isUnavailable() && this.parentCloseState.isOpen()) {
-         if (TextEditorGeometry.validPointer(mouseX, mouseY)) this.applyPointer(mouseX);
-         this.snapSliderToStoredValue();
+      try {
+         if (wasDragging && !this.isUnavailable() && this.parentCloseState.isOpen()) {
+            if (TextEditorGeometry.validPointer(mouseX, mouseY)) this.applyPointer(mouseX);
+            this.snapSliderToStoredValue();
+         }
+      } finally {
+         this.dragValue.clear();
       }
    }
 
@@ -502,7 +527,7 @@ public class NumericSettingComponent<N extends Number> extends SettingComponent<
          this.beginEditing();
          return true;
       }
-      if (action == KeyboardSettingControl.Action.SECONDARY) return false;
+      if (action == KeyboardSettingControl.Action.SECONDARY || this.editing || this.dragging) return false;
       double next = NumericControlInput.keyboardStepForStorage(this.setting.getValue(),
          this.setting.getMinimumValue(), this.setting.getMaximumValue(),
          action == KeyboardSettingControl.Action.INCREASE);
