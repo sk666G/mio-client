@@ -15,6 +15,7 @@ import dev.schizo.client.gui.screens.CommandPaletteShortcut;
 import dev.schizo.client.ClientAccess;
 import dev.schizo.client.events.InputPressEvent;
 import dev.schizo.client.events.KeyboardHandlerCharTypedEvent;
+import dev.schizo.client.utils.InputOwnership;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.CharacterEvent;
@@ -39,6 +40,10 @@ public class KeyboardHandlerMixin {
    private void postKeyPressEvent(
       long windowHandle, int action, KeyEvent keyEvent, CallbackInfo callback
    ) {
+      if (!InputOwnership.canDispatchPress(action, windowHandle == this.minecraft.getWindow().handle(),
+         this.minecraft.screen != null, () -> GLFW.glfwGetWindowAttrib(windowHandle, GLFW.GLFW_FOCUSED) == GLFW.GLFW_TRUE)) {
+         return;
+      }
       if (CommandPaletteShortcut.matches(
          action,
          keyEvent.key(),
@@ -50,11 +55,11 @@ public class KeyboardHandlerMixin {
          return;
       }
 
-      if (keyEvent.key() >= 0 && this.minecraft.screen == null && action == 1) {
+      if (InputOwnership.validKeyCode(keyEvent.key())) {
          InputPressEvent event = new InputPressEvent(keyEvent.key(), false);
          ClientAccess.eventBus
             .post(event);
-         if (event.isCancelled()) {
+         if (InputOwnership.cancelVanillaPress(event.isCancelled(), this.minecraft.screen != null)) {
             callback.cancel();
          }
       }
@@ -64,7 +69,8 @@ public class KeyboardHandlerMixin {
    public void postCharTypedEvent(
       long windowHandle, CharacterEvent characterEvent, CallbackInfo callback
    ) {
-      if (this.minecraft.screen == null && windowHandle == this.minecraft.getWindow().handle()) {
+      if (this.minecraft.screen == null && windowHandle == this.minecraft.getWindow().handle()
+         && GLFW.glfwGetWindowAttrib(windowHandle, GLFW.GLFW_FOCUSED) == GLFW.GLFW_TRUE) {
          KeyboardHandlerCharTypedEvent event = new KeyboardHandlerCharTypedEvent(characterEvent.codepoint());
          ClientAccess.eventBus
             .post(event);
