@@ -21,6 +21,7 @@ public final class EventFailureTracker {
    private final int capacity;
    private final ArrayDeque<FailureSnapshot> recent = new ArrayDeque<>();
    private long totalFailures;
+   private Object generation = new Object();
 
    public EventFailureTracker(int capacity) {
       if (capacity < 1) {
@@ -34,6 +35,8 @@ public final class EventFailureTracker {
       Objects.requireNonNull(event, "event");
       Objects.requireNonNull(failure, "failure");
 
+      final Object recordingGeneration;
+      synchronized (this) { recordingGeneration = this.generation; }
       // Resolve diagnostics outside the lock: custom listener/Throwable methods may reenter.
       FailureSnapshot snapshot;
       try {
@@ -45,10 +48,13 @@ public final class EventFailureTracker {
             Thread.currentThread().getName()
          );
       } catch (RuntimeException | Error diagnosticFailure) {
-         synchronized (this) { this.totalFailures++; }
+         synchronized (this) {
+            if (recordingGeneration == this.generation) this.totalFailures++;
+         }
          throw diagnosticFailure;
       }
       synchronized (this) {
+         if (recordingGeneration != this.generation) return;
          this.totalFailures++;
          if (this.recent.size() == this.capacity) this.recent.removeLast();
          this.recent.addFirst(snapshot);
@@ -64,6 +70,8 @@ public final class EventFailureTracker {
    }
 
    public synchronized void reset() {
+      // Discard any diagnostic collection that began before this reset.
+      this.generation = new Object();
       this.totalFailures = 0L;
       this.recent.clear();
    }
