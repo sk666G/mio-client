@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SCHIZO_STABILITY_SMOKE: ${{ (github.ref == 'refs/heads/codex/genesis-ii-client-completion' || startsWith(github.ref, 'refs/heads/lunyx/final-')) && '1' || '0' }}
+      SCHIZO_STABILITY_SMOKE: ${{ (github.ref == 'refs/heads/codex/genesis-ii-client-completion' || startsWith(github.ref, 'refs/heads/lunyx/final-') || (github.event_name == 'pull_request' && startsWith(github.base_ref, 'schizo-agent/'))) && '1' || '0' }}
       SCHIZO_FONT_DIAGNOSTIC: ${{ (github.ref == 'refs/heads/codex/genesis-ii-client-completion' || startsWith(github.ref, 'refs/heads/lunyx/final-')) && '1' || '0' }}
     steps:
       - name: Check out staging source
@@ -92,6 +92,7 @@ jobs:
           grep -Fq "Loading renderer evidence captured." "$log"
           if [ "$SCHIZO_STABILITY_SMOKE" = 1 ]; then
             grep -Fq 'Stability smoke completed 25 HUD Editor cycles and 25 Crosshair toggle pairs' "$log"
+            grep -Fq 'TITAN completed 12 ClickGUI/Performance Center cycles and 3 resource reloads.' "$log"
           fi
 
 
