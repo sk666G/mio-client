@@ -8,6 +8,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Objects;
 
 /** Prevents replacing live configuration when its required pre-save backup failed. */
@@ -50,15 +51,24 @@ public final class BackedUpConfigWriter {
          throw new IOException("Configuration parent is not a real directory");
       }
       requireSafeDestination(destination);
+      BasicFileAttributes parentIdentity = readDirectory(parent);
       Path staged = Files.createTempFile(parent, ".config-save-", ".tmp");
+      BasicFileAttributes stageIdentity = null;
+      BasicFileAttributes stagedSnapshot = null;
       Throwable primaryFailure = null;
+      boolean published = false;
       try {
+         stageIdentity = readRegularStage(staged);
          // Complete and force the replacement before creating or rotating any backups.
          try (var writer = Files.newBufferedWriter(staged, StandardCharsets.UTF_8,
             StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS)) {
             writer.write(serializedJson);
          }
          FileUtils.forceStagedFile(staged);
+         stagedSnapshot = readRegularStage(staged);
+         if (!sameEntry(stageIdentity, stagedSnapshot)) {
+            throw new IOException("Staged configuration changed during preparation");
+         }
          try {
             backup.run();
          } catch (IOException | IllegalArgumentException backupFailure) {
@@ -67,14 +77,77 @@ public final class BackedUpConfigWriter {
                backupFailure
             );
          }
+         requireUnchangedParent(parent, parentIdentity);
+         requireUnchangedStage(staged, stagedSnapshot);
          requireSafeDestination(destination);
          // A non-atomic fallback can leave the destination missing on I/O failure.
          Files.move(staged, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+         published = true;
       } catch (IOException | RuntimeException | Error failure) {
          primaryFailure = failure;
          throw failure;
       } finally {
-         ConfigurationBackupManager.cleanupTemporary(staged, primaryFailure);
+         if (!published && stageIdentity != null) {
+            try {
+               requireUnchangedParent(parent, parentIdentity);
+               if (!Files.notExists(staged, LinkOption.NOFOLLOW_LINKS)) {
+                  BasicFileAttributes current = readRegularStage(staged);
+                  if (!sameEntry(stageIdentity, current)
+                     || (stagedSnapshot != null && !sameSnapshot(stagedSnapshot, current))) {
+                     throw new IOException("Refusing to delete an unexpectedly changed staging entry");
+                  }
+                  ConfigurationBackupManager.cleanupTemporary(staged, primaryFailure);
+               }
+            } catch (IOException cleanupFailure) {
+               if (primaryFailure == null) throw cleanupFailure;
+               if (primaryFailure != cleanupFailure) primaryFailure.addSuppressed(cleanupFailure);
+            }
+         }
+      }
+   }
+
+   // Best-effort detection across the backup callback, not an atomic filesystem
+   // security boundary. Providers without file keys cannot prove entry identity.
+   private static boolean sameEntry(BasicFileAttributes expected, BasicFileAttributes current) {
+      Object firstKey = expected.fileKey();
+      Object secondKey = current.fileKey();
+      if (firstKey != null || secondKey != null) {
+         return Objects.equals(firstKey, secondKey);
+      }
+      return expected.creationTime().equals(current.creationTime());
+   }
+
+   private static boolean sameSnapshot(BasicFileAttributes expected, BasicFileAttributes current) {
+      return sameEntry(expected, current)
+         && expected.size() == current.size()
+         && expected.lastModifiedTime().equals(current.lastModifiedTime());
+   }
+
+   private static BasicFileAttributes readDirectory(Path path) throws IOException {
+      BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+      if (!attributes.isDirectory() || attributes.isSymbolicLink()) {
+         throw new IOException("Configuration parent is not a real directory");
+      }
+      return attributes;
+   }
+
+   private static BasicFileAttributes readRegularStage(Path path) throws IOException {
+      BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+      if (!attributes.isRegularFile() || attributes.isSymbolicLink()) {
+         throw new IOException("Staged configuration is not a regular file");
+      }
+      return attributes;
+   }
+
+   private static void requireUnchangedParent(Path parent, BasicFileAttributes expected) throws IOException {
+      if (!sameEntry(expected, readDirectory(parent))) {
+         throw new IOException("Configuration parent changed during save");
+      }
+   }
+
+   private static void requireUnchangedStage(Path staged, BasicFileAttributes expected) throws IOException {
+      if (!sameSnapshot(expected, readRegularStage(staged))) {
+         throw new IOException("Staged configuration changed during backup");
       }
    }
 
