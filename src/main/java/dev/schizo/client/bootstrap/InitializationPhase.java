@@ -22,7 +22,7 @@ final class InitializationPhase {
       try {
          operation.run();
          synchronized(this) {state=State.COMPLETE;}
-      } catch(RuntimeException | Error startupFailure) {
+      } catch(Throwable startupFailure) {
          synchronized(this) {
             failure=startupFailure;
             state=State.FAILED;
