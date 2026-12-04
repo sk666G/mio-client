@@ -67,6 +67,18 @@ final class ModuleRowText {
       return Math.max(0, rowWidth - nameInset(refined) - 4 - (favorite ? 14 : 0) - (expand ? 10 : 0));
    }
 
+   /** Center of the reserved ten-unit slot; matches the floating category header. */
+   static float indicatorCenterX(float right) {
+      return right - 9F;
+   }
+
+   /** Floating module rows use the same half-open viewport as the drawn content. */
+   static boolean visibleRowHit(double x, double y, int left, int width, int top,
+                                int height, int clipTop, int clipBottom) {
+      return dev.schizo.client.gui.AnimatedRowClip.contains(x, y, left, width,
+         top, height, clipTop, clipBottom);
+   }
+
    static float favoriteLeft(float right, boolean expand) {
       return right - 4 - (expand ? 10 : 0) - 14;
    }

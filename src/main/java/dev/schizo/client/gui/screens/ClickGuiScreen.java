@@ -47,7 +47,6 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
    public static final int FLOATING_BOTTOM_MARGIN = 8;
    private static final Color BAR_EDGE = new Color(65, 65, 69, 220);
    private static final Color BAR_MUTED = new Color(170, 170, 174);
-   private static final int SEARCH_TEXT_INSET = 28;
    private final FloatingBarCache barCache = new FloatingBarCache();
    private final DiscreteKeyLatch discreteKeys = new DiscreteKeyLatch();
    private static final Color BAR_SURFACE = new Color(24, 24, 27, 245);
@@ -102,7 +101,10 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       String searchText = this.searchBox.getValue();
       switch (keyCode) {
          case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
-            String completedSearch = TextUtils.normalizeKeyboardLayout(searchText + this.searchCompletion);
+            var selection = ClickGuiSearchText.selection(searchText.length(), this.searchBox.getCursorPosition(),
+               ((EditBoxSelectionAccessor)this.searchBox).schizo$getSelectionAnchor());
+            String completedSearch = TextUtils.normalizeKeyboardLayout(
+               ClickGuiSearchText.submittedQuery(searchText, this.searchCompletion, selection));
             if (!completedSearch.isEmpty()) {
                boolean foundModule = false;
                for (Panel panel : this.panels) {
@@ -233,8 +235,12 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
                this.openModuleComponents.remove(component);
                this.openModuleComponents.add(component);
                component.startSearchHighlight();
-               panel.resetScroll();
+               // Explicit reveal must expose the requested row, not merely the first match.
                this.reset();
+               panel.revealModuleHeader(component);
+               // Raise in memory only, as keyboard navigation does; do not rewrite saved layout.
+               this.panels.remove(panel);
+               this.panels.add(panel);
                return true;
             }
          }
@@ -446,16 +452,18 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       if (focus > 0) GuiDrawUtils.drawRectOutline(poseStack, l.x(), l.searchY(), l.right() - 1, l.searchY() + 21,
          ColorUtils.withAlpha(accent, Math.round(180 * focus)));
       String query = this.searchBox.getValue();
-      dev.schizo.client.render.ClientEmblem.draw(poseStack, l.x() + 5, l.searchY() + 3, 16,
-         dev.schizo.client.render.ClientEmblem.PRIMARY);
+      if (l.showsEmblem()) {
+         dev.schizo.client.render.ClientEmblem.draw(poseStack, l.x() + 5, l.searchY() + 3, 16,
+            dev.schizo.client.render.ClientEmblem.PRIMARY);
+      }
       GuiDrawUtils.flush();
-      float x = l.x() + SEARCH_TEXT_INSET;
+      float x = l.searchTextX();
       float y = l.searchY() + (22 - font.getHeight()) / 2.0F;
-      float available = Math.max(1, l.width() - SEARCH_TEXT_INSET - 24);
+      float available = l.searchTextWidth();
       ClickGuiSearchText.Selection selection = ClickGuiSearchText.selection(query.length(), this.searchBox.getCursorPosition(),
          ((EditBoxSelectionAccessor)this.searchBox).schizo$getSelectionAnchor());
       int caret = ClickGuiSearchText.boundary(query, selection.caret());
-      var visible = this.searchWindow(query, caret, available - 5, font);
+      var visible = this.searchWindow(query, caret, available, font);
       int start = visible.start(), end = visible.end();
       if (query.isEmpty() && !this.searchBox.isFocused()) {
          String hint = FloatingBarCache.searchHint(available, font::getWidth);
@@ -473,21 +481,27 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          String visibleQuery = visible.text();
          font.drawWithoutShadow(poseStack, visibleQuery, x, y, Color.WHITE);
          if (this.searchBox.isFocused() && ClickGuiSearchText.canPreviewCompletion(query.length(), visible, selection)
-            && !this.searchCompletion.isEmpty()
-            && font.getWidth(visibleQuery + this.searchCompletion) <= available) {
-            font.drawWithoutShadow(poseStack, this.searchCompletion, x + font.getWidth(visibleQuery), y, BAR_MUTED);
+            && !this.searchCompletion.isEmpty()) {
+            float prefix = ClickGuiSearchText.prefixWidth(query, start, end, font::getWidth);
+            float suffix = font.getWidth(this.searchCompletion);
+            if (Float.isFinite(suffix) && suffix > 0 && prefix + suffix <= available) {
+               font.drawWithoutShadow(poseStack, this.searchCompletion, x + prefix, y, BAR_MUTED);
+            }
          }
-         if (this.searchBox.isFocused() && !this.getSearchCursor().isEmpty() && selection.start() == selection.end()) {
+         if (available > 0 && this.searchBox.isFocused() && !this.getSearchCursor().isEmpty() && selection.start() == selection.end()) {
             float caretX = x + ClickGuiSearchText.prefixWidth(query, start, Math.min(end, caret), font::getWidth);
             GuiDrawUtils.fillRect(poseStack, caretX, y, caretX + 1, y + font.getHeight(), accent);
          }
       }
-      if (!query.isEmpty()) {
-         font.drawWithoutShadow(poseStack, "X", l.right() - 20, y, BAR_MUTED);
+      if (!query.isEmpty() && l.showsClear()) {
+         float clearWidth = font.getWidth("X");
+         if (Float.isFinite(clearWidth) && clearWidth > 0 && clearWidth <= l.right() - l.clearLeft()) {
+            font.drawWithoutShadow(poseStack, "X", l.clearLeft() + (l.right() - l.clearLeft() - clearWidth) / 2F, y, BAR_MUTED);
+         }
       }
       boolean freePointer = !this.hasPanelPointerCapture();
       if (freePointer && l.searchHit(mouseX, mouseY)) ClientScreen.cursor =
-         !query.isEmpty() && mouseX >= l.right() - 28 ? dev.schizo.client.gui.CursorType.POINTER : dev.schizo.client.gui.CursorType.INPUT;
+         !query.isEmpty() && l.clearHit(mouseX, mouseY) ? dev.schizo.client.gui.CursorType.POINTER : dev.schizo.client.gui.CursorType.INPUT;
       GuiDrawUtils.flush();
    }
 
@@ -554,7 +568,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
          || !UIModule.INSTANCE.descriptionsSetting.getValue()) return;
       var bar = this.bar();
       if (this.isSearchVisible() && bar.searchHit(mouseX, mouseY) && !this.searchBox.getValue().isEmpty()
-         && mouseX >= bar.right() - 28) this.setTooltipText("Clear search");
+         && bar.clearHit(mouseX, mouseY)) this.setTooltipText("Clear search");
    }
 
    @Override
@@ -575,14 +589,14 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       FloatingGuiBar l = this.bar();
       if (this.isSearchVisible() && l.searchHit(x, y)) {
          if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            if (x >= l.right() - 28 && !this.searchBox.getValue().isEmpty()) this.clearSearch();
+            if (l.clearHit(x, y) && !this.searchBox.getValue().isEmpty()) this.clearSearch();
             else {
                boolean extendSelection = this.searchBox.isFocused() && event.hasShiftDown();
                this.openSearch();
                String query = this.searchBox.getValue();
                FontRenderer font = FontRenderer.INSTANCE;
-               var visible = this.searchWindow(query, this.searchBox.getCursorPosition(), Math.max(1, l.width() - SEARCH_TEXT_INSET - 24) - 5, font);
-               int offset = ClickGuiSearchText.caretAt(visible, query, x - l.x() - SEARCH_TEXT_INSET, font::getWidth, -1);
+               var visible = this.searchWindow(query, this.searchBox.getCursorPosition(), l.searchTextWidth(), font);
+               int offset = ClickGuiSearchText.caretAt(visible, query, x - l.searchTextX(), font::getWidth, -1);
                if (offset >= 0) {
                   this.searchBox.moveCursorTo(offset, extendSelection);
                   this.restartSearchCaret();
@@ -633,7 +647,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
       return this.bar().toolsY() + 10.0D;
    }
 
-   public double searchBarX() { return this.bar().x() + SEARCH_TEXT_INSET + 2; }
+   public double searchBarX() { return this.bar().searchTextX() + 2; }
    public double searchBarY() { return this.bar().searchY() + 10; }
 
    private void openStudioChild(ClientScreen child) {
@@ -697,6 +711,7 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
                         }
                      }
                   }
+                  String preferred = null;
                   for (Object moduleEntry : (List)ClientContext.moduleRegistry.getRegistry()) {
                      Module module = (Module)moduleEntry;
                      if (module instanceof HUDModule || module instanceof HudWidgetModule) {
@@ -704,13 +719,14 @@ public class ClickGuiScreen extends ClientScreen implements ClientAccess {
                      }
                      String suffix = ClickGuiSearchText.completionSuffix(module.getName(), normalizedQuery);
                      if (suffix != null) {
-                        this.searchCompletion = suffix;
-                        return;
+                        preferred = ClickGuiSearchText.preferredSuffix(preferred, suffix);
+                        if (preferred.isEmpty()) break;
                      }
                   }
+                  this.searchCompletion = preferred == null ? "" : preferred;
+               } else {
+                  this.searchCompletion = "";
                }
-
-               this.searchCompletion = "";
             }
          );
       this.addRenderableWidget(this.searchBox);
