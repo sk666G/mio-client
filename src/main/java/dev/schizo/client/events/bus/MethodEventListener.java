@@ -18,8 +18,40 @@ import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.function.Consumer;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class MethodEventListener implements EventListener {
+   // A factory is unbound: it captures no subscriber or profiler. Repeated enable/disable
+   // cycles therefore reuse the generated lambda class without retaining old instances.
+   private static final ClassValue<ConcurrentHashMap<Method, MethodHandle>> FACTORIES = new ClassValue<>() {
+      @Override
+      protected ConcurrentHashMap<Method, MethodHandle> computeValue(Class<?> type) {
+         return new ConcurrentHashMap<>();
+      }
+   };
+
+   static MethodHandle factoryFor(Class<?> declaringClass, Method handlerMethod) {
+      return FACTORIES.get(declaringClass).computeIfAbsent(handlerMethod, method -> {
+         try {
+            MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(declaringClass, MethodHandles.lookup());
+            MethodType handlerType = MethodType.methodType(void.class, method.getParameterTypes()[0]);
+            boolean isStatic = Modifier.isStatic(method.getModifiers());
+            MethodHandle implementation = isStatic
+               ? lookup.findStatic(declaringClass, method.getName(), handlerType)
+               : lookup.findVirtual(declaringClass, method.getName(), handlerType);
+            MethodType factoryType = isStatic
+               ? MethodType.methodType(Consumer.class)
+               : MethodType.methodType(Consumer.class, declaringClass);
+            return LambdaMetafactory.metafactory(lookup, "accept", factoryType,
+               MethodType.methodType(void.class, Object.class), implementation, handlerType).getTarget();
+         } catch (RuntimeException | Error failure) {
+            throw failure;
+         } catch (Throwable failure) {
+            throw new IllegalStateException("Cannot create event handler factory " + method, failure);
+         }
+      });
+   }
+
    private final Class<?> eventType;
    private final boolean staticListener;
    private final int priority;
@@ -40,18 +72,7 @@ public final class MethodEventListener implements EventListener {
       this.priority = handlerMethod.getAnnotation(EventHandler.class).priority();
       this.diagnosticName = ownerName + "#" + handlerMethod.getName();
       try {
-         MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(declaringClass, MethodHandles.lookup());
-         MethodType handlerType = MethodType.methodType(void.class, this.eventType);
-         MethodHandle implementation = this.staticListener
-            ? lookup.findStatic(declaringClass, handlerMethod.getName(), handlerType)
-            : lookup.findVirtual(declaringClass, handlerMethod.getName(), handlerType);
-         MethodType factoryType = this.staticListener
-            ? MethodType.methodType(Consumer.class)
-            : MethodType.methodType(Consumer.class, declaringClass);
-         MethodHandle factory = LambdaMetafactory.metafactory(
-            lookup, "accept", factoryType,
-            MethodType.methodType(void.class, Object.class), implementation, handlerType
-         ).getTarget();
+         MethodHandle factory = factoryFor(declaringClass, handlerMethod);
          this.consumer = this.staticListener
             ? (Consumer<Object>)factory.invoke()
             : (Consumer<Object>)factory.invoke(subscriber);
@@ -88,6 +109,14 @@ public final class MethodEventListener implements EventListener {
 
    @Override
    public void call(Object event) {
-      this.consumer.accept(event);
+      try {
+         this.consumer.accept(event);
+      } catch (RuntimeException | Error failure) {
+         throw failure;
+      } catch (Throwable checkedFailure) {
+         // LambdaMetafactory can adapt handlers declaring checked exceptions to Consumer.
+         // Normalize them so event diagnostics and cleanup dispatch cannot be bypassed.
+         throw new IllegalStateException("Checked exception from event handler " + this.diagnosticName, checkedFailure);
+      }
    }
 }
