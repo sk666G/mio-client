@@ -2,6 +2,8 @@ package dev.schizo.client.config;
 
 import dev.schizo.client.utils.FileUtils;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.file.NoSuchFileException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -52,6 +54,7 @@ public final class BackedUpConfigWriter {
       }
       requireSafeDestination(destination);
       BasicFileAttributes parentIdentity = readDirectory(parent);
+      BasicFileAttributes destinationSnapshot = readDestination(destination);
       Path staged = Files.createTempFile(parent, ".config-save-", ".tmp");
       BasicFileAttributes stageIdentity = null;
       BasicFileAttributes stagedSnapshot = null;
@@ -78,7 +81,8 @@ public final class BackedUpConfigWriter {
             );
          }
          requireUnchangedParent(parent, parentIdentity);
-         requireUnchangedStage(staged, stagedSnapshot);
+         requireUnchangedStage(staged, stagedSnapshot, serializedJson);
+         requireUnchangedDestination(destination, destinationSnapshot);
          requireSafeDestination(destination);
          // A non-atomic fallback can leave the destination missing on I/O failure.
          Files.move(staged, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
@@ -93,7 +97,8 @@ public final class BackedUpConfigWriter {
                if (!Files.notExists(staged, LinkOption.NOFOLLOW_LINKS)) {
                   BasicFileAttributes current = readRegularStage(staged);
                   if (!sameEntry(stageIdentity, current)
-                     || (stagedSnapshot != null && !sameSnapshot(stagedSnapshot, current))) {
+                     || (stagedSnapshot != null && (!sameSnapshot(stagedSnapshot, current)
+                        || !matchesStagedText(staged, serializedJson)))) {
                      throw new IOException("Refusing to delete an unexpectedly changed staging entry");
                   }
                   ConfigurationBackupManager.cleanupTemporary(staged, primaryFailure);
@@ -145,9 +150,44 @@ public final class BackedUpConfigWriter {
       }
    }
 
-   private static void requireUnchangedStage(Path staged, BasicFileAttributes expected) throws IOException {
-      if (!sameSnapshot(expected, readRegularStage(staged))) {
+   private static void requireUnchangedStage(Path staged, BasicFileAttributes expected, String serializedJson) throws IOException {
+      if (!sameSnapshot(expected, readRegularStage(staged))
+         || !matchesStagedText(staged, serializedJson)) {
          throw new IOException("Staged configuration changed during backup");
+      }
+   }
+
+   // Check the actual bounded contents, not only size and timestamps. A coarse
+   // filesystem timestamp can miss an equal-length rewrite during the callback.
+   private static boolean matchesStagedText(Path staged, String expected) throws IOException {
+      try (var input = Files.newInputStream(staged, LinkOption.NOFOLLOW_LINKS);
+           var reader = new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder())) {
+         char[] buffer = new char[4096];
+         int offset = 0;
+         while (offset < expected.length()) {
+            int count = reader.read(buffer, 0, Math.min(buffer.length, expected.length() - offset));
+            if (count < 0) return false;
+            for (int i = 0; i < count; i++) {
+               if (buffer[i] != expected.charAt(offset + i)) return false;
+            }
+            offset += count;
+         }
+         return reader.read() == -1;
+      }
+   }
+
+   private static BasicFileAttributes readDestination(Path target) throws IOException {
+      try {
+         return readRegularStage(target);
+      } catch (NoSuchFileException missing) {
+         return null;
+      }
+   }
+
+   private static void requireUnchangedDestination(Path target, BasicFileAttributes expected) throws IOException {
+      BasicFileAttributes current = readDestination(target);
+      if (expected == null ? current != null : current == null || !sameSnapshot(expected, current)) {
+         throw new IOException("Live configuration changed during backup; refusing to overwrite it");
       }
    }
 
