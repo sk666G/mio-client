@@ -425,7 +425,7 @@ public class Panel implements RegistryContainer, GuiElement, NamedEntry {
       int headerHeight = this.getHeaderHeight();
       boolean docked = this.isDocked();
       boolean outline = ui.lineSetting.getValue();
-      boolean headerHovered = PanelBounds.containsHeader(this.x, this.y, panelWidth, headerHeight, mouseX, mouseY);
+      boolean headerHovered = this.isMouseOverHeader(mouseX, mouseY);
       Color uiColor = ui.colorSetting.getValue();
       float expansionValue = this.getExpansionValue();
       boolean coherentCategory = this instanceof ModuleCategoryPanel;

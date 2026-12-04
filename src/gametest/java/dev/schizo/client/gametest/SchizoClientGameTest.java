@@ -1095,6 +1095,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.waitForScreen(null);
          if ("1".equals(System.getenv("SCHIZO_STABILITY_SMOKE"))) {
             verifyRepeatedClientLifecycle(context);
+            TitanGuiLifecycleStress.verify(context);
          }
       }
 
@@ -1214,7 +1215,10 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          originalLayout.set(dev.schizo.client.config.FloatingPanelPreferences.GLOBAL.toJson().deepCopy());
       });
       try {
-         for (int[] size : new int[][]{{640, 360}, {1024, 576}}) {
+         int[][] sizes = "1".equals(System.getenv("SCHIZO_PRISM_DISPLAY_MATRIX"))
+            ? new int[][]{{640, 360}, {1024, 576}, {1280, 720}, {1920, 1080}}
+            : new int[][]{{640, 360}, {1024, 576}};
+         for (int[] size : sizes) {
             resizeGameTestWindow(context, size[0], size[1]);
             awaitClientScreenEntry(context);
             context.runOnClient(minecraft -> {
@@ -1417,6 +1421,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          context.waitTicks(5);
          context.runOnClient(minecraft -> {
             active.set(renderer.getRenderer());
+            PrismFontAcceptance.verifyCustomMetrics(renderer);
             if (!renderer.reloadIfNeeded() || renderer.getRenderer() != active.get())
                throw new IllegalStateException("Identical font configuration recreated the atlas");
          });
@@ -1440,6 +1445,7 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
                throw new IllegalStateException("Disabled fonts replaced the active atlas");
             if (renderer.getWidth("Font lifecycle sample") != minecraft.font.width("Font lifecycle sample"))
                throw new IllegalStateException("Disabled fonts did not use vanilla metrics");
+            PrismFontAcceptance.verifyVanillaMetrics(renderer, minecraft.font);
          });
          context.takeScreenshot("schizo-font-vanilla");
          context.runOnClient(minecraft -> fonts.setToggled(true));
@@ -1483,6 +1489,8 @@ public final class SchizoClientGameTest implements FabricClientGameTest {
          if (!renderer.reloadIfNeeded() || renderer.getRenderer() != expected) {
             throw new IllegalStateException("Resource reload displaced the active custom font");
          }
+         PrismFontAcceptance.verifyCustomMetrics(renderer);
+         dev.schizo.client.ClientAccess.logger.info("PRISM font lifecycle and decoded glyph measurements verified after resource reload.");
       });
       context.takeScreenshot("schizo-font-resource-reload");
       if ("1".equals(System.getenv("SCHIZO_FONT_DIAGNOSTIC"))) {

@@ -77,6 +77,15 @@ public class EnchantmentListComponent extends AbstractItemListComponent<Enchantm
       multipleLevels=Map.of();
    }
 
+   @Override
+   protected boolean canSelectEntry(EnchantmentListEntry entry) {
+      // A world or language replacement may precede the next catalog rebuild.
+      var level = ClientAccess.schizoMinecraft.level;
+      return level != null && this.cachedRegistry != null
+         && level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT) == this.cachedRegistry
+         && Language.getInstance() == this.cachedLanguage && super.canSelectEntry(entry);
+   }
+
    @Override public void cancelInput() {
       clearCatalog();
       entries.clear();

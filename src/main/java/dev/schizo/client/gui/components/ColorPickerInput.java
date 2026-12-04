@@ -2,6 +2,8 @@ package dev.schizo.client.gui.components;
 
 import java.awt.Color;
 import java.util.HexFormat;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 /** Exact stored-color editing; eight-digit strings use the existing ARGB convention. */
 final class ColorPickerInput {
@@ -69,6 +71,23 @@ final class ColorPickerInput {
       if (!HEX_DRAFT.matcher(candidate).matches()) return false;
       draft.insert(normalized);
       return true;
+   }
+
+   enum CommitResult { APPLIED, STALE, INVALID, REJECTED }
+
+   /** Do not commit stale or invalid text; a validation rejection leaves the draft retryable. */
+   static CommitResult commitDraft(String text, Color original, Color live, boolean opaque, Consumer<Color> write) {
+      if (!Objects.equals(original, live)) return CommitResult.STALE;
+      if (original == null) return CommitResult.INVALID;
+      Color proposed = parse(text, original.getAlpha(), opaque);
+      if (proposed == null) return CommitResult.INVALID;
+      if (proposed.equals(live)) return CommitResult.APPLIED;
+      try {
+         write.accept(proposed);
+         return CommitResult.APPLIED;
+      } catch (IllegalArgumentException rejected) {
+         return CommitResult.REJECTED;
+      }
    }
 
    static Color parse(String text, int currentAlpha, boolean opaque) {

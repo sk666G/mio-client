@@ -26,7 +26,7 @@ public final class KeyUtils implements ClientAccess {
    private static final Map<String, Integer> KEY_ALIASES;
 
    public static boolean isControlDown() {
-      return isPhysicalKeyDown(GLFW.GLFW_KEY_LEFT_CONTROL);
+      return InputOwnership.eitherModifierDown(GLFW.GLFW_KEY_LEFT_CONTROL, GLFW.GLFW_KEY_RIGHT_CONTROL, KeyUtils::isPhysicalKeyDown);
    }
 
    public static Map<String, Integer> getKeyAliases() {
@@ -34,7 +34,7 @@ public final class KeyUtils implements ClientAccess {
    }
 
    public static boolean isAltDown() {
-      return isPhysicalKeyDown(GLFW.GLFW_KEY_LEFT_ALT);
+      return InputOwnership.eitherModifierDown(GLFW.GLFW_KEY_LEFT_ALT, GLFW.GLFW_KEY_RIGHT_ALT, KeyUtils::isPhysicalKeyDown);
    }
 
    private KeyUtils() {
@@ -128,22 +128,23 @@ public final class KeyUtils implements ClientAccess {
    }
 
    public static boolean isPhysicalMouseButtonDown(int button) {
+      if (!InputOwnership.validMouseButton(button)) return false;
       Window window = ClientAccess.schizoMinecraft.getWindow();
       long handle = window.handle();
-      return GLFW.glfwGetMouseButton(handle, button) == 1;
+      return GLFW.glfwGetMouseButton(handle, button) == GLFW.GLFW_PRESS;
    }
 
     public static boolean isPhysicalKeyDown(int keyCode) {
-        if (keyCode <= 7) {
+        if (!InputOwnership.validKeyCode(keyCode)) {
             return false;
         }
         Window window = ClientAccess.schizoMinecraft.getWindow();
         long handle = window.handle();
-        return GLFW.glfwGetKey(handle, keyCode) == 1;
+        return GLFW.glfwGetKey(handle, keyCode) == GLFW.GLFW_PRESS;
     }
 
    public static boolean isShiftDown() {
-      return isPhysicalKeyDown(GLFW.GLFW_KEY_LEFT_SHIFT);
+      return InputOwnership.eitherModifierDown(GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_KEY_RIGHT_SHIFT, KeyUtils::isPhysicalKeyDown);
    }
 
 }
