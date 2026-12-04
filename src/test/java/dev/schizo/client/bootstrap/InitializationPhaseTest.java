@@ -28,6 +28,21 @@ class InitializationPhaseTest {
       assertEquals(0,calls.get());
    }
 
+   @Test void checkedFailureEscapingRunnableStillMakesPhaseTerminal() {
+      var phase = new InitializationPhase("test");
+      var failure = new java.io.IOException("checked startup failure");
+      assertSame(failure, assertThrows(java.io.IOException.class,
+         () -> phase.run(() -> InitializationPhaseTest.<RuntimeException>raise(failure))));
+      assertSame(failure, assertThrows(IllegalStateException.class, phase::requireComplete).getCause());
+      assertSame(failure, assertThrows(IllegalStateException.class,
+         () -> phase.run(() -> fail("retried failed phase"))).getCause());
+   }
+
+   @SuppressWarnings("unchecked")
+   private static <T extends Throwable> void raise(Throwable failure) throws T {
+      throw (T)failure;
+   }
+
    @Test void recursiveStartupDoesNotRunSecondInitializer() {
       var phase=new InitializationPhase("test");
       var calls=new AtomicInteger();
