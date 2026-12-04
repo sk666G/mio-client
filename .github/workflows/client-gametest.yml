@@ -3,6 +3,8 @@ name: Schizo client gametests
 on:
   push:
     branches: [zio-rebuild-v7, 'lunyx/runtime-*', 'lunyx/final-*', lunyx/studio-final-gui-completion-v1, codex/genesis-ii-client-completion]
+  pull_request:
+    branches: ['schizo-agent/*-integration-20261204']
   workflow_dispatch:
 
 permissions:
